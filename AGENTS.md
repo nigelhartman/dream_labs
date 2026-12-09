@@ -15,6 +15,9 @@ knowledge/
   WORKFLOW.md        ← connect / send to device / debug / record demo / git
   EVENT.md           ← schedule, judging, prizes, deadlines, logistics
   IDEAS.md           ← idea pool and status of each project
+  PROMPTS.md         ← ready-made prompts: kick-off, new idea, device round, perf, demo video, Devpost
+  BRIEFING-NOTES.md  ← unverified prep research (Nigel's taste, Sling Puffs lessons)
+  CAPTEST-REPORT.md  ← simulator capability test results + device checklist
 projects/
   p1-<slug>/         ← one Lens Studio project per folder (has its own .esproj)
   p2-<slug>/ ...
