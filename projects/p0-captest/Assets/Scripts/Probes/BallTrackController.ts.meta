@@ -1,0 +1,92 @@
+- !<AssetImportMetadata/904f0d55-edc1-4bc5-9d75-8ce577175f52>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> c609f8cb-5479-4285-9984-efe7718a8f42
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> c609f8cb-5479-4285-9984-efe7718a8f42
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 3a553f27-a82a-413f-8885-9d7c34e993a0
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/3a553f27-a82a-413f-8885-9d7c34e993a0>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: b37b3641-7eab-4b27-a1b5-19b867dbab5f
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    ballDiameterCm: false
+    cameraObject: false
+    debugSphere: false
+    detectEvery: false
+    fallbackHFovDeg: false
+    hueMax: false
+    hueMin: false
+    locationMask: false
+    logEvery: false
+    minArea: false
+    procHeight: false
+    procWidth: false
+    satMin: false
+    tsPixelFallback: false
+    useUnproject: false
+    valMin: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      debugSphere: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      ballDiameterCm: 6.500000
+      hueMin: !<float> 8.000000
+      hueMax: !<float> 45.000000
+      satMin: 0.450000
+      valMin: 0.300000
+      minArea: !<float> 6.000000
+      procWidth: !<float> 160.000000
+      procHeight: !<float> 120.000000
+      locationMask: !<float> 0.000000
+      detectEvery: !<float> 3.000000
+      logEvery: !<float> 30.000000
+      fallbackHFovDeg: !<float> 64.000000
+      useUnproject: true
+      tsPixelFallback: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input SceneObject cameraObject {"hint":"Main camera SceneObject (with Device Tracking). Used as device reference for camera->world."}'
+    - '// @input SceneObject debugSphere {"hint":"Optional object moved to the detected ball position"}'
+    - '// @input float ballDiameterCm = 6.5 {"hint":"Real ball diameter in cm"}'
+    - '// @input float hueMin = 8 {"hint":"HSV hue min (deg). If hueMin > hueMax the range wraps through 0 (red)."}'
+    - // @input float hueMax = 45
+    - '// @input float satMin = 0.45 {"hint":"Saturation min 0..1"}'
+    - '// @input float valMin = 0.3 {"hint":"Value (brightness) min 0..1"}'
+    - '// @input float minArea = 6 {"hint":"Minimum blob area in processed pixels"}'
+    - '// @input float procWidth = 160 {"hint":"Processed image width/height (native downscale target)"}'
+    - // @input float procHeight = 120
+    - '// @input float locationMask {"hint":"SpecsCamera location bits: 0 any, 4 LEFT, 8 RIGHT"}'
+    - '// @input float detectEvery = 3 {"hint":"Run detect() every N frames"}'
+    - '// @input float logEvery = 30 {"hint":"Print timing every N frames"}'
+    - '// @input float fallbackHFovDeg = 64 {"hint":"Fallback horizontal FOV (deg) if DeviceCamera intrinsics are unavailable (guess)"}'
+    - '// @input bool useUnproject = true {"hint":"Use DeviceCamera.unproject (includes camera->device offset). Off = manual pinhole from camera transform."}'
+    - '// @input bool tsPixelFallback = true {"hint":"If the native camera fails (e.g. in Preview), read CameraModule texture pixels in TS and call detectRGBA"}'

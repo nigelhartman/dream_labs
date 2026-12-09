@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/b7f0dd98-86c7-4037-b69e-81def046d6d8>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 665caf03-d6cb-44b8-873b-67b7af2801af
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 665caf03-d6cb-44b8-873b-67b7af2801af
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 2cb48045-aa20-41ac-9b83-4f5f00a39109
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/2cb48045-aa20-41ac-9b83-4f5f00a39109>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 77b9e6bd-7f33-427e-9663-1b9b65600150
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    colliderSize: false
+    label: false
+    mass: false
+    omega0: false
+    sagPerKg: false
+    visual: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - visual: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      mass: !<float> 1.000000
+      omega0: !<float> 25.000000
+      sagPerKg: 0.500000
+      label: m
+      colliderSize: !<float> 1.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject visual
+    - // @input float mass = 1
+    - // @input float omega0 = 25
+    - // @input float sagPerKg = 0.5
+    - '// @input string label = "m"'
+    - // @input float colliderSize = 1

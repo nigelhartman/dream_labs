@@ -1,0 +1,32 @@
+- !<AssetImportMetadata/ced4f442-b0b1-499a-9c07-0260af1ae324>
+  ImportedAssetIds:
+    NativeLibraryAsset: !<reference> 55d967cc-db0b-4ff9-b736-0c93e27c5d7b
+  ImporterName: NativeLibraryAssetImporter
+  PrimaryAsset: !<reference> 55d967cc-db0b-4ff9-b736-0c93e27c5d7b
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    NativeLibraryAsset: !<own> d6fac56d-db41-4173-a322-9e1bbfe27e16
+  DependentFiles:
+    []
+  ImporterSettings: !<NativeLibraryImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<NativeLibraryAssetData/d6fac56d-db41-4173-a322-9e1bbfe27e16>
+  Info: !<NativeLibraryInfo>
+    BinaryFormat: Elf
+    Architecture: Bit64
+    Environment: Spectacles
+    GroupName: libBallTrackModule
+    DependentLibraryNames:
+      - libspecs_camera.so.2
+      - libc++.so.1
+      - libm.so.6
+      - libc.so.6
+      - ld-linux-aarch64.so.1
+    DependentLibraries:
+      []
+    Permissions:
+      - CAMERA_RAW

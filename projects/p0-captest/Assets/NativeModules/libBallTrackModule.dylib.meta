@@ -1,0 +1,28 @@
+- !<AssetImportMetadata/c054895d-bcd3-43d3-b566-a9f1509c68dc>
+  ImportedAssetIds:
+    NativeLibraryAsset: !<reference> b7704ec8-2e97-4c2e-b87c-888853cdaa0a
+  ImporterName: NativeLibraryAssetImporter
+  PrimaryAsset: !<reference> b7704ec8-2e97-4c2e-b87c-888853cdaa0a
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    NativeLibraryAsset: !<own> bfc4f692-14d1-4574-a6a5-0e4817bfbb45
+  DependentFiles:
+    []
+  ImporterSettings: !<NativeLibraryImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<NativeLibraryAssetData/bfc4f692-14d1-4574-a6a5-0e4817bfbb45>
+  Info: !<NativeLibraryInfo>
+    BinaryFormat: MachO
+    Architecture: Unknown
+    Environment: SimulatorMacOS
+    GroupName: libBallTrackModule
+    DependentLibraryNames:
+      []
+    DependentLibraries:
+      []
+    Permissions:
+      []

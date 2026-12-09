@@ -1,0 +1,4 @@
+/Users/nigelhartman/Projects/SpecsHackBrussel/projects/p0-captest/BallTrackModule/test/build/CMakeFiles/test_detector.dir
+/Users/nigelhartman/Projects/SpecsHackBrussel/projects/p0-captest/BallTrackModule/test/build/CMakeFiles/test.dir
+/Users/nigelhartman/Projects/SpecsHackBrussel/projects/p0-captest/BallTrackModule/test/build/CMakeFiles/edit_cache.dir
+/Users/nigelhartman/Projects/SpecsHackBrussel/projects/p0-captest/BallTrackModule/test/build/CMakeFiles/rebuild_cache.dir

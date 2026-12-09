@@ -1,7 +1,9 @@
 # HOWTO: SPECS NDK (native C/C++ modules in a Lens)
 
 CLAD skill `specs-ndk` (scaffold + build + attach). Docs: https://docs.lensstudio.com/develop/specs-ndk/overview
-(v1.3.0, released 2026-11-13). **The SDK is NOT installed on this Mac** (`~/Dev/SpecsNDK` missing). Nothing downloaded.
+(v1.3.0, released 2026-11-13). **Update 2026-12-10 run 3:** the SDK is installed at `~/Dev/SpecsNDK` and a full spike
+(BallTrackModule: device `.so` + simulator `.dylib` + native SpecsCamera + color-blob detection) **works in the Live Preview Simulator**.
+See `knowledge/PROBES-REPORT.md` P9 and `knowledge/_draft_P9_ndk.md` (camera API call sequence). Some "unverified" notes below are now resolved there.
 
 ## What it's for
 Cross-compile **aarch64 Linux `.so` libraries** that a Lens loads from TypeScript (CoreJs ABI) when you need
@@ -92,9 +94,10 @@ cmake --build build-simulator     # → lib<Name>.dylib (arm64 Mach-O), copy nex
 - Implemented in the simulator: **camera**, log, fs (`specs_fs` must be linked only in the sim: `if(SPECSNDK_SIMULATOR) …`).
 - **Stubs** (return success, do nothing): audio playback/record, foreground audio, location, media, recorder, capture, player.
 - The CLAD `build.sh` builds **only the device `.so`**. You must add the simulator build yourself.
-  Without a `.dylib`, `load()` in Preview fails with `failed to load libX.so` (expected, unverified).
-- Whether the scaffold's `CMakeLists.txt` works unchanged with the simulator toolchain: **unverified**. It hard-checks for
-  `sysroots/armv8a-snap-linux/.../corejs_abi/abi.h`, which exists in the macOS tarball, so it probably works.
+  ✅ Verified run 3: the **editor Preview never loads native libs** (`native library runtime load is simulator-only` →
+  `[NativeLibraryAsset] Cannot load: library is empty`). Run in the **Live Preview Simulator** (`RunAndCollectLogsTool previewName:"Simulator"`).
+- ✅ Verified run 3: the scaffold's `CMakeLists.txt` works **unchanged** with the simulator toolchain. In the Simulator, SpecsCamera is real
+  (Left/Right RGB + Grayscale, 640×480 / 1280×960 @30 streaming).
 
 ## Build/deploy loop
 edit C++ → `build.sh` (+ simulator build) → LS re-imports the changed `.so`/`.dylib` (if not: reimport, or touch + save)

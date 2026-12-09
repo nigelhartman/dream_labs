@@ -1,0 +1,16 @@
+- !<AssetImportMetadata/564ee224-d633-4f8b-9b6c-a65687f11426>
+  ImportedAssetIds:
+    WorldSettingsAsset: !<reference> 10025ddc-33bd-4793-9ccb-a1fc17a37432
+  ImporterName: WorldSettingsAssetImporter
+  PrimaryAsset: !<reference> 10025ddc-33bd-4793-9ccb-a1fc17a37432
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    {}
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000

@@ -661,6 +661,21 @@
     []
   Components:
     []
+- !<SceneObject/08ee73fe-259f-4ff0-9538-15b6c998047e>
+  PrefabRemaps:
+    []
+  Name: P9_BallTrack
+  Enabled: false
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> fe4494e3-924f-4cfe-aabc-111ef75c57f1
+  Components:
+    - !<own> e0e41a83-2b02-491a-86ad-8cf2ea510dec
 - !<SceneObject/0911db7e-7b90-4790-bab3-9ac99e936696>
   PrefabRemaps:
     []
@@ -1584,6 +1599,7 @@
     - !<own> d0e9fa4e-2c53-4629-8f83-d263e8429bcf
     - !<own> ada0634a-9cf4-440e-b018-a7dd09c80fbf
     - !<own> 924c199d-8fb2-4c8b-9599-46998b8808fb
+    - !<own> 08ee73fe-259f-4ff0-9538-15b6c998047e
   Components:
     []
 - !<ScriptComponent/2ebe8e45-a0f9-4eef-8960-e00ce08ae471>
@@ -3394,7 +3410,7 @@
   PrefabRemaps:
     []
   Name: P6_MarkerTracker
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: 0.000000}
@@ -4032,7 +4048,7 @@
   PrefabRemaps:
     []
   Name: P8_Button
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: -60.000000}
@@ -4808,7 +4824,7 @@
   PrefabRemaps:
     []
   Name: P6_MarkerLogger
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: 0.000000}
@@ -6121,6 +6137,50 @@
   ScriptTypes:
     "":
       {}
+- !<ScriptComponent/e0e41a83-2b02-491a-86ad-8cf2ea510dec>
+  PrefabRemaps:
+    []
+  Name: BallTrackController
+  Enabled: true
+  ScriptAsset: !<reference> c609f8cb-5479-4285-9984-efe7718a8f42
+  ScriptInputsDefault:
+    ballDiameterCm: true
+    hueMin: true
+    hueMax: true
+    satMin: true
+    valMin: true
+    minArea: true
+    procWidth: true
+    procHeight: true
+    locationMask: true
+    detectEvery: true
+    logEvery: true
+    fallbackHFovDeg: true
+    useUnproject: true
+    tsPixelFallback: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
+      debugSphere: !<reference.SceneObject> fe4494e3-924f-4cfe-aabc-111ef75c57f1
+      ballDiameterCm: 6.500000
+      hueMin: !<float> 8.000000
+      hueMax: !<float> 45.000000
+      satMin: 0.450000
+      valMin: 0.300000
+      minArea: !<float> 6.000000
+      procWidth: !<float> 160.000000
+      procHeight: !<float> 120.000000
+      locationMask: !<float> 0.000000
+      detectEvery: !<float> 3.000000
+      logEvery: !<float> 30.000000
+      fallbackHFovDeg: !<float> 64.000000
+      useUnproject: true
+      tsPixelFallback: true
+  ScriptTypes:
+    "":
+      {}
 - !<RenderMeshVisual/e1031f7e-3474-489f-a529-282f7192f812>
   PrefabRemaps:
     []
@@ -6808,6 +6868,21 @@
     - !<own> 2dae2a27-8ce6-466a-8bff-622195c1b3a8
   Components:
     []
+- !<SceneObject/fe4494e3-924f-4cfe-aabc-111ef75c57f1>
+  PrefabRemaps:
+    []
+  Name: P9_DebugSphere
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: -60.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 0.650000, y: 0.650000, z: 0.650000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> fee4df60-34a8-45ab-92bb-19c083027f02
 - !<SceneObject/fe93d992-1114-4f1f-8bef-0a0bbd75747d>
   PrefabRemaps:
     []
@@ -6823,6 +6898,26 @@
     - !<own> bb75b5ea-8baf-4d8d-bcf8-49bd79873881
   Components:
     []
+- !<RenderMeshVisual/fee4df60-34a8-45ab-92bb-19c083027f02>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 2e4d713f-c215-4a83-97c1-d3e0400531ca
+  Mesh: !<reference> 2cf30748-aaa0-4009-b8e1-48c58fcc9d7c
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/ff33f866-2a96-4893-8a0c-4209d0051463>
   PrefabRemaps:
     []

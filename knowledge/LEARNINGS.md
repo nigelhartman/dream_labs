@@ -115,3 +115,46 @@ Template:
 - `RunAndCollectLogsTool mode:"tail"` returns ~40 KB of adb noise. Grep the logFile for `Headless Preview\].*CAPTEST` instead.
 - `LensPreview.recordVideo(ms)` exists in the Editor API (`LensStudio:LensPreview`), but a freshly constructed `LensPreview` + 3 s recording timed out at 25 s (with the modal open). Not confirmed yet.
 - **Source:** p0-captest run 2
+
+### 2026-12-10 01:00 [physics] Bullet time works live; watch the speed limit of the CLAD-created WorldSettingsAsset
+- **Symptom:** a falling 10 cm ball never got faster than −304 cm/s; also `body.velocity` reads −304 while the ball visibly moves ~77 cm/s in slow-mo.
+- **Cause:** the physics skill action `set-root-world-settings.ts` creates the asset with `relativeSpeedLimit = 0.5` (× body size per step ≈ 300 cm/s at 60 Hz). And `velocity` is the unscaled sim velocity under `slowDownTime`.
+- **Fix:** `ws.relativeSpeedLimit = 0` (or set `absoluteSpeedLimit`) for fast throws. Runtime `Physics.getRootWorldSettings().slowDownTime = 4` applies immediately and smoothly; `slowDownStep` is choppy. Custom `WorldComponent` + `Physics.WorldSettingsAsset.create()` slows the same way.
+- **Source:** p0-captest run 3 P1 (knowledge/PROBES-REPORT.md)
+
+### 2026-12-10 01:00 [preview][debug] `getTime()` is 0 in OnStartEvent; JS exceptions don't reach RunAndCollectLogs `errors`
+- **Symptom:** an UpdateEvent that guards with `if (this.t0 === 0) return` never runs. Separately, scripts "die silently" after an exception.
+- **Fix:** use a `started` boolean. Wrap OnStart/Update bodies in `try { } catch (e) { print("... ERROR " + e) }` while probing. Also: reading `so.name` after `so.destroy()` → `Exception in HostFunction: Object is null`.
+- **Source:** p0-captest run 3
+
+### 2026-12-10 01:00 [mcp] `setTimeout` never fires inside ExecuteEditorCode
+- **Symptom:** `await new Promise(r => setTimeout(() => r('x'), 300))` → "Execution timed out." Every await-with-timeout/race pattern hangs.
+- **Fix:** don't use timers in EEC. For long async editor ops, fire-and-forget: store the promise result on `globalThis.__x` in `.then(ok, err)`, return, then poll it in a second EEC call. That surfaced the real errors for `LensPreview.recordVideo`.
+- **Source:** p0-captest run 3 P7
+
+### 2026-12-10 01:00 [video][mcp] Agent-side Preview recording (`LensPreview.recordVideo`) doesn't work in 5.25.2
+- **Symptom:** a fresh `new LensPreview(pluginSystem, opts)` has `config.device = null` → `pauseReason = RenderFailed`; `tryScreenshot` → "Preview screenshot produced no frame"; `recordVideo(3000)` → "Preview video recording was cancelled because Preview state changed" / "Cannot record video: Preview rendering is paused or a recording is already in progress".
+- **Cause:** no Editor API to pick a device for a standalone LensPreview.
+- **Fix:** record demo video on the device, or the macOS screen recorder on the visible Preview panel.
+- **Source:** p0-captest run 3 P7
+
+### 2026-12-10 01:00 [leaf][preview] LEAF runs in the VISIBLE Preview 1 panel; a paused panel makes list/run time out
+- **Symptom:** `list_leaf_scenarios` → "The operation timed out." (leaf_status says ready).
+- **Cause:** LEAF talks to Preview panel 0, not the Headless Preview that other MCP tools use. It was "Preview is Paused".
+- **Fix:** `PreviewPanelTool resume` + `refresh waitForReady` with `index:0`, then list/run. Scenario + `LeafIndex` root object needed (see PROBES-REPORT P8). The first LEAF call adds `leaf_plugin_settings.json` to `.gitignore` and a `LEAF Plugin Bridge` root object.
+- **Source:** p0-captest run 3 P8
+
+### 2026-12-10 01:00 [ndk][preview] Native modules: editor Preview can't load them, the Live Preview Simulator can (incl. SpecsCamera)
+- **Symptom:** `[NativeLibraryAsset] Cannot load: library is empty` (log before it: `native library runtime load is simulator-only`).
+- **Fix:** build the `.dylib` (stock CMakeLists works with `SpecsNDK-Toolchain-Simulator-macOS.cmake`) next to the `.so`, then `RunAndCollectLogsTool previewName:"Simulator"`. In the Simulator the native SpecsCamera API streams real frames (Left/Right RGB + Grayscale, 640×480/1280×960 @30). CAMERA_RAW gets embedded in the `.so` automatically when you call `SpecsCameraStream_add`. The NDK has no camera intrinsics: use `deviceInfoSystem.getTrackingCameraForId(...)` in TS and verify on device (Simulator value looks wrong: f=4997 px @1392×1590).
+- **Source:** p0-captest run 3 P9
+
+### 2026-12-10 01:00 [preview] Marker tracking object auto-disables while the marker is lost
+- **Symptom:** no UpdateEvent logs from a script on the MarkerTrackingComponent object.
+- **Cause:** `autoEnableWhenTracking` (default true) disables the object until found.
+- **Fix:** put logic on a separate always-on object with `@input tracker: SceneObject`. Preview test: Headless `setConfig inputType=Multimedia sourcePath=<marker png>` → found at frame 4. Restore Interactive afterwards.
+- **Source:** p0-captest run 3 P6
+
+### 2026-12-10 01:00 [preview] Gaussian splats: `.ply` imports natively and renders in Preview
+- `assetManager.importExternalFileAsync(absPly, new Editor.Path('Probes'), Editor.Model.ResultType.Auto)` → `GaussianSplattingAsset` (67 ms for 3000 splats); `scene obj.addComponent('GaussianSplattingVisual').asset = gs`; set `gs.scale = 100` if the file is in metres. Log: `sort path: CPU (GsplatSorter)`. .spz/.splat: convert to .ply first. No SPECS budget documented: test on device.
+- **Source:** p0-captest run 3 P5

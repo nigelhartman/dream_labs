@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_detector.dir/test_detector.cpp.o "CMakeFiles/test_detector.dir/Users/nigelhartman/Projects/SpecsHackBrussel/projects/p0-captest/BallTrackModule/detector.cpp.o" -o test_detector

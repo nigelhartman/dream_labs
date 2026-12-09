@@ -1,0 +1,71 @@
+- !<AssetImportMetadata/03626014-408c-4340-b7c4-fa96d60e0d86>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 71dfe219-dcf8-4b22-a6e9-ad1ba9e78603
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 71dfe219-dcf8-4b22-a6e9-ad1ba9e78603
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 1e523e38-0e7f-4b37-9e61-0ff9eccda34b
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/1e523e38-0e7f-4b37-9e61-0ff9eccda34b>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 7e794106-66eb-4745-b903-b69597149f65
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    boxMesh: false
+    floorMat: false
+    fragMat: false
+    fragments: false
+    recordSec: false
+    runSweep: false
+    sweep: false
+    wallMat: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - wallMat: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      fragMat: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      floorMat: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      boxMesh: !<reference.RenderMesh> 00000000-0000-0000-0000-000000000000
+      fragments: !<float> 30.000000
+      recordSec: !<float> 3.000000
+      sweep: !<float[]>
+        - 60.000000
+        - 120.000000
+        - 200.000000
+      runSweep: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input Asset.Material wallMat
+    - // @input Asset.Material fragMat
+    - // @input Asset.Material floorMat
+    - // @input Asset.RenderMesh boxMesh
+    - // @input float fragments = 30
+    - // @input float recordSec = 3
+    - "// @input float[] sweep = {60,120,200}"
+    - // @input bool runSweep = true

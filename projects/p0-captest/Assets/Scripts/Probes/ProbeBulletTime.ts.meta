@@ -1,0 +1,59 @@
+- !<AssetImportMetadata/5bef6d3f-3ffc-4edc-a417-9603ff3c5179>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> a0d815b7-68a9-495a-bbed-2104233e6526
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> a0d815b7-68a9-495a-bbed-2104233e6526
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> d5ec6f11-16a0-4a3c-965b-d227b57eb0ff
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/d5ec6f11-16a0-4a3c-965b-d227b57eb0ff>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: bf870eeb-051c-470a-a8a8-e0f7ebe5e424
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    ballMat: false
+    boxMesh: false
+    floorMat: false
+    sphereMesh: false
+    useCustomWorld: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - sphereMesh: !<reference.RenderMesh> 00000000-0000-0000-0000-000000000000
+      boxMesh: !<reference.RenderMesh> 00000000-0000-0000-0000-000000000000
+      ballMat: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      floorMat: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      useCustomWorld: false
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input Asset.RenderMesh sphereMesh
+    - // @input Asset.RenderMesh boxMesh
+    - // @input Asset.Material ballMat
+    - // @input Asset.Material floorMat
+    - // @input bool useCustomWorld
