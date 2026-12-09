@@ -1,8 +1,8 @@
-- !<AssetImportMetadata/cc768e24-d34e-46b6-b6e2-ba67802c0566>
+- !<AssetImportMetadata/34970a2b-c293-4df1-b063-f707932d44a8>
   ImportedAssetIds:
-    Texture: !<reference> 44d93a84-6ff3-4559-9f6b-396f9a09d67e
-  ImporterName: FileTextureImporter
-  PrimaryAsset: !<reference> 44d93a84-6ff3-4559-9f6b-396f9a09d67e
+    FileAudioTrack: !<reference> 03117616-60c1-40ad-8d0c-1ad784deaac1
+  ImporterName: FileAudioTrackImporter
+  PrimaryAsset: !<reference> 03117616-60c1-40ad-8d0c-1ad784deaac1
   PackageType: NotAPackage
   LegacyPackagePolicy: ~
   ExtraData:

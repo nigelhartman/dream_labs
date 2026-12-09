@@ -5,6 +5,8 @@
     - !<own> 00000000-0000-0065-0000-000000000064
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
+    - !<own> 9e57bffa-d078-4db1-ba07-cbbbbcc89a4d
+    - !<own> 7509de73-cf12-4cd9-834d-6e381b81df15
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -256,6 +258,36 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/086429f9-f30d-428d-ac92-3959315397e4>
+  PrefabRemaps:
+    []
+  Name: CT_Depth
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 1836f5c5-17bb-4e7d-852c-a47adfe4ba61
+- !<SceneObject/0874ceae-af4d-480c-906a-e5b0c9e81ea4>
+  PrefabRemaps:
+    []
+  Name: CT_Internet
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 4c31d55c-291d-4008-8075-66471d33fb16
 - !<SceneObject/08e3cc22-f2e1-49fb-9ddc-145fe6547ce3>
   PrefabRemaps:
     []
@@ -433,6 +465,21 @@
     - !<own> a6af4948-9adc-4052-ae22-db902dd2764e
   Components:
     []
+- !<SceneObject/14ce1a1b-af42-49d2-91ce-e879d03cb140>
+  PrefabRemaps:
+    []
+  Name: CT_WorldQuery
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 3e8b82b7-78c8-41ed-86a8-ab05f1e7c302
 - !<SceneObject/181c239f-175e-4912-94fc-d37a2599b2d6>
   PrefabRemaps:
     []
@@ -448,6 +495,38 @@
     []
   Components:
     []
+- !<ScriptComponent/1836f5c5-17bb-4e7d-852c-a47adfe4ba61>
+  PrefabRemaps:
+    []
+  Name: CapTestDepth
+  Enabled: true
+  ScriptAsset: !<reference> 2908ec4c-20ec-4b14-a2bb-e0d920604be2
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
+- !<ScriptComponent/1a02d2df-0465-4b2f-8897-e91f9e39b4cf>
+  PrefabRemaps:
+    []
+  Name: CapTestLocation
+  Enabled: true
+  ScriptAsset: !<reference> d3cfe89a-50c6-44aa-9e1b-5b8b0e5cdf7f
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<RenderMeshVisual/1f969daa-5809-4500-b314-98d91ccba131>
   PrefabRemaps:
     []
@@ -528,6 +607,22 @@
     []
   Components:
     []
+- !<ScriptComponent/2590fa4d-6d24-453b-847e-fc7762953074>
+  PrefabRemaps:
+    []
+  Name: CapTestAsr
+  Enabled: true
+  ScriptAsset: !<reference> a2ab71be-ed8e-493a-9c18-ceb08dd7f833
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/264571d0-f879-411b-8deb-ff6d9921317f>
   PrefabRemaps:
     []
@@ -776,6 +871,22 @@
     - !<own> 988c408a-99dc-47e6-b7c4-efbf4bf8dc3c
   Components:
     []
+- !<ScriptComponent/3e8b82b7-78c8-41ed-86a8-ab05f1e7c302>
+  PrefabRemaps:
+    []
+  Name: CapTestWorldQuery
+  Enabled: true
+  ScriptAsset: !<reference> be809c0f-7bb7-407f-84a4-8ede01993ed4
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/4051028a-c608-4a97-b3d5-1a3912a7c007>
   PrefabRemaps:
     []
@@ -866,6 +977,22 @@
     - !<own> 9c3a7929-faa9-4369-a85c-c75a6ab4eee7
   Components:
     []
+- !<ScriptComponent/4c31d55c-291d-4008-8075-66471d33fb16>
+  PrefabRemaps:
+    []
+  Name: CapTestInternet
+  Enabled: true
+  ScriptAsset: !<reference> 9e5fe022-54d0-4036-a3cc-fdc158dc3fbc
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/4cb212ad-5246-4215-adf1-aaf3ccfc0e9c>
   PrefabRemaps:
     []
@@ -881,6 +1008,21 @@
     []
   Components:
     - !<own> 5f153ad7-2baa-4fd9-a298-0dcfad86da3b
+- !<SceneObject/50040da5-35b2-49a5-a1d5-c1ff0f3eeb9f>
+  PrefabRemaps:
+    []
+  Name: CT_Asr
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 2590fa4d-6d24-453b-847e-fc7762953074
 - !<SceneObject/52ecefe4-5642-445a-ad16-52ce818076bc>
   PrefabRemaps:
     []
@@ -950,6 +1092,21 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/5f31f1d4-70ce-4c33-898f-200e364aa52e>
+  PrefabRemaps:
+    []
+  Name: CT_Location
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 1a02d2df-0465-4b2f-8897-e91f9e39b4cf
 - !<ScriptComponent/62967490-d66e-4479-8829-e5c9da5b5b57>
   PrefabRemaps:
     []
@@ -1011,6 +1168,22 @@
     - !<own> 80574bd1-697b-4bb5-b9ce-13b340146d82
   Components:
     - !<own> ccf4d3bc-d3c2-4580-b9c5-62f164ef7eef
+- !<ScriptComponent/65a3e012-3b25-4888-9494-326d4669ce6a>
+  PrefabRemaps:
+    []
+  Name: CapTestCamera
+  Enabled: true
+  ScriptAsset: !<reference> 181f510c-9dbf-4644-a9d3-3451f9efac91
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/6a7a67db-5675-49bb-8f31-ba0588e3cffc>
   PrefabRemaps:
     []
@@ -1131,6 +1304,22 @@
     - !<own> f666b5eb-6a03-4db0-9d84-5b34c6e8905a
   Components:
     []
+- !<SceneObject/7509de73-cf12-4cd9-834d-6e381b81df15>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 8c0f0398-f0bb-426b-a451-a9e03bdbd840
+    - !<own> 97c882b8-3ac7-452c-910b-551e34ab3cc6
 - !<SceneObject/7605c62c-4c45-4fc0-b364-2d76d26f2b82>
   PrefabRemaps:
     []
@@ -1379,6 +1568,22 @@
     []
   Components:
     - !<own> e96fa241-3fac-465c-ad2e-b71442b16bde
+- !<ScriptComponent/8c0f0398-f0bb-426b-a451-a9e03bdbd840>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<RenderMeshVisual/8c3be019-7b67-4fb9-8158-1262f117b8e1>
   PrefabRemaps:
     []
@@ -1448,6 +1653,22 @@
     - !<own> e9454e66-5d09-4a8a-bcd7-dea762326a48
   Components:
     []
+- !<ScriptComponent/97c882b8-3ac7-452c-910b-551e34ab3cc6>
+  PrefabRemaps:
+    []
+  Name: AgentInteractScript
+  Enabled: true
+  ScriptAsset: !<reference> 29091811-e792-46be-bfa4-28ddec5f11be
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/988c408a-99dc-47e6-b7c4-efbf4bf8dc3c>
   PrefabRemaps:
     []
@@ -1507,6 +1728,28 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> 23861703-e5d4-4885-be1b-c3358c1877a4
+  Components:
+    []
+- !<SceneObject/9e57bffa-d078-4db1-ba07-cbbbbcc89a4d>
+  PrefabRemaps:
+    []
+  Name: CapTests
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> b1f87e51-112d-4b96-95bd-916e95b67f92
+    - !<own> d2349a31-5109-4926-b0a9-563d07f08e4d
+    - !<own> 14ce1a1b-af42-49d2-91ce-e879d03cb140
+    - !<own> 0874ceae-af4d-480c-906a-e5b0c9e81ea4
+    - !<own> eb685f5b-82a1-4aff-973e-0f9ea357e563
+    - !<own> 086429f9-f30d-428d-ac92-3959315397e4
+    - !<own> 50040da5-35b2-49a5-a1d5-c1ff0f3eeb9f
+    - !<own> 5f31f1d4-70ce-4c33-898f-200e364aa52e
   Components:
     []
 - !<SceneObject/9eeb9f24-5cbc-47c2-83e9-12feb9eb69a6>
@@ -1663,6 +1906,22 @@
     - !<own> f6687ab7-52ac-408d-a892-8a9559125450
   Components:
     []
+- !<SceneObject/b1f87e51-112d-4b96-95bd-916e95b67f92>
+  PrefabRemaps:
+    []
+  Name: CT_Cube
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: -80.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 10.000000, y: 10.000000, z: 10.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> f049f079-f892-45cf-b28f-ba1ede76069e
+    - !<own> f8b9a334-6d39-4743-96f6-ab18e54ce2d0
 - !<SceneObject/b22d97e6-4c06-4135-af29-d26adb2b9d86>
   PrefabRemaps:
     []
@@ -1843,6 +2102,22 @@
     []
   Components:
     []
+- !<ScriptComponent/c40a06d1-e43e-4489-aa31-370e687aae8d>
+  PrefabRemaps:
+    []
+  Name: CapTestButton
+  Enabled: true
+  ScriptAsset: !<reference> 2eff8ab0-d5e2-43a7-af61-83ae21a93588
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/c8e031d3-a8a1-468a-a419-427f8556de4c>
   PrefabRemaps:
     []
@@ -1986,6 +2261,21 @@
     - !<own> bb9036be-541f-49e7-9554-c297d354da21
   Components:
     []
+- !<SceneObject/d2349a31-5109-4926-b0a9-563d07f08e4d>
+  PrefabRemaps:
+    []
+  Name: CT_Button
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -20.000000, z: -80.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> c40a06d1-e43e-4489-aa31-370e687aae8d
 - !<ScriptComponent/d3e2fbc5-8795-4913-9af6-c8626f8e6d9c>
   PrefabRemaps:
     []
@@ -2254,6 +2544,21 @@
     Fingers_length: 0.000000
     Thumb_inflate: 0.000000
     Thumb_length: 0.000000
+- !<SceneObject/eb685f5b-82a1-4aff-973e-0f9ea357e563>
+  PrefabRemaps:
+    []
+  Name: CT_Camera
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 65a3e012-3b25-4888-9494-326d4669ce6a
 - !<SceneObject/f0394c5d-4c44-4c65-a77c-e1c7e05ca905>
   PrefabRemaps:
     []
@@ -2269,6 +2574,26 @@
     []
   Components:
     []
+- !<RenderMeshVisual/f049f079-f892-45cf-b28f-ba1ede76069e>
+  PrefabRemaps:
+    []
+  Name: Render Mesh Visual
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> e70dee85-a105-4239-bd53-1be6bb01292e
+  Mesh: !<reference> de78da1f-7127-4ed0-ab26-dc1daaf14384
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/f36287fd-ed56-442d-ba20-78f9ef6f3502>
   PrefabRemaps:
     []
@@ -2364,6 +2689,22 @@
     - !<own> a7526b33-fca3-4f28-8e32-b0e9aa13c4b4
   Components:
     []
+- !<ScriptComponent/f8b9a334-6d39-4743-96f6-ab18e54ce2d0>
+  PrefabRemaps:
+    []
+  Name: CapTestGrab
+  Enabled: true
+  ScriptAsset: !<reference> c4456daf-d3a1-47da-97a7-236ef57c8a4d
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/fcc185fc-4e88-4e9e-9c71-40bd83b1b0ed>
   PrefabRemaps:
     []

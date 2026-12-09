@@ -86,3 +86,32 @@ Template:
 - **Cause:** That call auto-installs AiPreviewAgent + Leaf packages, and LS opens a **modal "Loading LEAF Plugin, Requesting permission(s): filesystem, asset_library, push_to_device [Block] [Trust and Load]"** dialog. It blocks the editor until a human answers it.
 - **Fix:** Whenever MCP calls time out, **look at the Lens Studio window first** (screenshot) for modal dialogs (trust prompts, save prompts, login). A human decides Trust/Block. After that, the queued work continues.
 - **Source:** p0-captest run 1
+
+### 2026-12-10 00:10 [mcp][ai][setup] Installing Remote Service Gateway opens a SECOND modal trust prompt that silently blocks LS
+- **Symptom:** `InstallLensStudioPackage` (RSG) → "The operation timed out." (but the package *is* installed). Then `RecompileTypeScriptTool` times out, new `.ts` files never get an asset id, `project.save()` → "Cannot save project while an asset operation is in progress", and `list_leaf_scenarios` → "Panel can not be null". ExecuteEditorCode / scene-graphql / leaf_status still answer, so LS *looks* alive.
+- **Cause:** RSG ships a project plugin (`Plugins/<uuid>/RemoteServiceGatewayToken`). Loading it shows a modal "Editor JS plugin permission prompt", the same as the LEAF one. Any package with an editor plugin can do this.
+- **Fix:** Grep the LS log for `GuiPermission` → `Editor JS plugin permission prompt module: <name>`. That tells you exactly which dialog is waiting. A human clicks Trust and Load, then Cmd+S. **Install all plugin-bearing packages (LEAF/AiPreviewAgent via the first PreviewInteractTool call, RSG, …) at the very start of a session while a human is watching.**
+- **Source:** p0-captest run 2
+
+### 2026-12-10 00:10 [ai] RSG tokens can be generated from ExecuteEditorCode even before the token plugin is trusted
+- `const Network = await import('LensStudio:Network')`; `HttpRequest` POST `https://gcp.api.snapchat.com/smart-gate/v2/token/{SNAP|OPENAI|GOOGLE}` via `Network.performAuthorizedHttpRequest` → 200 + `{token}` in ~1.2 s for all three. It uses the LS login; no API keys needed.
+- Tokens live in `RemoteServiceGatewayCredentials` @inputs (`openAIToken/googleToken/snapToken`) → they get saved into the git-tracked `.scene`. **Blank them before committing**, or set them at runtime via `RemoteServiceGatewayCredentials.setApiToken()` after the component's onAwake.
+- Package docs ship inside: `Cache/<id>/<id>/Data/README.md` + `Docs/` (cheat-sheet, setup). Import prefix `RemoteServiceGateway.lspkg/HostedExternal/OpenAI`.
+- **Source:** p0-captest run 2
+
+### 2026-12-10 00:10 [sik][preview] PreviewInteractTool Drag lands ~90% of the way to the target
+- **Symptom:** Drag to (20,10,-80) ends at (17.9, 9.0, -80).
+- **Cause:** InteractableManipulation smooths with a OneEuro filter (`useFilter=true`, `minCutoff=2`, `beta=0.015`), so a short 800 ms drag lags behind.
+- **Fix:** Assert positions with a tolerance, or use a longer `durationMs`. The same filter is a cheap "weight" knob: lower `minCutoff` = laggier = heavier. It is read in onAwake, so set it as an authored input, not after a runtime `createComponent`.
+- **Source:** p0-captest run 2
+
+### 2026-12-10 00:10 [ai] GenerateFast3DAssets / GenerateTexture work fine once no modal is open
+- Both ran in parallel in ≈48 s wall time and imported cleanly (texture → FileTexture; GLB 4.3 MB → ObjectPrefab + mesh + material + texture). The run-1 "Invalid transition from Immutable to Mutable" and the 61 s timeout were side effects of the blocking modal. The run-1 apple even arrived late.
+- **Source:** p0-captest run 2
+
+### 2026-12-10 00:10 [mcp] ExecuteEditorCode gotchas
+- `new Promise(r => setTimeout(r, ms))` fails to compile (TS2345). Use `new Promise<void>((r) => { setTimeout(() => r(), ms); })`.
+- Object literals need `const o: any = {...}` if you add fields later (TS2339).
+- `RunAndCollectLogsTool mode:"tail"` returns ~40 KB of adb noise. Grep the logFile for `Headless Preview\].*CAPTEST` instead.
+- `LensPreview.recordVideo(ms)` exists in the Editor API (`LensStudio:LensPreview`), but a freshly constructed `LensPreview` + 3 s recording timed out at 25 s (with the modal open). Not confirmed yet.
+- **Source:** p0-captest run 2
