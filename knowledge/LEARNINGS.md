@@ -80,3 +80,9 @@ Template:
 - **Symptom:** You set the Preview panel to SPECS 27 but RunAndCollectLogs/Interact still behave like another device.
 - **Fix:** `PreviewPanelTool setConfig` without `index` (= headless) AND with `index:0` (visible panel): `deviceCategory:"stereo", inputType:"Interactive", sourcePath:<from listSources.scenes>`.
 - **Source:** p0-captest
+
+### 2026-12-09 23:35 [mcp][clad][leaf] "Lens Studio wedged": it was a hidden modal trust dialog
+- **Symptom:** After the first `PreviewInteractTool` call, every MCP tool times out ("The operation timed out", "Synchronization is already in progress", can't save). Quitting LS is "User canceled (-128)".
+- **Cause:** That call auto-installs AiPreviewAgent + Leaf packages, and LS opens a **modal "Loading LEAF Plugin, Requesting permission(s): filesystem, asset_library, push_to_device [Block] [Trust and Load]"** dialog. It blocks the editor until a human answers it.
+- **Fix:** Whenever MCP calls time out, **look at the Lens Studio window first** (screenshot) for modal dialogs (trust prompts, save prompts, login). A human decides Trust/Block. After that, the queued work continues.
+- **Source:** p0-captest run 1
