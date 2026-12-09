@@ -12,3 +12,7 @@ node_modules/
 # demo recordings: keep outside git or use LFS
 *.mp4
 *.mov
+
+# agent scratch
+**/.virtual-scene.json
+**/tempAssetGen/

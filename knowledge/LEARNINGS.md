@@ -53,3 +53,30 @@ Template:
 
 ### 2026-12-09 23:05 [setup] Save As dialog navigation
 - Lens Studio "Save As" saves the project as a folder named after the project (`projects/_template/_template.esproj`). Use `scripts/new-project.sh pN-slug` instead of Save As for new projects. It copies the template without caches/tokens and commits.
+
+### 2026-12-09 23:32 [clad][sik][uikit] TS2307: CLAD snippets import `SpectaclesInteractionKit.lspkg` but LS 5.25 template has `InteractionKit.lspkg`
+- **Symptom:** `TS2307: Cannot find module 'SpectaclesInteractionKit.lspkg/...'` (or `SpectaclesUIKit.lspkg/...`) when you copy code from CLAD skills.
+- **Cause:** In LS 5.25 the packages are `InteractionKit.lspkg` (IK 4.0.0) and `UIKit.lspkg` (4.0.0). Root scene object is `InteractionKit`.
+- **Fix:** Rewrite the prefix: `import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"`, `import {RectangleButton} from "UIKit.lspkg/Scripts/Components/Button/RectangleButton"`, `WorldCameraFinderProvider` from `InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider`. Event names are unchanged (UIKit: `onTriggerUp/Down`; SIK: `onTriggerStart/End`, `onManipulationStart/End`).
+- **Source:** p0-captest
+
+### 2026-12-09 23:32 [preview][camera][depth] Camera AND depth frames DO arrive in LS 5.25 Interactive Preview
+- **Symptom:** Docs/CLAD say depth "never fires in Preview" and camera `getCameras()` returns [].
+- **Cause:** Outdated. With Preview = SPECS 27 + an Interactive room, `CameraModule.requestCamera` gives 1392×1590 frames at ~30 fps, and `DepthModule.createDepthFrameSession().start()` fires `onNewFrame` (91 frames/3 s), even without EXPERIMENTAL_API in `.esproj`. World Query hit tests also hit the room geometry, and location returns a fixed London stub.
+- **Fix/Implication:** You can prototype camera/depth/world-query pipelines in Preview. On device you still need Experimental API *saved* for depth, and the Internet + camera/location/mic combination needs Extended Permissions (Preview doesn't enforce this; all of them ran together in one lens).
+- **Source:** p0-captest (knowledge/CAPTEST-REPORT.md)
+
+### 2026-12-09 23:32 [mcp][preview][clad] First PreviewInteractTool call auto-installs AiPreviewAgent + Leaf and can wedge Lens Studio
+- **Symptom:** `PreviewInteractTool` → "The operation timed out." on every call. Afterwards `RecompileTypeScriptTool` times out too, `project.save()` → "Cannot save project while an asset operation is in progress", the Logger shows "Synchronization is already in progress", and GenerateTexture fails with `Invalid transition from Immutable to Mutable. You cannot change model in Observers. Use Validators instead.` New files in Assets are no longer imported.
+- **Cause:** The first call installs `AiPreviewAgentInspect.lspkg`, `AiPreviewAgentInteract.lspkg`, `Leaf.lspkg` (AgentInteractScript imports `Leaf.lspkg`) and "Bitmoji 3D" (~20 s texture compression). The asset sync never finished (>15 min).
+- **Fix:** Unconfirmed. Restart Lens Studio (needs a human) and then retry. To avoid it: trigger the helper install (one PreviewInteractTool call) at the *start* of a session, wait until `leaf_status` / recompile respond, and only then do other work.
+- **Source:** p0-captest
+
+### 2026-12-09 23:32 [mcp] CapturePanelScreenshotTool `outputPath` into a missing folder reports success but writes nothing
+- **Fix:** Use the default inline capture, or create the folder first.
+- **Source:** p0-captest
+
+### 2026-12-09 23:32 [preview][mcp] MCP preview tools use the hidden "Headless Preview", which has its own config
+- **Symptom:** You set the Preview panel to SPECS 27 but RunAndCollectLogs/Interact still behave like another device.
+- **Fix:** `PreviewPanelTool setConfig` without `index` (= headless) AND with `index:0` (visible panel): `deviceCategory:"stereo", inputType:"Interactive", sourcePath:<from listSources.scenes>`.
+- **Source:** p0-captest

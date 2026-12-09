@@ -1,0 +1,49 @@
+- !<AssetImportMetadata/ec549c7f-056a-42de-bc9a-9a5144a8a651>
+  ImportedAssetIds:
+    .hidden/Material_0: !<reference> 02b11ff4-eaeb-45be-bb45-37917ea047c3
+    26ba073d67b9d0dd: !<reference> 5864ddbb-9f27-45f1-8dfb-2c435af57f57
+    657c264db4d38ac9: !<reference> fda3da6a-befa-4c1e-867a-ac7e019a33cb
+    6c4c046f32d662de: !<reference> 7301e70e-a637-4622-820c-42658bf18a34
+    88ab437fd121cc69: !<reference> 7cd3a6bb-59c4-4c95-aaf0-c3045618efc8
+    Materials/Material_0: !<reference> 0df6bc63-c946-4e2e-b66b-965470b2c661
+    Materials/Material_0|Material_0|GraphPassInfo: !<reference> bced5b31-7a07-4168-b4b6-80af62a32a6a
+    Meshes/geometry_0: !<reference> d447c8d8-28e2-41a0-9d90-6df1f7aa5af3
+    Scene: !<reference> 412dc791-dc59-4aea-ab44-1961ed170be0
+    Textures/Image_0: !<reference> 5478ad8f-8ade-4fac-bc1a-772c5a91d6e7
+    c2bbd1a4a5c5c7c6: !<reference> 12d86b5e-48b4-48d5-bcfc-aa595335e205
+    f5715aadb0a0db14: !<reference> 71593a9f-3f77-456f-953c-550cbe32eabf
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> 412dc791-dc59-4aea-ab44-1961ed170be0
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    {}
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+      Performance Compression: !<PerformanceCompressionSettings>
+        Level: Medium
+        Mipmap: false
+    ExtensionMappings:
+      mesh: None Compression
+      png: Performance Compression
+    Overrides:
+      {}
