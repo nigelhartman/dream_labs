@@ -20,5 +20,4 @@ _(filled in at the end of the night, see below)_
 4. Ask a mentor: (a) adb access? (b) Snap Cloud on the new SPECS account? (c) Is the venue network OK for direct Wi-Fi?
 5. In Lens Studio: **Preferences → Plugins**. Allow `RemoteServiceGatewayToken` (Snap's AI gateway) if you want AI.
    I blocked it tonight: I wasn't allowed to grant it permissions myself.
-6. **GPU server:** `ssh gpu` (<gpu-host>, key ~/.ssh/hetzner_gpu_mac) → `Permission denied (publickey)`. The ssh config comment says
-   "put the real address in HostName", so the address or the authorized key on the server is probably out of date. I did not try other hosts. Fix it if you want GPU asset generation tomorrow.
+6. **GPU server works** (after you unlocked the key): `ssh gpu` = RTX PRO 4000 Blackwell, 24 GB. Overnight: open text/image→3D service, see `knowledge/HOWTO-GPU-3DGEN.md`.
