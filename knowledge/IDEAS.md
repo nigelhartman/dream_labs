@@ -8,7 +8,12 @@ tied to the real room? · readable in a 60–90 s video? · buildable in ~20 h w
 |---|---|---|---|---|
 | _template | SPECS base template | — | — | copied by scripts/new-project.sh |
 
-## Idea pool (strongest first)
+## Direction (from JARVIS briefing, see BRIEFING-NOTES.md)
+Nigel prefers **physical / action / sport in the real room**, NOT "AI looks at an object and talks".
+Shortlist candidates: Bend Keeper · Deflector · Bullet Time (WorldSettingsAsset slowDownTime) · Last Stand in Your Building ·
+Manneken Pis Fountain Fight (Brussels Bend) · Living Room Grand Prix. Reusable: Sling Puffs physics/slingshot (/Users/agent/XR/slingshot).
+
+## Older idea pool (Claude, 9 Dec; #1 is the AI-object pattern Nigel dislikes, so it's low priority)
 1. **"Ceci n'est pas une …" labeler.** Look at a real object (camera + AI vision). A Magritte-style cursive caption
    appears on it, "Ceci n'est pas une tasse", and the object "becomes" something else (a 3D overlay
    swap, a hint of physics). Pinch to cycle what it "is not". Theme-perfect, grounded, convincing, Brussels/Magritte.
