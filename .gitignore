@@ -1,0 +1,14 @@
+.DS_Store
+# Lens Studio caches / per-user state
+**/Cache/
+**/Workspaces/
+**/*.lsproj.lock
+node_modules/
+# MCP connection files contain a local auth token
+**/.mcp.json
+**/.codex/config.toml
+**/.cursor/mcp.json
+**/.vscode/mcp.json
+# demo recordings: keep outside git or use LFS
+*.mp4
+*.mov
