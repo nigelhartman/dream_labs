@@ -38,3 +38,9 @@ Prefer an idea with a **strong Preview-testable core** (hands + 3D + world surfa
   apparent path, virtual targets it can "hit"). → Grounded / Convincing. Risks: 30 fps camera + latency + motion blur, NDK is beta.
 - **Image tracking / QR reading:** check for built-in support (Marker tracking? barcode?) before doing it in the NDK.
 - **Multiplayer:** after the main experience (SyncKit colocated, or Preview + device session for testing).
+- **"Specs Dream" / Ceci n'est pas une réalité (from Nigel's Pico OpenDream, ~/Projects/Pico_OpenDream).** Capture the SPECS camera frame +
+  camera pose → say how to re-dream it (ASR) → image edit (Gemini via OpenRouter / Snap RSG image / open model on GPU) → SHARP image→splat
+  on the GPU server → render the splat superimposed on reality at the capture pose, fading in. Very on-theme ("this is not reality").
+  Open questions: does LS 5.25 render Gaussian splats on SPECS (run 3 P5)? Latency (edit ~10 s + SHARP ~? s)? Additive display = dreamed
+  world looks like a bright hologram over the real one (that's fine, even poetic). Note: close to Nigel's day job (neb-network.app), and the
+  rules say build from scratch at the event, so reuse ideas, not code.
