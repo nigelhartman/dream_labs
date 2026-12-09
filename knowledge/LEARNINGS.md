@@ -38,3 +38,18 @@ Template:
 ### 2026-12-09 [send][device] Logs/messages missing on venue Wi-Fi
 - **Cause:** If the network blocks device-to-device traffic, Lens Studio falls back to a **Cloud** connection, which carries no device settings or Lens messages.
 - **Fix:** Check the connection type in the Preview menu ("Connected via WiFi" = direct). If it's Cloud, ask the organizers/mentors which network allows direct connections. Don't use a phone hotspot: the organizers asked not to.
+
+### 2026-12-09 23:05 [setup][mcp][clad] Lens Studio auto-writes agent files; MCP tools need an agent *started in the project folder*
+- **Symptom:** A Claude/Codex session started earlier (or in the repo root) has no `lens-studio` tools.
+- **Cause:** MCP is configured per project: LS writes `.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.claude/settings.local.json` (all gitignored, they hold the token), plus AGENTS.md/CLAUDE.md, when the project opens and the server runs.
+- **Fix:** Start the agent inside `projects/<p>/` after Lens Studio has opened that project. Headless option that works: `cd projects/<p> && claude -p "..." --mcp-config .mcp.json --allowedTools "mcp__lens-studio__*" ToolSearch Skill Read Write Edit`. That gives 40 LS tools: scene-graphql, VirtualScene, ExecuteEditorCode, PreviewInteractTool, InjectPreviewGesture, CapturePanelScreenshotTool, RunAndCollectLogsTool, GenerateFast3DAssets, GenerateTexture, LEAF tools, …
+- **Note:** The project's auto-generated AGENTS.md forbids raw curl/HTTP calls to the MCP server. Always use the MCP tools.
+- **Source:** p0-captest
+
+### 2026-12-09 23:05 [setup] Opening another project replaced the current one in the same Lens Studio window
+- **Symptom:** `open -a "Lens Studio" other.esproj` switched the existing window to the other project. The MCP server stayed on the same port (50040).
+- **Fix/Implication:** One Lens Studio window = one active project = one MCP endpoint. To run several projects in parallel, find out how to open a second LS instance (untested). Until then: one agent per active project, or several agents on *different files* of the same project.
+- **Source:** p0-captest
+
+### 2026-12-09 23:05 [setup] Save As dialog navigation
+- Lens Studio "Save As" saves the project as a folder named after the project (`projects/_template/_template.esproj`). Use `scripts/new-project.sh pN-slug` instead of Save As for new projects. It copies the template without caches/tokens and commits.
