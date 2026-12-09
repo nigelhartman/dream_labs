@@ -27,3 +27,14 @@ Manneken Pis Fountain Fight (Brussels Bend) · Living Room Grand Prix. Reusable:
 5. **Window to elsewhere.** A Magritte "La condition humaine" painting on a real window or wall that shows the "true" view behind it.
 
 Prefer an idea with a **strong Preview-testable core** (hands + 3D + world surfaces). Add device-only magic (camera/ASR/depth) as a layer on top.
+
+## Nigel's ideas, 10 Dec ~00:30 (to evaluate)
+- **"Ceci n'est pas un mur" (Cut the wall).** A hand becomes a knife/blade. Slicing the real wall (World Query plane) cuts glowing seams,
+  wall fragments fall with physics (destructible mesh) and reveal an alternate reality behind it (World Labs / Gaussian-splat world,
+  shown bright and slowly fading in as an overlay). Time control: rewind makes the fragments fly back. → Hands-On / Impossible / Convincing.
+  Risks: splat support and perf on SPECS (to test), the additive display (the revealed world must be bright), fracture mesh generation.
+- **Real-ball tracking (NDK + color blob).** Track a real colored ball in the camera frame (C++ threshold + centroid).
+  Get the 3D position from the known ball diameter and camera intrinsics, then attach virtual effects (fire trail, portals, bending its
+  apparent path, virtual targets it can "hit"). → Grounded / Convincing. Risks: 30 fps camera + latency + motion blur, NDK is beta.
+- **Image tracking / QR reading:** check for built-in support (Marker tracking? barcode?) before doing it in the NDK.
+- **Multiplayer:** after the main experience (SyncKit colocated, or Preview + device session for testing).
