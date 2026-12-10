@@ -93,6 +93,7 @@ export class WPController extends BaseScriptComponent {
   private camTex: Texture = null
   private camProvider: CameraTextureProvider = null
   private frameCount = 0
+  private camSwitched = false
   private captureArmed = false
   private pendingPrompt = ""
   private pendingDefault = false
@@ -104,7 +105,7 @@ export class WPController extends BaseScriptComponent {
 
   onAwake(): void {
     this.client = new PatchClient(this.internet, WORLDPATCH_URL, WORLDPATCH_KEY)
-    this.camId = this.isEditor ? CameraModule.CameraId.Default_Color : CameraModule.CameraId.Right_Color
+    this.camId = CameraModule.CameraId.Default_Color // device: fall back to Right_Color if no frames arrive
     this.makeSfx("press", SFX_PRESS, 0.7)
     this.makeSfx("stop", SFX_STOP, 0.7)
     this.makeSfx("shutter", SFX_SHUTTER, 0.9)
@@ -144,6 +145,11 @@ export class WPController extends BaseScriptComponent {
       this.autoTestLeft = Math.max(1, this.autoTestCycles)
       this.autoTestCycle()
     }
+    this.ensureCamera() // request the camera at lens start, before ASR/internet are used
+    this.after(3.0, () => {
+      print(TAG + " camera frames after 3 s: " + this.frameCount)
+      if (this.frameCount === 0 && !this.isEditor) this.switchCamera()
+    })
     print(TAG + " ready (editor=" + this.isEditor + ", server configured=" + (WORLDPATCH_URL.length > 8) + ")")
   }
 
@@ -271,7 +277,8 @@ export class WPController extends BaseScriptComponent {
       this.after(2.0, () => {
         if (myFlow === this.flowId && this.captureArmed) {
           this.captureArmed = false
-          this.fail("No camera frame arrived. Is the camera available? (frames so far: " + this.frameCount + ")")
+          this.switchCamera()
+          this.fail("No camera frames (" + this.frameCount + "). Turn on Extended Permissions in the SPECS app, then tap to retry.")
         }
       })
     })
@@ -288,11 +295,22 @@ export class WPController extends BaseScriptComponent {
       this.camTex = this.cameraModule.requestCamera(req)
       this.camProvider = this.camTex.control as CameraTextureProvider
       this.camProvider.onNewFrame.add(() => this.onCameraFrame())
-      print(TAG + " camera requested (" + (this.isEditor ? "Default_Color" : "Right_Color") + ")")
+      print(TAG + " camera requested (id " + this.camId + ")")
     } catch (e) {
       print(TAG + " camera request failed: " + e)
       this.camTex = null
     }
+  }
+
+  /** No frames from the current camera id: try the other colour camera once. */
+  private switchCamera(): void {
+    if (this.camSwitched) return
+    this.camSwitched = true
+    this.camId = this.camId === CameraModule.CameraId.Default_Color ? CameraModule.CameraId.Right_Color : CameraModule.CameraId.Default_Color
+    this.camTex = null
+    this.camProvider = null
+    print(TAG + " no camera frames, switching to camera id " + this.camId)
+    this.ensureCamera()
   }
 
   private onCameraFrame(): void {
