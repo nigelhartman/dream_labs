@@ -60,7 +60,7 @@ export class WPController extends BaseScriptComponent {
 
   @input
   @hint("Smaller camera image side requested from CameraModule (px)")
-  cameraSmallerSide: number = 1024
+  cameraSmallerSide: number = 756
 
   @input
   @hint("Editor-only test driver: auto-press Dream at 2 s and again at 5 s (same code path as a click). Keep OFF for device builds.")
@@ -291,8 +291,16 @@ export class WPController extends BaseScriptComponent {
     try {
       const req = CameraModule.createCameraRequest()
       req.cameraId = this.camId
-      req.imageSmallerDimension = this.cameraSmallerSide
-      this.camTex = this.cameraModule.requestCamera(req)
+      // SPECS device max is 756 ("Requested dimension (1024) is larger than max supported (756)")
+      req.imageSmallerDimension = Math.min(this.cameraSmallerSide, 756)
+      try {
+        this.camTex = this.cameraModule.requestCamera(req)
+      } catch (e1) {
+        print(TAG + " camera request with size failed (" + e1 + "), retrying with default size")
+        const req2 = CameraModule.createCameraRequest()
+        req2.cameraId = this.camId
+        this.camTex = this.cameraModule.requestCamera(req2)
+      }
       this.camProvider = this.camTex.control as CameraTextureProvider
       this.camProvider.onNewFrame.add(() => this.onCameraFrame())
       print(TAG + " camera requested (id " + this.camId + ")")

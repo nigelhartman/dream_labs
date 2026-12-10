@@ -53,6 +53,7 @@ export class WPStatusCard extends BaseScriptComponent {
   private flash: Sprite
   private retryObj: SceneObject
   private dockLabel: Text
+  private debugText: Text = null
   private thumb: Sprite
   private thumbFrame: Sprite
 
@@ -126,6 +127,12 @@ export class WPStatusCard extends BaseScriptComponent {
     const dockBtn = dockParts.btn
     this.dockLabel = dockParts.label
     dockBtn.onTriggerUp.add((e) => this.onDream.invoke(srcName(e)))
+
+    // Diagnostics line above the card (not under cardRoot, so it stays visible when the card fades)
+    this.debugText = makeText(this.sceneObject, "Debug", 26, new vec4(1, 1, 0.6, 0.9), Rect.create(-CARD_W / 2 - 4, CARD_W / 2 + 4, -1.2, 1.2), 0.6)
+    this.debugText.getSceneObject().getTransform().setLocalPosition(new vec3(0, CARD_H / 2 + 1.6, 0.6))
+    this.debugText.text = ""
+    this.debugText.getSceneObject().enabled = false
 
     this.createEvent("OnStartEvent").bind(() => {
       this.cam = WorldCameraFinderProvider.getInstance().getTransform()
@@ -266,6 +273,14 @@ export class WPStatusCard extends BaseScriptComponent {
     this.body.text = msg
     this.footer.text = ""
     this.fadeAt = getTime() + 2.5
+  }
+
+  /** Small diagnostics line above the card; empty string hides it. */
+  setDebug(line: string): void {
+    if (!this.debugText) return
+    const on = line.length > 0
+    if (this.debugText.getSceneObject().enabled !== on) this.debugText.getSceneObject().enabled = on
+    if (on && this.debugText.text !== line) this.debugText.text = line
   }
 
   setDockLabel(label: string): void {

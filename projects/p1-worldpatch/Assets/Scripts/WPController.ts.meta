@@ -58,6 +58,6 @@
     - // @input AssignableType_1 wrist
     - // @input AssignableType_2 card
     - // @input AssignableType_3 patches
-    - '// @input float cameraSmallerSide = 1024 {"hint":"Smaller camera image side requested from CameraModule (px)"}'
+    - '// @input float cameraSmallerSide = 756 {"hint":"Smaller camera image side requested from CameraModule (px)"}'
     - '// @input bool autoTestInEditor {"hint":"Editor-only test driver: auto-press Dream at 2 s and again at 5 s (same code path as a click). Keep OFF for device builds."}'
     - '// @input float autoTestCycles = 1 {"hint":"Editor test driver: number of dream cycles to run back to back"}'
