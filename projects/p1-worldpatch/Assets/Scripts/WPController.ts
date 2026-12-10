@@ -462,7 +462,11 @@ export class WPController extends BaseScriptComponent {
       if (flow !== this.flowId) return
       let transcript = this.currentTranscript()
       if (transcript.length < 2 && this.isEditor && this.autoTestInEditor) transcript = DEFAULT_PROMPT // Preview test has no speech
-      if (transcript.length < 2) {
+      if (transcript.length < 2 && this.pendingAudio) {
+        // the glasses' ASR heard nothing (offline / noisy), but we recorded the voice: let the server's Whisper try
+        print(TAG + " device ASR empty, sending the recording to the server ASR")
+        transcript = ""
+      } else if (transcript.length < 2) {
         // nothing understood: don't dream anything, keep the current dream, ask again
         print(TAG + " no words understood -> try again")
         this.phase = Phase.Error
@@ -487,7 +491,7 @@ export class WPController extends BaseScriptComponent {
       this.wrist.setState(WristState.Busy)
       this.card.showPrompt(this.pendingPrompt, false)
       this.card.setDockLabel("\u2026")
-      this.fx.caption(this.camTr, "\u201c" + this.pendingPrompt + "\u201d")
+      this.fx.caption(this.camTr, this.pendingPrompt ? "\u201c" + this.pendingPrompt + "\u201d" : "\u2026listening to your recording")
       if (reuse) {
         print(TAG + " re-dreaming portal #" + reuse.id + " photo (" + reuse.designs.length + " designs so far)")
         this.reusePortalPhoto(reuse)
@@ -1160,6 +1164,19 @@ export class WPController extends BaseScriptComponent {
   }
 
   private fail(msg: string): void {
+    if (/no speech understood|HTTP 422/i.test(msg)) {
+      // server Whisper heard nothing either: same friendly "try again", keep the current dream
+      if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) this.portals.remove(this.flowPortal)
+      this.flowPortal = null
+      if (this.fx) {
+        this.fx.cancelCountdown()
+        this.fx.clear()
+        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
+      }
+      this.phase = Phase.Error
+      this.wrist.setState(WristState.Error)
+      return
+    }
     if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) {
       this.portals.remove(this.flowPortal) // nothing was dreamed here: no empty circle
       this.flowPortal = null
