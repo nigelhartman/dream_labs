@@ -214,10 +214,10 @@ export class WPController extends BaseScriptComponent {
     }
     this.portals.onSwipe = (p) => this.swipeDesign(p)
     this.createEvent("UpdateEvent").bind(() => {
-      this.fx.update()
-      this.portals.update(this.camTr)
-      this.updateDebug()
-      this.pumpMic()
+      this.guard("fx", () => this.fx.update())
+      this.guard("portals", () => this.portals.update(this.camTr))
+      this.guard("debug", () => this.updateDebug())
+      this.guard("mic", () => this.pumpMic())
     })
     if (this.micTrack) {
       try {
@@ -457,7 +457,8 @@ export class WPController extends BaseScriptComponent {
     this.pendingAudio = this.stopMic()
     this.play("stop")
     const flow = this.flowId
-    const go = () => {
+    const go = () => this.guard("prompt", goInner)
+    const goInner = () => {
       if (flow !== this.flowId) return
       let transcript = this.currentTranscript()
       if (transcript.length < 2 && this.isEditor && this.autoTestInEditor) transcript = DEFAULT_PROMPT // Preview test has no speech
@@ -532,7 +533,7 @@ export class WPController extends BaseScriptComponent {
       portal: p
     }
     this.lastCapture = cap
-    this.upload(cap)
+    this.upload(cap).catch((e) => this.showErr("dream", e))
   }
 
   /** Right-to-left swipe inside a portal: show its next design. */
@@ -557,7 +558,11 @@ export class WPController extends BaseScriptComponent {
    * Capture chain after press #2: wait for ASR to be fully stopped and for 1.0 s, then
    * (1) a fresh streaming frame, (2) device only: a CaptureSession still, (3) the frame frozen at press #1.
    */
-  private async runCapture(flow: number, asrStopped: Promise<void>): Promise<void> {
+  private runCapture(flow: number, asrStopped: Promise<void>): void {
+    this.runCaptureInner(flow, asrStopped).catch((e) => this.showErr("capture", e))
+  }
+
+  private async runCaptureInner(flow: number, asrStopped: Promise<void>): Promise<void> {
     await Promise.all([
       this.fx.countdown(this.camTr, CAPTURE_DELAY_S),
       this.withTimeout(asrStopped, 2.0, "ASR stop timed out").catch((e) => {
@@ -849,6 +854,10 @@ export class WPController extends BaseScriptComponent {
 
   /** Streaming path: freeze the current camera texture and upload it. */
   private doCapture(): void {
+    this.guard("snapshot", () => this.doCaptureInner())
+  }
+
+  private doCaptureInner(): void {
     const tShutter = getTime()
     const {pose, source} = this.captureCameraPose()
     this.play("shutter")
@@ -868,6 +877,41 @@ export class WPController extends BaseScriptComponent {
 
   /** Shared tail of all capture paths: thumbnail, JPEG encode (unless already JPEG), upload. */
   private encodeAndUpload(
+    snap: Texture,
+    w: number,
+    h: number,
+    pose: CapturePose,
+    source: string,
+    tShutter: number,
+    snapMs: number,
+    jpegIn: Uint8Array,
+    path: string,
+    note: string,
+    cleanup?: () => void
+  ): void {
+    this.guard("photo", () => this.encodeAndUploadInner(snap, w, h, pose, source, tShutter, snapMs, jpegIn, path, note, cleanup))
+  }
+
+  /** Runs f; on an exception shows the error in the glasses (throttled) instead of dying silently. */
+  private guard(where: string, f: () => void): void {
+    try {
+      f()
+    } catch (e) {
+      this.showErr(where, e)
+    }
+  }
+
+  private lastErrT = -10
+
+  private showErr(where: string, e: any): void {
+    const msg = this.errText(e)
+    print(TAG + " ERROR in " + where + ": " + msg + (e && e.stack ? "\n" + e.stack : ""))
+    if (getTime() - this.lastErrT < 2) return
+    this.lastErrT = getTime()
+    if (this.fx) this.fx.caption(this.camTr, "\u26a0 " + where + ": " + msg.substring(0, 140), 15)
+  }
+
+  private encodeAndUploadInner(
     snap: Texture,
     w: number,
     h: number,
@@ -928,7 +972,7 @@ export class WPController extends BaseScriptComponent {
       }
       this.lastCapture = cap
       print(TAG + " jpeg " + (jpeg.length / 1024).toFixed(0) + " KB, snapshot " + snapMs.toFixed(0) + " ms, encode " + cap.encodeMs.toFixed(0) + " ms")
-      this.upload(cap)
+      this.upload(cap).catch((e) => this.showErr("dream", e))
     }
     if (jpegIn) {
       finish(jpegIn)
