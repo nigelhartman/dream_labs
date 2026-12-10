@@ -6,6 +6,8 @@ import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interact
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import Event from "InteractionKit.lspkg/Utils/Event"
+import {InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
+import {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
 import {Sprite, SpriteTextures} from "./WPSpriteKit"
 
 const ICON_MIC: Texture = requireAsset("../Icons/graphic_eq.png") as Texture
@@ -20,6 +22,12 @@ export enum WristState {
 }
 
 const LONG_PRESS_S = 1.0
+
+/** Human-readable input source of an SIK interactor event (for logs). */
+export function srcName(e: InteractorEvent): string {
+  const t = e && e.interactor ? e.interactor.inputType : InteractorInputType.None
+  return InteractorInputType[t] ?? String(t)
+}
 
 @component
 export class WPWristButton extends BaseScriptComponent {
@@ -40,8 +48,8 @@ export class WPWristButton extends BaseScriptComponent {
   @hint("Show the button at a fixed spot in Preview when no left hand is tracked")
   editorFallback: boolean = true
 
-  /** Short press (release before LONG_PRESS_S). */
-  readonly onPress = new Event<void>()
+  /** Short press (release before LONG_PRESS_S). Payload = input source ("Mouse", "RightHand", ...). */
+  readonly onPress = new Event<string>()
   /** Held for LONG_PRESS_S. */
   readonly onLongPress = new Event<void>()
 
@@ -101,15 +109,19 @@ export class WPWristButton extends BaseScriptComponent {
     this.camTr = WorldCameraFinderProvider.getInstance().getTransform()
     this.interactable.onHoverEnter.add(() => (this.hover = true))
     this.interactable.onHoverExit.add(() => (this.hover = false))
-    this.interactable.onTriggerStart.add(() => {
+    this.interactable.onTriggerStart.add((e) => {
+      print("[WP] wrist trigger start via " + srcName(e))
       this.pressT0 = getTime()
       this.longFired = false
       this.popT = 0.18
     })
-    this.interactable.onTriggerEnd.add(() => {
-      if (this.pressT0 >= 0 && !this.longFired) this.onPress.invoke()
+    // Release on the button OR slightly off it (small wrist target: pinch/mouse release often drifts) = press.
+    const release = (e: InteractorEvent) => {
+      if (this.pressT0 >= 0 && !this.longFired) this.onPress.invoke(srcName(e))
       this.pressT0 = -1
-    })
+    }
+    this.interactable.onTriggerEnd.add(release)
+    this.interactable.onTriggerEndOutside.add(release)
     this.interactable.onTriggerCanceled.add(() => (this.pressT0 = -1))
     this.setState(WristState.Idle)
   }

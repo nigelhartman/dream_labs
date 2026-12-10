@@ -136,9 +136,9 @@ export class WPController extends BaseScriptComponent {
     const finder = WorldCameraFinderProvider.getInstance()
     this.camTr = finder.getTransform()
     this.renderCam = finder.getComponent()
-    this.wrist.onPress.add(() => this.onPress("wrist"))
+    this.wrist.onPress.add((src) => this.onPress("wrist/" + src))
     this.wrist.onLongPress.add(() => this.clearAll())
-    this.card.onDream.add(() => this.onPress("dock"))
+    this.card.onDream.add((src) => this.onPress("dock/" + src))
     this.card.onRetry.add(() => this.retry())
     if (this.isEditor && this.autoTestInEditor) {
       this.autoTestLeft = Math.max(1, this.autoTestCycles)
@@ -159,7 +159,7 @@ export class WPController extends BaseScriptComponent {
   // ---------------------------------------------------------------- input
 
   private onPress(src: string): void {
-    print(TAG + " press from " + src + " in phase " + Phase[this.phase])
+    print(TAG + " press via " + src + " in phase " + Phase[this.phase])
     switch (this.phase) {
       case Phase.Idle:
       case Phase.Done:

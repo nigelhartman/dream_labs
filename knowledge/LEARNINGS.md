@@ -256,3 +256,9 @@ Template:
 - JPEG encode (80 → 513 ms) and splat decode (41 → 286 ms) got slower with each live patch (1 → 3 × 150k, CPU sort): watch frame time on device with 3 patches.
 - Server timeouts: interrupted Lens runs (hot-reload) leave jobs queued on the server, and the next request then waited >90 s. Client timeout is now 120 s; don't spam requests while testing.
 - **Source:** p1-worldpatch
+
+## 2026-12-10 — p1-worldpatch: "click does nothing" was really a Lens reset (read the log before rewiring SIK)
+- A human clicking the UIKit "Dream" pill in Preview 1 DID reach the handler: the log showed `press from dock in phase Idle`, then `ASR started`. About 3.7 s later both previews logged `Lens has been reset` at the same moment. No file or compile change caused it. The reset brought back the hint card, which fades after 8 s, so it looked like "click ignored, card fades".
+- Check first: `RunAndCollectLogsTool mode:tail` and grep for `press` / `Lens has been reset`. When every preview resets at the same moment, the editor triggered it (scene/asset/save activity), not your input wiring.
+- SIK wiring that works for both mouse and hands: create the Collider and the Interactable in onAwake, and subscribe to events in OnStartEvent. For UIKit Buttons use `onTriggerUp`. For a small wrist Interactable, accept both `onTriggerEnd` and `onTriggerEndOutside` as a press, because the pinch or mouse release often drifts off the target.
+- Log the input source on every press (`InteractorInputType[e.interactor.inputType]`, e.g. `[WP] press via dock/Mouse`). An auto-test that calls the handler directly does not prove that clicks are wired.

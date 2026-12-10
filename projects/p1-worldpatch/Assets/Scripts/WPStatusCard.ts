@@ -6,6 +6,7 @@ import {BackPlate} from "UIKit.lspkg/Scripts/BackPlate"
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import Event from "InteractionKit.lspkg/Utils/Event"
+import {srcName} from "./WPWristButton"
 import {makeText, Sprite, SpriteTextures} from "./WPSpriteKit"
 
 const CARD_W = 32
@@ -38,7 +39,7 @@ export class WPStatusCard extends BaseScriptComponent {
   @hint("Vertical offset below eye level (cm)")
   belowEyeCm: number = 6
 
-  readonly onDream = new Event<void>()
+  readonly onDream = new Event<string>()
   readonly onRetry = new Event<void>()
 
   private cam: Transform
@@ -124,7 +125,7 @@ export class WPStatusCard extends BaseScriptComponent {
     const dockParts = this.makeButton(dock, "Dream", 12, 4)
     const dockBtn = dockParts.btn
     this.dockLabel = dockParts.label
-    dockBtn.onTriggerUp.add(() => this.onDream.invoke())
+    dockBtn.onTriggerUp.add((e) => this.onDream.invoke(srcName(e)))
 
     this.createEvent("OnStartEvent").bind(() => {
       this.cam = WorldCameraFinderProvider.getInstance().getTransform()
