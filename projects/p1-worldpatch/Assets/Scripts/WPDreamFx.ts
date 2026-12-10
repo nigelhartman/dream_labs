@@ -11,7 +11,7 @@ import {makeText, SpriteTextures} from "./WPSpriteKit"
 
 const SPRITE_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
 
-const N = 100 // tiles per side (10k quads, 40k verts: fits UInt16 indices)
+const N = 50 // tiles per side for the flight (device: 100x100 cost 105 ms/frame = ~10 fps; 50x50 is ~4x cheaper)
 const PHOTO_W = 46 // cm, photo width
 const PHOTO_D = 75 // cm in front of the capture pose
 const PHOTO_DROP = 6 // cm below eye line
@@ -21,7 +21,8 @@ const STAGGER_S = 0.7 // start delay: a wave from the centre outward
 const SHRINK_S = 0.9 // tiles shrink after arrival
 const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
 const DREAM_BLUE = [0.62, 0.8, 1.0]
-const M = 50 // wave tiles per side while waiting (2.5k quads: a quarter of the fly grid's cost)
+const M = 40 // continuous photo surface while waiting: (M+1)^2 = 1681 verts, no visible cuts
+const CORNER_R = 3.2 // cm, rounded photo corners
 const COUNT_R_OUT = 5.2
 const COUNT_R_IN = 4.4
 const SEGS = 72
@@ -71,7 +72,9 @@ export class DreamFx {
   private ghostPos = new vec3(0, 0, 0)
   private waveMb: MeshBuilder = null
   private waveVis: RenderMeshVisual = null
-  private waveVerts: number[] = new Array(M * M * 4 * FLOATS).fill(0)
+  private waveVerts: number[] = new Array((M + 1) * (M + 1) * FLOATS).fill(0)
+  private waveBase: number[] = new Array((M + 1) * (M + 1) * 2).fill(0)
+  private inside: Uint8Array = new Uint8Array(N * N)
   private holderPos = new vec3(0, 0, 0)
   private holderBase = new vec3(0, 0, 0)
   private perfAcc = 0
@@ -274,6 +277,8 @@ export class DreamFx {
         this.start[k] = -w / 2 + (i + 0.5) * (w / N)
         this.start[k + 1] = -PHOTO_DROP + h / 2 - (j + 0.5) * (h / N)
         this.start[k + 2] = -PHOTO_D
+        const c = roundClamp(this.start[k], this.start[k + 1] + PHOTO_DROP, w, h)
+        this.inside[j * N + i] = Math.abs(c[0] - this.start[k]) < 0.01 && Math.abs(c[1] - (this.start[k + 1] + PHOTO_DROP)) < 0.01 ? 1 : 0
       }
     }
     this.mb = new MeshBuilder([
@@ -492,7 +497,7 @@ export class DreamFx {
     this.mb.updateMesh()
   }
 
-  /** Tile photo used while waiting (pop-in + concentric waves). */
+  /** One continuous photo surface with rounded corners, used while waiting (pop-in + waves). */
   private buildWave(): void {
     this.waveMb = new MeshBuilder([
       {name: "position", components: 3},
@@ -500,23 +505,30 @@ export class DreamFx {
     ])
     this.waveMb.topology = MeshTopology.Triangles
     this.waveMb.indexType = MeshIndexType.UInt16
-    for (let b = 0; b < M; b++) {
-      for (let a = 0; a < M; a++) {
-        const q = b * M + a
-        const uv = [a / M, 1 - (b + 1) / M, (a + 1) / M, 1 - (b + 1) / M, (a + 1) / M, 1 - b / M, a / M, 1 - b / M]
-        for (let c = 0; c < 4; c++) {
-          const o = (q * 4 + c) * FLOATS
-          this.waveVerts[o + 3] = uv[c * 2]
-          this.waveVerts[o + 4] = uv[c * 2 + 1]
-        }
+    const w = PHOTO_W
+    const h = PHOTO_W * this.aspect
+    for (let b = 0; b <= M; b++) {
+      for (let a = 0; a <= M; a++) {
+        const c = roundClamp(-w / 2 + (a / M) * w, h / 2 - (b / M) * h, w, h)
+        const n = b * (M + 1) + a
+        this.waveBase[n * 2] = c[0]
+        this.waveBase[n * 2 + 1] = c[1]
+        // uv follows the clamped position: corners are cropped, not squashed
+        this.waveVerts[n * FLOATS + 3] = (c[0] + w / 2) / w
+        this.waveVerts[n * FLOATS + 4] = (c[1] + h / 2) / h
       }
     }
     this.writeWaveVerts(0, 0.001, 0)
     this.waveMb.appendVerticesInterleaved(this.waveVerts)
     const idx: number[] = []
-    for (let q = 0; q < M * M; q++) {
-      const a = q * 4
-      idx.push(a, a + 1, a + 2, a, a + 2, a + 3)
+    for (let b = 0; b < M; b++) {
+      for (let a = 0; a < M; a++) {
+        const i0 = b * (M + 1) + a
+        const i1 = i0 + 1
+        const i2 = i0 + M + 1
+        const i3 = i2 + 1
+        idx.push(i2, i3, i1, i2, i1, i0)
+      }
     }
     this.waveMb.appendIndices(idx)
     this.waveMb.updateMesh()
@@ -525,39 +537,22 @@ export class DreamFx {
     this.waveVis.mainMaterial = this.mat
   }
 
-  /** Gentle concentric waves from the centre outward (t seconds), pop-in scale, amp 0..1. */
+  /** Gentle concentric rings from the centre outward, like a drop in water (t s, pop-in scale, amp 0..1). */
   private writeWaveVerts(t: number, scale: number, amp: number): void {
-    const w = PHOTO_W
-    const h = PHOTO_W * this.aspect
-    const hx0 = w / M / 2
-    const hy0 = h / M / 2
     const v = this.waveVerts
-    for (let b = 0; b < M; b++) {
-      const yc = h / 2 - (b + 0.5) * (h / M)
-      for (let a = 0; a < M; a++) {
-        const xc = -w / 2 + (a + 0.5) * (w / M)
-        const r = Math.sqrt(xc * xc + yc * yc)
-        const wave = Math.sin(r * 0.38 - t * 3.0)
-        const z = -PHOTO_D + amp * 1.0 * wave
-        const s = 1 - amp * 0.05 * (0.5 - 0.5 * wave) // gaps breathe softly with the wave
-        const x = xc * scale
-        const y = yc * scale - PHOTO_DROP
-        const hx = hx0 * scale * s
-        const hy = hy0 * scale * s
-        const o = (b * M + a) * 4 * FLOATS
-        v[o] = x - hx
-        v[o + 1] = y - hy
-        v[o + 2] = z
-        v[o + FLOATS] = x + hx
-        v[o + FLOATS + 1] = y - hy
-        v[o + FLOATS + 2] = z
-        v[o + 2 * FLOATS] = x + hx
-        v[o + 2 * FLOATS + 1] = y + hy
-        v[o + 2 * FLOATS + 2] = z
-        v[o + 3 * FLOATS] = x - hx
-        v[o + 3 * FLOATS + 1] = y + hy
-        v[o + 3 * FLOATS + 2] = z
-      }
+    const n = (M + 1) * (M + 1)
+    for (let i = 0; i < n; i++) {
+      const x0 = this.waveBase[i * 2]
+      const y0 = this.waveBase[i * 2 + 1]
+      const r = Math.sqrt(x0 * x0 + y0 * y0) + 0.0001
+      const ph = r * 0.38 - t * 2.6
+      const wave = Math.sin(ph)
+      const fade = Math.min(1, r / 6) // calm centre, rings grow outward
+      const push = amp * fade * 0.35 * Math.cos(ph) // in-plane ripple: the image refracts along the rings
+      const o = i * FLOATS
+      v[o] = (x0 + (x0 / r) * push) * scale
+      v[o + 1] = (y0 + (y0 / r) * push) * scale - PHOTO_DROP
+      v[o + 2] = -PHOTO_D + amp * fade * 1.2 * wave
     }
   }
 
@@ -627,7 +622,8 @@ export class DreamFx {
           z += 1.8 * w + 1.0 * w2
           s = 0.94 + 0.06 * (0.5 + 0.5 * w) // tiny gaps breathe with the wave = "shimmer"
         }
-        this.setQuad(q, x, y, z, hx * s, hy * s)
+        const vis = this.inside[q]
+        this.setQuad(q, x, y, z, hx * s * vis, hy * s * vis)
       }
     }
   }
@@ -662,9 +658,25 @@ export class DreamFx {
         hx = this.startHalf.x * f
         hy = this.startHalf.y * f
       }
+      if (!this.inside[q]) {
+        hx = 0
+        hy = 0
+      }
       if (hx > 0.001) alive = true
       this.setQuad(q, x, y, z, hx, hy)
     }
     return !alive && t > STAGGER_S + FLY_S
   }
+}
+
+/** Clamp a point of a w x h rectangle (centred) into the same rectangle with rounded corners. */
+function roundClamp(x: number, y: number, w: number, h: number): number[] {
+  const R = Math.min(CORNER_R, w / 2, h / 2)
+  const cx = Math.max(-w / 2 + R, Math.min(w / 2 - R, x))
+  const cy = Math.max(-h / 2 + R, Math.min(h / 2 - R, y))
+  const dx = x - cx
+  const dy = y - cy
+  const d = Math.sqrt(dx * dx + dy * dy)
+  if (d <= R) return [x, y]
+  return [cx + (dx / d) * R, cy + (dy / d) * R]
 }
