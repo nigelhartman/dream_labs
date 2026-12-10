@@ -1,15 +1,16 @@
-// WorldPatch portals: every new dream spot gets a glowing blue 3 m circle on the floor.
+// WorldPatch portals: every new dream spot gets a dreamy purple ~2.6 m circle on the floor (transparent middle).
 // Inside the circle its dream is visible; walking out fades it away, walking back in fades it back.
 // The ring is animated: glow + counter-rotating arcs + flickering crackles + rising sparkles, open burst.
 // Inside a portal, a new prompt re-dreams the portal's original photo, and a pinch-and-drag sideways
 // cycles through the portal's designs. Session-only (no persistence, no multiplayer).
 
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
-import {Sprite, SpriteTextures} from "./WPSpriteKit"
+import {makeRadialTexture, Sprite} from "./WPSpriteKit"
 import {CapturePose, Patch} from "./WPSplatPatches"
 
-export const PORTAL_R = 150 // cm (3 m diameter)
-const FADE_CM = 90 // fully gone this far outside the circle
+export const PORTAL_R = 128 // cm (~2.6 m diameter)
+const REACT_R = 110 // the dream starts fading once the viewer is this far from the centre (just inside the rim)
+const FADE_CM = 45 // ... and is fully gone this much further out (~0.3 m outside the rim)
 const FLOOR_DROP = 150 // floor ~1.5 m below the eyes
 const MAX_DESIGNS = 5 // decoded splats kept per portal (memory)
 
@@ -24,6 +25,12 @@ const SPARKS = 16
 const CRACKLES = 3
 const OPEN_S = 0.8 // open animation
 const SPARK_RISE = 60 // cm
+let haloTex: Texture = null
+/** Soft violet halo ring around the rim (glow quad is 1.25x the ring quad: band at 0.89/1.25); centre is empty. */
+function getHaloTex(): Texture {
+  if (!haloTex) haloTex = makeRadialTexture(128, (r) => Math.exp(-Math.pow((r - BAND / 1.25) / 0.11, 2)))
+  return haloTex
+}
 
 export interface PortalPhoto {
   jpeg: Uint8Array
@@ -82,14 +89,15 @@ export class Portal {
     t.setWorldRotation(quat.fromEulerAngles(-Math.PI / 2, 0, 0)) // quads lie flat, facing up
     const size = (2 * PORTAL_R) / BAND
     let ro = 20
-    this.glow = new Sprite(root, "PortalGlow", SpriteTextures.glow, size * 1.25, new vec4(0.25, 0.55, 1, 0.1), -0.3)
-    this.floor = new Sprite(root, "PortalFloor", TEX_FLOOR, size, new vec4(0.4, 0.75, 1, 0.08), -0.2)
-    this.ring = new Sprite(root, "PortalRing", TEX_RING, size, new vec4(0.45, 0.8, 1, 0), 0)
-    this.arcs1 = new Sprite(root, "PortalArcs1", TEX_ARCS1, size, new vec4(0.6, 0.9, 1, 0.6), 0.2)
-    this.arcs2 = new Sprite(root, "PortalArcs2", TEX_ARCS2, size, new vec4(0.5, 0.75, 1, 0.5), 0.3)
+    // palette (Dream Labs): violet halo, pink-white core line, lavender + pink arcs, cream star sparkles
+    this.glow = new Sprite(root, "PortalGlow", getHaloTex(), size * 1.25, new vec4(0.55, 0.38, 1, 0.1), -0.3)
+    this.floor = new Sprite(root, "PortalFloor", TEX_FLOOR, size, new vec4(1, 1, 1, 0.08), -0.2)
+    this.ring = new Sprite(root, "PortalRing", TEX_RING, size, new vec4(1, 1, 1, 0), 0)
+    this.arcs1 = new Sprite(root, "PortalArcs1", TEX_ARCS1, size, new vec4(0.78, 0.68, 1, 0.6), 0.2)
+    this.arcs2 = new Sprite(root, "PortalArcs2", TEX_ARCS2, size, new vec4(1, 0.62, 0.88, 0.5), 0.3)
     for (const sp of [this.glow, this.floor, this.ring, this.arcs1, this.arcs2]) sp.visual.setRenderOrder(ro++)
     for (let i = 0; i < CRACKLES; i++) {
-      const c = new Sprite(root, "Crackle" + i, TEX_CRACKLE, 1, new vec4(0.75, 0.92, 1, 0), 0.5 + i * 0.05)
+      const c = new Sprite(root, "Crackle" + i, TEX_CRACKLE, 1, new vec4(1, 0.9, 1, 0), 0.5 + i * 0.05)
       c.visual.setRenderOrder(ro++)
       c.so.enabled = false
       this.crackles.push(c)
@@ -97,7 +105,7 @@ export class Portal {
       this.crackleWait.push(0.3 + Math.random() * 1.5)
     }
     for (let i = 0; i < SPARKS; i++) {
-      const sp = new Sprite(root, "Spark" + i, TEX_SPARK, 4, new vec4(0.8, 0.95, 1, 0), 1)
+      const sp = new Sprite(root, "Spark" + i, TEX_SPARK, 4, new vec4(1, 1, 1, 0), 1)
       sp.visual.setRenderOrder(ro++)
       this.sparks.push(sp)
       // spread the start phase so they do not rise in sync; the open burst uses phase ~0 for half of them
@@ -129,9 +137,10 @@ export class Portal {
       flash = 1 - k
     }
     const pulse = 0.5 + 0.5 * Math.sin(age * 1.8 + this.id)
-    this.ring.setColor(0.45 + 0.5 * flash, 0.8 + 0.2 * flash, 1, Math.min(1, 0.4 + 0.35 * L + 0.2 * pulse + flash))
-    this.glow.setAlpha(0.05 + 0.08 * L + 0.04 * pulse + 0.25 * flash)
-    this.floor.setAlpha(0.03 + 0.06 * L + 0.02 * pulse)
+    // ring texture carries the colours; the tint only warms it towards peach while open/inside
+    this.ring.setColor(1, 0.9 + 0.1 * flash - 0.05 * L * pulse, 1 - 0.12 * L * pulse, Math.min(1, 0.45 + 0.35 * L + 0.2 * pulse + flash))
+    this.glow.setAlpha(0.08 + 0.12 * L + 0.05 * pulse + 0.3 * flash)
+    this.floor.setAlpha(0.05 + 0.1 * L + 0.03 * pulse)
     // counter-rotating arc rings (deg/s: 12-18 inside, ~6 outside)
     this.spin1 += dt * (0.1 + 0.2 * L)
     this.spin2 -= dt * (0.13 + 0.15 * L)
@@ -290,9 +299,9 @@ export class Portals {
     const camRot = cam.getWorldRotation()
     for (const p of this.list) {
       const d = this.horiz(camPos, p.center)
-      // target: 1 inside, fading out over FADE_CM outside; smoothed over time (~0.6 s)
-      const target = Math.max(0, Math.min(1, 1 - (d - PORTAL_R) / FADE_CM))
-      p.vis += (target - p.vis) * Math.min(1, dt * 2.5)
+      // target: 1 well inside, fades from REACT_R (just inside the rim) to REACT_R + FADE_CM; smoothed ~0.25 s
+      const target = Math.max(0, Math.min(1, 1 - (d - REACT_R) / FADE_CM))
+      p.vis += (target - p.vis) * Math.min(1, dt * 4)
       if (this.applyVis) this.applyVis(p)
       p.animate(now, dt, p === here, camRot)
     }

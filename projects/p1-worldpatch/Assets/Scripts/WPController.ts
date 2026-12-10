@@ -18,6 +18,9 @@ const STILL_SMALLER_SIDE = 1512 // ~2016x1512: 4x the pixels of the 756 stream, 
 const SFX_WHOOSH: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_whoosh.wav") as AudioTrackAsset
 const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wav") as AudioTrackAsset
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
+const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
+const MUSIC_VOL_TUTORIAL = 0.32
+const MUSIC_VOL_BACKGROUND = 0.07
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
@@ -168,6 +171,7 @@ export class WPController extends BaseScriptComponent {
     this.makeSfx("whoosh", SFX_WHOOSH, 1.0)
     this.makeSfx("error", SFX_ERROR, 0.6)
     this.makeSfx("tutorial", SFX_TUTORIAL, 1.0)
+    this.makeSfx("music", MUSIC, 0)
     this.createEvent("OnStartEvent").bind(() => this.onStart())
     this.createEvent("OnDestroyEvent").bind(() => this.stopAsr())
   }
@@ -191,7 +195,8 @@ export class WPController extends BaseScriptComponent {
   }
 
   private onStart(): void {
-    for (const k in this.sfx) this.sfx[k].playbackMode = k === "tutorial" ? Audio.PlaybackMode.LowPower : Audio.PlaybackMode.LowLatency
+    for (const k in this.sfx) this.sfx[k].playbackMode = k === "tutorial" || k === "music" ? Audio.PlaybackMode.LowPower : Audio.PlaybackMode.LowLatency
+    this.startMusic()
     const finder = WorldCameraFinderProvider.getInstance()
     this.camTr = finder.getTransform()
     this.renderCam = finder.getComponent()
@@ -225,6 +230,7 @@ export class WPController extends BaseScriptComponent {
       this.guard("portals", () => this.portals.update(this.camTr))
       this.guard("debug", () => this.updateDebug())
       this.guard("mic", () => this.pumpMic())
+      this.guard("music", () => this.updateMusic())
     })
     if (this.micTrack) {
       try {
@@ -369,6 +375,32 @@ export class WPController extends BaseScriptComponent {
     this.phase = Phase.Idle
     this.play("error")
     this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 say \u201cI dream of \u2026\u201d and your dream", 4)
+  }
+
+  // ---------------------------------------------------------------- background music
+
+  private musicVol = 0
+  private musicTarget = MUSIC_VOL_BACKGROUND
+
+  private startMusic(): void {
+    const a = this.sfx["music"]
+    if (!a) return
+    try {
+      a.volume = 0
+      a.play(-1) // loop forever
+    } catch (e) {
+      print(TAG + " music failed: " + e)
+    }
+  }
+
+  /** Smooth volume: louder during the tutorial, very quiet in the background afterwards. */
+  private updateMusic(): void {
+    const a = this.sfx["music"]
+    if (!a) return
+    this.musicTarget = this.tutorialOn ? MUSIC_VOL_TUTORIAL : MUSIC_VOL_BACKGROUND
+    const k = Math.min(1, getDeltaTime() * (this.musicTarget > this.musicVol ? 0.8 : 0.5)) // ~1-2 s fades
+    this.musicVol += (this.musicTarget - this.musicVol) * k
+    if (Math.abs(a.volume - this.musicVol) > 0.002) a.volume = this.musicVol
   }
 
   // ---------------------------------------------------------------- tutorial

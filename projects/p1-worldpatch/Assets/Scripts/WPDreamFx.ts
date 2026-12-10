@@ -1,5 +1,6 @@
 // WorldPatch dream FX (plain class driven by WPController's UpdateEvent):
-//  1. countdown(): head-locked 3-2-1 ring in front of the user before the photo is taken
+//  1. countdown(): head-locked ring with a round live-camera cutout + big number + gradient progress ring
+//  0. showListening(): prominent head-locked "I'm listening" panel with the live transcript and a level orb
 //  2. showPhoto(): the captured photo appears in front of the capture pose as a 50x50 grid of tiles
 //     and ripples ("waves") while the server dreams
 //  3. setTexture(): swaps the tiles to the dreamed (edited) image
@@ -7,7 +8,7 @@
 //     and assembles where the splat appears; empty tiles fly away and dissolve; then all tiles shrink away.
 // One RenderMeshVisual for all tiles (one draw call); vertices are rewritten while animating only.
 import {CapturePose} from "./WPSplatPatches"
-import {makeText, SpriteTextures} from "./WPSpriteKit"
+import {getQuadMesh, makeRadialTexture, makeText, Sprite, SpriteTextures} from "./WPSpriteKit"
 
 const SPRITE_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
 const GHOST_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Ghost.mat") as Material // opacity mask: soft fade to the edges
@@ -21,13 +22,18 @@ const FLY_S = 1.6 // per-tile flight time
 const STAGGER_S = 0.7 // start delay: a wave from the centre outward
 const SHRINK_S = 0.9 // tiles shrink after arrival
 const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
-const DREAM_BLUE = [0.62, 0.8, 1.0]
+const DREAM_VIOLET = [0.74, 0.58, 1.0] // photo tint while dreaming (Dream Labs palette)
+const DREAM_PINK = [1.0, 0.66, 0.9] // ... drifts between violet and pink with the waves
+const TEX_STAR: Texture = requireAsset("../Icons/portal_spark.png") as Texture
 const GHOST_INSET = 0.9 // blur copies at 90 % size: max drift (~2 cm) stays inside the 46 cm photo
 const M = 40 // continuous photo surface while waiting: (M+1)^2 = 1681 verts, no visible cuts
 const CORNER_R = 3.2 // cm, rounded photo corners
-const COUNT_R_OUT = 5.2
-const COUNT_R_IN = 4.4
+const COUNT_R_OUT = 6.3 // progress ring (cm at 55 cm)
+const COUNT_R_IN = 5.6
+const CAM_R = 5.2 // live camera cutout radius
 const SEGS = 72
+const RO_HUD = 200 // render order for head-locked HUD (no depth test)
+const COUNT_HINT = "Lower your arms · look at the spot · hold still"
 
 export interface FxIntrinsics {
   width: number
@@ -92,6 +98,16 @@ export class DreamFx {
   private cdResolve: () => void = null
   private cdCam: Transform = null
   private cdLastSegs = -1
+  private cdCamTex: Texture = null
+  private cdCamSo: SceneObject = null
+  private cdCamMat: Material = null
+  private cdCamAspect = -1
+  private cdTip: Sprite = null
+  private cdHalo: Sprite = null
+  private tmpV = new vec3(0, 0, 0)
+  private tmpS = new vec3(1, 1, 1)
+  private photoGlow: Sprite = null
+  private glowScale = new vec3(1, 1, 1)
 
   constructor(parent: SceneObject) {
     this.root = global.scene.createSceneObject("DreamFx")
@@ -141,6 +157,131 @@ export class DreamFx {
     t.setWorldRotation(this.capCam.getWorldRotation())
   }
 
+  // ------------------------------------------------------------------ listening panel (head-locked, prominent)
+  private ls: SceneObject = null
+  private lsCam: Transform = null
+  private lsBody: Text
+  private lsOrb: Sprite
+  private lsCore: Sprite
+  private lsStars: Sprite[] = []
+  private lsT0 = 0
+  private lsLevel = 0
+  private lsTarget = 0
+
+  /**
+   * Shows / updates the "I'm listening" panel with the live transcript. level 0..1 = mic loudness (drives the orb).
+   * Call on every partial (and optionally every frame with a fresh level); hideListening() when done.
+   */
+  showListening(cam: Transform, text: string, level: number): void {
+    this.ensureListening()
+    this.lsCam = cam
+    const body = text && text.trim().length > 0 ? "\u201C" + text.trim() + "\u201D" : "\u2026"
+    if (this.lsBody.text !== body) this.lsBody.text = body
+    this.lsTarget = Math.max(0, Math.min(1, level || 0))
+    if (!this.ls.enabled) {
+      this.ls.enabled = true
+      this.lsT0 = getTime()
+    }
+    this.placeListening(getTime())
+  }
+
+  hideListening(): void {
+    if (this.ls) this.ls.enabled = false
+  }
+
+  get listening(): boolean {
+    return !!this.ls && this.ls.enabled
+  }
+
+  private ensureListening(): void {
+    if (this.ls) return
+    this.ls = global.scene.createSceneObject("Listening")
+    this.ls.setParent(this.root)
+    this.ls.enabled = false
+    const W = 36
+    const H = W * (LS_TEX_H / LS_TEX_W)
+    const back = new Sprite(this.ls, "Back", listeningBackTex(), 1, new vec4(1, 1, 1, 1), 0)
+    back.so.getTransform().setLocalScale(new vec3(W, H, 1))
+    back.material.mainPass.depthTest = false
+    back.visual.setRenderOrder(RO_HUD + 20)
+    const ox = -W / 2 + 6.2
+    this.lsOrb = new Sprite(this.ls, "Orb", SpriteTextures.glow, 8, new vec4(0.6, 0.42, 1, 0.9), 0.05)
+    this.lsCore = new Sprite(this.ls, "Core", SpriteTextures.disc, 2.4, new vec4(1, 0.9, 0.97, 1), 0.08)
+    for (const sp of [this.lsOrb, this.lsCore]) {
+      sp.so.getTransform().setLocalPosition(new vec3(ox, 0, sp === this.lsOrb ? 0.05 : 0.08))
+      sp.material.mainPass.depthTest = false
+    }
+    this.lsOrb.visual.setRenderOrder(RO_HUD + 21)
+    this.lsCore.visual.setRenderOrder(RO_HUD + 22)
+    for (let i = 0; i < 3; i++) {
+      const st = new Sprite(this.ls, "Star" + i, TEX_STAR, 1.6, new vec4(1, 0.95, 0.85, 0.9), 0.1)
+      st.material.mainPass.depthTest = false
+      st.visual.setRenderOrder(RO_HUD + 23)
+      this.lsStars.push(st)
+    }
+    const title = makeText(this.ls, "Title", 34, new vec4(0.82, 0.74, 1, 1), Rect.create(-W / 2 + 11, W / 2 - 1.5, -1.2, 1.2), 0.1)
+    title.depthTest = false
+    title.horizontalAlignment = HorizontalAlignment.Left
+    title.setRenderOrder(RO_HUD + 24)
+    title.getSceneObject().getTransform().setLocalPosition(new vec3(0, H / 2 - 2.6, 0.1))
+    title.text = "I'm listening \u2014 tell me your dream"
+    this.lsBody = makeText(this.ls, "Body", 46, new vec4(1, 0.96, 0.9, 1), Rect.create(-W / 2 + 11, W / 2 - 1.5, -H / 2 + 1, H / 2 - 4.4), 0.1)
+    this.lsBody.depthTest = false
+    this.lsBody.horizontalAlignment = HorizontalAlignment.Left
+    this.lsBody.verticalAlignment = VerticalAlignment.Top
+    this.lsBody.setRenderOrder(RO_HUD + 24)
+  }
+
+  private placeListening(now: number): void {
+    if (!this.ls || !this.lsCam) return
+    const p = this.lsCam.getWorldPosition()
+    const t = this.ls.getTransform()
+    t.setWorldPosition(p.sub(this.lsCam.forward.uniformScale(58)).sub(this.lsCam.up.uniformScale(4)))
+    t.setWorldRotation(this.lsCam.getWorldRotation())
+    // pop in (easeOutBack, 0.3 s)
+    const k = Math.min(1, (now - this.lsT0) / 0.3)
+    const c1 = 1.70158
+    const e = 1 + (c1 + 1) * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2)
+    const sc = 0.6 + 0.4 * e
+    this.tmpS.x = sc
+    this.tmpS.y = sc
+    this.tmpS.z = sc
+    t.setLocalScale(this.tmpS)
+  }
+
+  private updateListening(now: number, dt: number): void {
+    if (!this.ls || !this.ls.enabled) return
+    this.placeListening(now)
+    // level: fast attack, slow release; idle breathing so the orb never looks dead
+    const a = this.lsTarget > this.lsLevel ? Math.min(1, dt * 18) : Math.min(1, dt * 3)
+    this.lsLevel += (this.lsTarget - this.lsLevel) * a
+    this.lsTarget *= Math.max(0, 1 - dt * 2)
+    const t = now - this.lsT0
+    const breath = 0.5 + 0.5 * Math.sin(t * 2.4)
+    const L = this.lsLevel
+    const W = 36
+    const ox = -W / 2 + 6.2
+    const orbS = 6.5 + 2 * breath + 6 * L
+    this.tmpS.x = orbS
+    this.tmpS.y = orbS
+    this.tmpS.z = 1
+    this.lsOrb.so.getTransform().setLocalScale(this.tmpS)
+    this.lsOrb.setColor(0.58 + 0.4 * L, 0.42 + 0.15 * L, 1 - 0.12 * L, 0.65 + 0.35 * L)
+    const coreS = 2.2 + 0.4 * breath + 1.4 * L
+    this.tmpS.x = coreS
+    this.tmpS.y = coreS
+    this.lsCore.so.getTransform().setLocalScale(this.tmpS)
+    for (let i = 0; i < this.lsStars.length; i++) {
+      const ang = t * (0.9 + 0.3 * i) + (i * Math.PI * 2) / 3
+      const rad = 3.2 + 0.8 * Math.sin(t * 1.7 + i) + 1.5 * L
+      this.tmpV.x = ox + Math.cos(ang) * rad
+      this.tmpV.y = Math.sin(ang) * rad
+      this.tmpV.z = 0.1
+      this.lsStars[i].so.getTransform().setLocalPosition(this.tmpV)
+      this.lsStars[i].setAlpha(0.45 + 0.45 * (0.5 + 0.5 * Math.sin(t * 3 + i * 2)))
+    }
+  }
+
   // ------------------------------------------------------------------ countdown
 
   /** Head-locked 3-2-1 ring; resolves after `seconds`. */
@@ -164,41 +305,121 @@ export class DreamFx {
     }
   }
 
+  /** Live camera texture for the round cutout in the countdown (e.g. CameraModule.requestCamera(...) texture). */
+  setCameraTexture(tex: Texture): void {
+    this.cdCamTex = tex
+    if (this.cd) this.applyCameraTexture()
+  }
+
+  private applyCameraTexture(): void {
+    const tex = this.cdCamTex
+    if (!tex) {
+      if (this.cdCamSo) this.cdCamSo.enabled = false
+      return
+    }
+    const w = tex.getWidth()
+    const h = tex.getHeight()
+    const a = w > 0 && h > 0 ? w / h : 4 / 3
+    if (!this.cdCamSo) {
+      this.cdCamSo = global.scene.createSceneObject("CamCutout")
+      this.cdCamSo.setParent(this.cd)
+      this.cdCamSo.getTransform().setLocalPosition(new vec3(0, 0, 0.02))
+      const v = this.cdCamSo.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+      v.mesh = getQuadMesh()
+      this.cdCamMat = GHOST_MAT.clone()
+      this.cdCamMat.mainPass.baseColor = new vec4(0.96, 0.92, 1, 1) // faint lavender wash
+      this.cdCamMat.mainPass.depthTest = false
+      this.cdCamMat.mainPass.depthWrite = false
+      v.mainMaterial = this.cdCamMat
+      v.setRenderOrder(RO_HUD + 2)
+    }
+    this.cdCamMat.mainPass.baseTex = tex
+    if (Math.abs(a - this.cdCamAspect) > 0.01) {
+      // quad keeps the camera aspect (no squash); the mask cuts the centred circle of radius CAM_R
+      this.cdCamAspect = a
+      const qw = a >= 1 ? 2 * CAM_R * a : 2 * CAM_R
+      const qh = a >= 1 ? 2 * CAM_R : (2 * CAM_R) / a
+      this.cdCamSo.getTransform().setLocalScale(new vec3(qw, qh, 1))
+      const ph = 96
+      const pw = Math.max(8, Math.round(ph * (qw / qh)))
+      const rad = Math.min(pw, ph) / 2
+      this.cdCamMat.mainPass.opacityTex = makeRGBATexture(pw, ph, (x, y, o) => {
+        const d = Math.sqrt((x - pw / 2) * (x - pw / 2) + (y - ph / 2) * (y - ph / 2)) / rad
+        const al = 1 - smoothstep(0.95, 1.0, d)
+        o[0] = al
+        o[1] = al
+        o[2] = al
+        o[3] = al
+      })
+    }
+    this.cdCamSo.enabled = true
+  }
+
   private ensureCountdown(): void {
     if (this.cd) return
     this.cd = global.scene.createSceneObject("Countdown")
     this.cd.setParent(this.root)
-    // track ring (dim)
+    const hud = (sp: Sprite, ro: number): Sprite => {
+      sp.material.mainPass.depthTest = false
+      sp.visual.setRenderOrder(ro)
+      return sp
+    }
+    // violet halo behind everything, then a navy disc (shown when there is no camera texture / while it loads)
+    this.cdHalo = hud(new Sprite(this.cd, "Halo", haloRingTex(), COUNT_R_OUT * 3.2, new vec4(0.55, 0.38, 1, 0.45), -0.05), RO_HUD)
+    hud(new Sprite(this.cd, "CamBack", SpriteTextures.disc, CAM_R * 2, new vec4(0.11, 0.09, 0.26, 0.7), 0), RO_HUD + 1)
+    // live camera cutout (RO_HUD + 2) is created in applyCameraTexture()
+    // dreamy inner vignette over the camera edge: violet -> transparent towards the centre
+    hud(new Sprite(this.cd, "Vignette", vignetteTex(), CAM_R * 2, new vec4(1, 1, 1, 0.9), 0.04), RO_HUD + 3)
+    // track ring (dim lavender)
     const bg = global.scene.createSceneObject("Track")
     bg.setParent(this.cd)
+    bg.getTransform().setLocalPosition(new vec3(0, 0, 0.06))
     const bgv = bg.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
     bgv.mesh = this.ringMesh(SEGS, 1).getMesh()
     const bgm = SPRITE_MAT.clone()
     bgm.mainPass.baseTex = SpriteTextures.disc
-    bgm.mainPass.baseColor = new vec4(0.35, 0.4, 0.55, 0.35)
+    bgm.mainPass.baseColor = new vec4(0.72, 0.64, 1.0, 0.25)
     bgm.mainPass.depthTest = false
     bgv.mainMaterial = bgm
-    // progress ring
+    bgv.setRenderOrder(RO_HUD + 4)
+    // progress ring: violet -> pink -> peach gradient along the ring (uv.x = angle)
     const pr = global.scene.createSceneObject("Progress")
     pr.setParent(this.cd)
-    pr.getTransform().setLocalPosition(new vec3(0, 0, 0.05))
+    pr.getTransform().setLocalPosition(new vec3(0, 0, 0.08))
     this.cdMb = this.ringMesh(SEGS, 1)
     const prv = pr.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
     prv.mesh = this.cdMb.getMesh()
     const prm = SPRITE_MAT.clone()
-    prm.mainPass.baseTex = SpriteTextures.disc
-    prm.mainPass.baseColor = new vec4(0.55, 0.85, 1.0, 1.0)
+    prm.mainPass.baseTex = gradientTex()
+    prm.mainPass.baseColor = new vec4(1, 1, 1, 1)
     prm.mainPass.depthTest = false
     prv.mainMaterial = prm
-    this.cdText = makeText(this.cd, "Count", 140, new vec4(1, 1, 1, 1), Rect.create(-4, 4, -4, 4), 0.1)
+    prv.setRenderOrder(RO_HUD + 5)
+    // cream star riding the head of the progress ring
+    this.cdTip = hud(new Sprite(this.cd, "Tip", TEX_STAR, 3.2, new vec4(1, 1, 1, 1), 0.1), RO_HUD + 6)
+    // big number over the camera, outlined so it reads on any background
+    this.cdText = makeText(this.cd, "Count", 150, new vec4(1, 0.97, 0.92, 1), Rect.create(-5, 5, -5, 5), 0.12)
     this.cdText.depthTest = false
-    const hint = makeText(this.cd, "Hint", 40, new vec4(0.75, 0.88, 1, 0.9), Rect.create(-14, 14, -1.5, 1.5), 0.1)
+    this.cdText.outlineSettings.enabled = true
+    this.cdText.outlineSettings.size = 0.18
+    this.cdText.outlineSettings.fill.color = new vec4(0.33, 0.2, 0.7, 0.9)
+    this.cdText.setRenderOrder(RO_HUD + 7)
+    const title = makeText(this.cd, "Title", 34, new vec4(0.85, 0.78, 1, 0.95), Rect.create(-14, 14, -1.2, 1.2), 0.12)
+    title.depthTest = false
+    title.setRenderOrder(RO_HUD + 7)
+    title.getSceneObject().getTransform().setLocalPosition(new vec3(0, COUNT_R_OUT + 2.2, 0.12))
+    title.text = "Dream photo in"
+    const hint = makeText(this.cd, "Hint", 40, new vec4(1, 0.95, 0.88, 1), Rect.create(-17, 17, -2.6, 2.6), 0.12)
     hint.depthTest = false
-    hint.getSceneObject().getTransform().setLocalPosition(new vec3(0, -7.5, 0.1))
-    hint.text = "look at the spot"
+    hint.setRenderOrder(RO_HUD + 7)
+    hint.dropshadowSettings.enabled = true
+    hint.dropshadowSettings.fill.color = new vec4(0.12, 0.08, 0.3, 0.8)
+    hint.getSceneObject().getTransform().setLocalPosition(new vec3(0, -COUNT_R_OUT - 3.2, 0.12))
+    hint.text = COUNT_HINT
+    this.applyCameraTexture()
   }
 
-  /** Ring of SEGS segments; vertices for the full ring, indices for `frac` of it. */
+  /** Ring of SEGS segments; vertices for the full ring, indices for `frac` of it. uv.x runs 0..1 along the ring. */
   private ringMesh(segs: number, frac: number): MeshBuilder {
     const mb = new MeshBuilder([
       {name: "position", components: 3},
@@ -213,8 +434,9 @@ export class DreamFx {
       const a = Math.PI / 2 - (s / segs) * Math.PI * 2
       const c = Math.cos(a)
       const sn = Math.sin(a)
-      v.push(c * COUNT_R_OUT, sn * COUNT_R_OUT, 0, 0, 0, 1, 0.5, 0.5)
-      v.push(c * COUNT_R_IN, sn * COUNT_R_IN, 0, 0, 0, 1, 0.5, 0.5)
+      const u = s / segs
+      v.push(c * COUNT_R_OUT, sn * COUNT_R_OUT, 0, 0, 0, 1, u, 0.9)
+      v.push(c * COUNT_R_IN, sn * COUNT_R_IN, 0, 0, 0, 1, u, 0.1)
     }
     mb.appendVerticesInterleaved(v)
     mb.appendIndices(this.ringIndices(Math.round(segs * frac)))
@@ -245,7 +467,18 @@ export class DreamFx {
     this.placeCountdown()
     const k = Math.min(1, (now - this.cdT0) / this.cdDur)
     const left = Math.max(1, Math.ceil(this.cdDur * (1 - k) - 1e-4))
-    this.cdText.text = String(left)
+    const txt = String(left)
+    if (this.cdText.text !== txt) this.cdText.text = txt
+    // star at the head of the remaining ring; halo breathes once per second
+    const ang = Math.PI / 2 - (1 - k) * Math.PI * 2
+    const rm = (COUNT_R_OUT + COUNT_R_IN) / 2
+    this.tmpV.x = Math.cos(ang) * rm
+    this.tmpV.y = Math.sin(ang) * rm
+    this.tmpV.z = 0.1
+    this.cdTip.so.getTransform().setLocalPosition(this.tmpV)
+    this.cdTip.setAlpha(k < 1 ? 1 : 0)
+    const frac = (now - this.cdT0) % 1
+    this.cdHalo.setAlpha(0.3 + 0.25 * (1 - frac))
     const segs = Math.round(SEGS * (1 - k))
     if (segs !== this.cdLastSegs) {
       this.cdLastSegs = segs
@@ -312,7 +545,18 @@ export class DreamFx {
     this.buildWave()
     // dreamy blur/glow: faint blue copies of the same mesh, slightly offset (no extra CPU: the mesh is shared)
     this.ghosts = []
-    for (const g of GHOSTS) {
+    // soft violet glow behind the photo (one extra draw call), pulses with the waves
+    this.photoGlow = new Sprite(this.holder, "PhotoGlow", SpriteTextures.softRect, 1, new vec4(0.6, 0.42, 1, 0), 0)
+    this.glowScale.x = PHOTO_W * 1.45
+    this.glowScale.y = PHOTO_W * this.aspect * 1.6
+    this.glowScale.z = 1
+    const gt = this.photoGlow.so.getTransform()
+    gt.setLocalScale(this.glowScale)
+    gt.setLocalPosition(new vec3(0, -PHOTO_DROP, -PHOTO_D - 2))
+    this.photoGlow.visual.setRenderOrder(-1)
+    for (let gi = 0; gi < GHOSTS.length; gi++) {
+      const g = GHOSTS[gi]
+      const gc = gi % 2 === 0 ? DREAM_VIOLET : DREAM_PINK
       const so = global.scene.createSceneObject("Ghost")
       so.setParent(this.holder)
       so.getTransform().setLocalPosition(new vec3(g[0], -PHOTO_DROP * (1 - GHOST_INSET) + g[1], -PHOTO_D * (1 - GHOST_INSET) - 0.3))
@@ -321,7 +565,7 @@ export class DreamFx {
       v.mesh = this.waveVis.mesh
       const m = GHOST_MAT.clone()
       m.mainPass.baseTex = tex
-      m.mainPass.baseColor = new vec4(DREAM_BLUE[0], DREAM_BLUE[1], DREAM_BLUE[2], 0.28)
+      m.mainPass.baseColor = new vec4(gc[0], gc[1], gc[2], 0.28)
       m.mainPass.depthTest = true
       m.mainPass.depthWrite = false
       v.mainMaterial = m
@@ -337,14 +581,18 @@ export class DreamFx {
     for (const g of this.ghosts) g.mat.mainPass.baseTex = tex
   }
 
-  /** Main tint: dream blue (k=1) .. true colours (k=0); ghosts fade with `ghost`. */
-  private setLook(k: number, ghost: number): void {
+  /** Main tint: dreamy purple (k=1; hue 0 violet .. 1 pink) .. true colours (k=0); ghosts + glow fade with `ghost`. */
+  private setLook(k: number, ghost: number, hue: number = 0): void {
     if (!this.mat) return
-    this.tint.x = 1 + (DREAM_BLUE[0] - 1) * k
-    this.tint.y = 1 + (DREAM_BLUE[1] - 1) * k
-    this.tint.z = 1
+    const r = DREAM_VIOLET[0] + (DREAM_PINK[0] - DREAM_VIOLET[0]) * hue
+    const g = DREAM_VIOLET[1] + (DREAM_PINK[1] - DREAM_VIOLET[1]) * hue
+    const b = DREAM_VIOLET[2] + (DREAM_PINK[2] - DREAM_VIOLET[2]) * hue
+    this.tint.x = 1 + (r - 1) * k
+    this.tint.y = 1 + (g - 1) * k
+    this.tint.z = 1 + (b - 1) * k
     this.tint.w = 1
     this.mat.mainPass.baseColor = this.tint
+    if (this.photoGlow) this.photoGlow.setColor(0.55 + 0.4 * hue, 0.4 + 0.1 * hue, 1 - 0.1 * hue, 0.55 * ghost * k)
     for (const g of this.ghosts) {
       const c = g.mat.mainPass.baseColor
       c.w = 0.36 * ghost
@@ -418,6 +666,7 @@ export class DreamFx {
     this.visual = null
     this.mat = null
     this.ghosts = []
+    this.photoGlow = null
     this.mode = Mode.Off
     if (this.flyResolve) {
       const r = this.flyResolve
@@ -435,6 +684,7 @@ export class DreamFx {
   update(): void {
     const now = getTime()
     this.updateCountdown(now)
+    this.updateListening(now, getDeltaTime())
     if (this.cap && this.cap.enabled) {
       if (this.capUntil > 0 && now > this.capUntil) this.hideCaption()
       else this.placeCaption()
@@ -456,7 +706,8 @@ export class DreamFx {
     } else if (this.mode === Mode.Waves) {
       // waves run through the photo surface; the blue blur copies drift in slow circles and breathe
       this.writeWave(t + 0.6, 1, 1)
-      this.setLook(0.85 + 0.15 * Math.sin(t * 1.6), 0.7 + 0.3 * Math.sin(t * 2.3))
+      // purple wash breathes and drifts violet <-> pink in step with the ripples
+      this.setLook(0.8 + 0.2 * Math.sin(t * 1.6), 0.7 + 0.3 * Math.sin(t * 2.3), 0.5 + 0.5 * Math.sin(t * 0.9))
       for (let g = 0; g < this.ghosts.length; g++) {
         const ph = t * (1.1 + 0.25 * g) + g * 1.57
         const rad = 0.9 + 0.5 * Math.sin(t * 0.9 + g)
@@ -692,4 +943,121 @@ function roundClamp(x: number, y: number, w: number, h: number): number[] {
   const d = Math.sqrt(dx * dx + dy * dy)
   if (d <= R) return [x, y]
   return [cx + (dx / d) * R, cy + (dy / d) * R]
+}
+
+// ------------------------------------------------------------------ procedural textures (built once, lazily)
+
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)))
+  return t * t * (3 - 2 * t)
+}
+
+/** RGBA texture from fn(x, y, out[r,g,b,a] straight alpha 0..1); stored premultiplied like WPSpriteKit textures. */
+function makeRGBATexture(w: number, h: number, fn: (x: number, y: number, o: number[]) => void): Texture {
+  const tex = ProceduralTextureProvider.createWithFormat(w, h, TextureFormat.RGBA8Unorm)
+  const px = new Uint8Array(w * h * 4)
+  const o = [0, 0, 0, 0]
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      o[0] = o[1] = o[2] = o[3] = 0
+      fn(x + 0.5, y + 0.5, o)
+      const a = Math.max(0, Math.min(1, o[3]))
+      const i = (y * w + x) * 4
+      px[i] = Math.round(Math.max(0, Math.min(1, o[0])) * a * 255)
+      px[i + 1] = Math.round(Math.max(0, Math.min(1, o[1])) * a * 255)
+      px[i + 2] = Math.round(Math.max(0, Math.min(1, o[2])) * a * 255)
+      px[i + 3] = Math.round(a * 255)
+    }
+  }
+  ;(tex.control as ProceduralTextureProvider).setPixels(0, 0, w, h, px)
+  return tex
+}
+
+// Dream Labs palette
+const C_VIOLET = [0.56, 0.4, 1.0]
+const C_PINK = [1.0, 0.56, 0.84]
+const C_PEACH = [1.0, 0.78, 0.6]
+const C_NAVY = [0.1, 0.08, 0.24]
+
+let _grad: Texture = null
+/** Violet -> pink -> peach along u, soft edges across v (progress ring). */
+function gradientTex(): Texture {
+  if (!_grad) {
+    const W = 128
+    const H = 16
+    _grad = makeRGBATexture(W, H, (x, y, o) => {
+      const u = x / W
+      const k = u < 0.5 ? u / 0.5 : (u - 0.5) / 0.5
+      const c0 = u < 0.5 ? C_VIOLET : C_PINK
+      const c1 = u < 0.5 ? C_PINK : C_PEACH
+      for (let c = 0; c < 3; c++) o[c] = c0[c] + (c1[c] - c0[c]) * k
+      const v = Math.abs(y / H - 0.5) * 2
+      o[0] += (1 - o[0]) * 0.35 * (1 - v) // brighter core line
+      o[1] += (1 - o[1]) * 0.35 * (1 - v)
+      o[2] += (1 - o[2]) * 0.35 * (1 - v)
+      o[3] = 1 - smoothstep(0.6, 1, v)
+    })
+  }
+  return _grad
+}
+
+let _halo: Texture = null
+/** Soft halo ring (white, tint in material); transparent middle. */
+function haloRingTex(): Texture {
+  if (!_halo) _halo = makeRadialTexture(128, (r) => Math.exp(-Math.pow((r - 0.42) / 0.16, 2)))
+  return _halo
+}
+
+let _vig: Texture = null
+/** Inner vignette for the camera cutout: violet/pink rim, fully transparent centre. */
+function vignetteTex(): Texture {
+  if (!_vig) {
+    const S = 128
+    _vig = makeRGBATexture(S, S, (x, y, o) => {
+      const dx = (x - S / 2) / (S / 2)
+      const dy = (y - S / 2) / (S / 2)
+      const r = Math.sqrt(dx * dx + dy * dy)
+      const k = smoothstep(0.55, 0.97, r) * (1 - smoothstep(0.97, 1.0, r))
+      const ang = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1
+      const h = 0.5 + 0.5 * Math.sin(ang * Math.PI * 2)
+      for (let c = 0; c < 3; c++) o[c] = C_VIOLET[c] + (C_PINK[c] - C_VIOLET[c]) * h
+      o[3] = 0.75 * k
+    })
+  }
+  return _vig
+}
+
+const LS_TEX_W = 288
+const LS_TEX_H = 112
+let _lsBack: Texture = null
+/** Listening panel: rounded navy glass with a violet -> pink -> peach border. */
+function listeningBackTex(): Texture {
+  if (!_lsBack) {
+    const W = LS_TEX_W
+    const H = LS_TEX_H
+    const R = 26
+    const B = 3
+    _lsBack = makeRGBATexture(W, H, (x, y, o) => {
+      // signed distance to a rounded rect (negative inside)
+      const qx = Math.abs(x - W / 2) - (W / 2 - R)
+      const qy = Math.abs(y - H / 2) - (H / 2 - R)
+      const out = Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0))
+      const d = out + Math.min(Math.max(qx, qy), 0) - R
+      const inside = 1 - smoothstep(-1, 0.5, d)
+      const border = (1 - smoothstep(B - 1, B + 1, Math.abs(d + B))) * inside
+      const u = x / W
+      const k = u < 0.5 ? u / 0.5 : (u - 0.5) / 0.5
+      const c0 = u < 0.5 ? C_VIOLET : C_PINK
+      const c1 = u < 0.5 ? C_PINK : C_PEACH
+      // fill: navy with a faint violet glow towards the left (where the orb sits)
+      const glow = Math.max(0, 1 - u * 1.6) * 0.35
+      for (let c = 0; c < 3; c++) {
+        const fill = C_NAVY[c] + (C_VIOLET[c] - C_NAVY[c]) * glow
+        const edge = c0[c] + (c1[c] - c0[c]) * k
+        o[c] = fill + (edge - fill) * border
+      }
+      o[3] = inside * (0.8 + 0.2 * border)
+    })
+  }
+  return _lsBack
 }
