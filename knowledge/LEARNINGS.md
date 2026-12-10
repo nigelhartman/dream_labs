@@ -203,3 +203,8 @@ Template:
   - It did NOT connect from the Mac on the venue Wi-Fi: no ping or TCP. Use a phone hotspot if you need adb logs.
   - A stale adb server from another macOS user ("agent") held port 5037. Use `ADB_SERVER_SOCKET=tcp:localhost:5038`.
 - **Logger:** Preview logs flood the Logger and it lags minutes behind. Pause Preview or filter when you read device logs.
+
+### First device run OK (Thu 10 Dec ~11:50)
+- `projects/p0-hello` runs on the glasses: Preview Lens over venue Wi-Fi.
+- **Wear the glasses (awake) before you click Preview Lens**, or the push seems to do nothing.
+- Device logs need **Send to SPECS for Debugging**.
