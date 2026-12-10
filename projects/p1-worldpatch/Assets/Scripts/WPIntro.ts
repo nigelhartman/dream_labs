@@ -494,6 +494,13 @@ export class DreamIntro {
   private tops: number[] = [] // x, y, z of spire tips for ambient sparkles
   private ambAcc = 0
   private person: Transform
+  private pBody: Transform // character parts (soft-toy villager): pivots at neck / shoulders / hips
+  private pHead: Transform
+  private pArmL: Transform
+  private pArmR: Transform
+  private pLegL: Transform
+  private pLegR: Transform
+  private handX = 3 // swipe hand offset (for the raised arm)
   private meshMat: Material
   private meshColor = new vec4(1, 1, 1, 1)
   private audio: AudioComponent = null
@@ -774,13 +781,33 @@ export class DreamIntro {
     }
     this.px = x
     this.pz = z
-    const bob = moving ? Math.abs(Math.sin(t * 9)) * 0.7 : 0
+    const ph = t * 8.5
+    const bob = moving ? Math.abs(Math.sin(ph)) * 0.55 : 0
     this.tmp.x = x
     this.tmp.y = bob
     this.tmp.z = z
     this.person.setLocalPosition(this.tmp)
-    this.person.setLocalRotation(quat.fromEulerAngles(0, yaw, Math.sin(t * 9) * (moving ? 0.06 : 0)))
+    this.person.setLocalRotation(quat.fromEulerAngles(0, yaw, Math.sin(ph) * (moving ? 0.07 : 0)))
     this.person.getSceneObject().enabled = t > B_WALK - 0.1
+    // limbs: walk cycle, idle breathing + look-around, raised right arm for the pinch-swipe
+    const step = moving ? Math.sin(ph) : 0
+    this.pLegL.setLocalRotation(quat.fromEulerAngles(step * 0.6, 0, 0))
+    this.pLegR.setLocalRotation(quat.fromEulerAngles(-step * 0.6, 0, 0))
+    const raise = easeInOut(ramp(t, B_SWIPE - 0.6, B_SWIPE - 0.1)) * (1 - easeInOut(ramp(t, SW3 + 1.0, SW3 + 1.5)))
+    this.pArmL.setLocalRotation(quat.fromEulerAngles(-step * 0.7, 0, -0.12 - (moving ? 0 : 0.04 * Math.sin(t * 2.2))))
+    this.pArmR.setLocalRotation(quat.fromEulerAngles(step * 0.7 * (1 - raise) - 1.85 * raise, 0, 0.12 + raise * (0.25 - this.handX * 0.07)))
+    const idle = moving ? 0 : 1
+    const breathe = 1 + 0.025 * Math.sin(t * 2.3) * idle
+    this.tmpS.x = 1 + (breathe - 1) * 0.5
+    this.tmpS.y = breathe
+    this.tmpS.z = this.tmpS.x
+    this.pBody.setLocalScale(this.tmpS)
+    const look = idle * (1 - raise) * 0.4 * Math.sin(t * 0.75) * ramp(t, B_WALK + 4.2, B_WALK + 5)
+    this.tmp.x = 0
+    this.tmp.y = 4.95 + (breathe - 1) * 4.95
+    this.tmp.z = 0
+    this.pHead.setLocalPosition(this.tmp)
+    this.pHead.setLocalRotation(quat.fromEulerAngles(moving ? 0.05 : -0.06 * raise, look, moving ? Math.sin(ph) * 0.05 : 0.04 * Math.sin(t * 0.9)))
     // like the app: a dream shows only while you stand inside its circle
     const dOwn = Math.sqrt((x - PX) * (x - PX) + (z - PZ) * (z - PZ))
     this.ownVis = 1 - clamp01((dOwn - RING_R * 0.85) / 4.5)
@@ -938,6 +965,7 @@ export class DreamIntro {
           }
         }
       }
+      this.handX = hx
       this.tmp.x = PX + 5.5 + hx
       this.tmp.y = 7.5 + Math.sin(t * 2.2) * 0.3
       this.tmp.z = PZ + 3
@@ -1703,14 +1731,54 @@ export class DreamIntro {
     this.tipGlow.so.getTransform().setLocalScale(new vec3(16, 16, 1))
     this.tipGlow.visual.setRenderOrder(0)
 
-    // --- person (capsule + sphere head), local +z is "face"
-    const pg = new Geo()
-    pg.cyl(0, 0, 0, 1.0, 0.9, 1.8, 6, 6) // legs
-    pg.cyl(0, 1.8, 0, 1.6, 1.15, 3.6, 8, 10) // coat
-    pg.sphere(0, 5.4, 0, 1.15, 10, 3, 8, 0.6) // shoulders
-    pg.sphere(0, 6.9, 0, 1.25, 11, 4, 8) // head
-    pg.box(-0.5, 6.4, 0.9, 0.5, 6.8, 1.25, 10) // scarf tip
-    this.person = meshObj("Person", this.diorama, pg, 3).getTransform()
+    // --- person: cute soft-toy villager (big round head, small tapered coat, swinging arms/legs), local +z = face
+    const personSo = sObj("Person", this.diorama)
+    this.person = personSo.getTransform()
+    this.person.setLocalScale(new vec3(0.8, 0.8, 0.8)) // ~8.8 cm with the pompom: Grand-Place houses are 6-9 cm
+    const part = (name: string, g: Geo, x: number, y: number, z: number): Transform => {
+      const tr = meshObj(name, personSo, g, 3).getTransform()
+      tr.setLocalPosition(new vec3(x, y, z))
+      return tr
+    }
+    // body (pivot at the feet): coat with a darker hem, collar scarf with a tail
+    const bg = new Geo()
+    bg.lathe(0, 0, 0, [1.35, 1.95, 1.6, 2.0, 2.3, 1.78, 3.4, 1.42, 4.35, 1.08, 4.75, 0.82, 4.95, 0.3], 14, (y: number) => (y < 1.62 ? 5 : 10), 1, 1, 0, 0, 0, false)
+    bg.disc(0, 1.36, 0, 1.95, 14, 5, 3)
+    bg.lathe(0, 0, 0, [4.45, 1.12, 4.7, 1.02, 5.05, 0.86, 5.2, 0.6], 14, () => 15, 1, 1, 0, 0, 0, false) // scarf
+    bg.box(0.35, 3.3, 0.95, 0.95, 4.6, 1.28, 15) // scarf tail
+    bg.sphere(0, 2.9, 1.55, 0.17, 24, 2, 5) // buttons
+    bg.sphere(0, 2.2, 1.75, 0.17, 24, 2, 5)
+    this.pBody = part("PBody", bg, 0, 0, 0)
+    // head (pivot at the neck): big round head, violet bob, pink beanie with pompom, dot eyes, rosy cheeks
+    const hd = new Geo()
+    hd.sphere(0, 2.05, 0, 2.05, 11, 7, 14)
+    hd.sphere(0, 2.4, -0.38, 2.2, 31, 7, 14, 0.98) // bob hair (face stays visible in front)
+    hd.lathe(0, 3.55, -0.1, [0, 1.75, 0.35, 1.78, 0.95, 1.5, 1.5, 0.95, 1.8, 0.4, 1.9, 0.02], 14, () => 15, 1, 1, 0, 0, 0, false) // beanie
+    hd.lathe(0, 3.45, -0.1, [0, 1.92, 0.4, 1.92], 14, () => 24, 1, 1, 0, 0, 0, false) // beanie brim
+    hd.sphere(0, 5.6, -0.1, 0.48, 24, 3, 7) // pompom
+    for (const sx of [-0.68, 0.68]) {
+      hd.sphere(sx, 2.0, 1.93, 0.21, 32, 3, 6, 1.3) // eyes
+      hd.sphere(sx * 1.62, 1.45, 1.66, 0.33, 15, 2, 6, 0.6) // cheeks
+    }
+    this.pHead = part("PHead", hd, 0, 4.95, 0)
+    // arms (pivot at the shoulder, hanging down) + mitten hands
+    const arm = (): Geo => {
+      const g = new Geo()
+      tube(g, 0, 0, 0, 0, -1.95, 0, 0.44, 10)
+      g.sphere(0, -2.25, 0.05, 0.5, 11, 3, 7)
+      return g
+    }
+    this.pArmL = part("PArmL", arm(), -1.3, 4.35, 0)
+    this.pArmR = part("PArmR", arm(), 1.3, 4.35, 0)
+    // legs (pivot at the hip) + rounded shoes
+    const leg = (): Geo => {
+      const g = new Geo()
+      tube(g, 0, 0, 0, 0, -1.25, 0, 0.42, 31)
+      g.sphere(0, -1.35, 0.28, 0.58, 32, 3, 7, 0.62)
+      return g
+    }
+    this.pLegL = part("PLegL", leg(), -0.62, 1.45, 0)
+    this.pLegR = part("PLegR", leg(), 0.62, 1.45, 0)
 
     // --- flower park pieces (each its own object for the staggered grow)
     const designRoot = (name: string, x: number, z: number): Transform => {
