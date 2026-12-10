@@ -21,7 +21,7 @@ const STAGGER_S = 0.7 // start delay: a wave from the centre outward
 const SHRINK_S = 0.9 // tiles shrink after arrival
 const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
 const DREAM_BLUE = [0.62, 0.8, 1.0]
-const M = 48 // wave surface cells per side while waiting (continuous mesh, (M+1)^2 verts: cheap)
+const M = 50 // wave tiles per side while waiting (2.5k quads: a quarter of the fly grid's cost)
 const COUNT_R_OUT = 5.2
 const COUNT_R_IN = 4.4
 const SEGS = 72
@@ -71,7 +71,7 @@ export class DreamFx {
   private ghostPos = new vec3(0, 0, 0)
   private waveMb: MeshBuilder = null
   private waveVis: RenderMeshVisual = null
-  private waveVerts: number[] = new Array((M + 1) * (M + 1) * FLOATS).fill(0)
+  private waveVerts: number[] = new Array(M * M * 4 * FLOATS).fill(0)
   private holderPos = new vec3(0, 0, 0)
   private holderBase = new vec3(0, 0, 0)
   private perfAcc = 0
@@ -492,7 +492,7 @@ export class DreamFx {
     this.mb.updateMesh()
   }
 
-  /** Continuous photo surface used while waiting (pop-in + waves). */
+  /** Tile photo used while waiting (pop-in + concentric waves). */
   private buildWave(): void {
     this.waveMb = new MeshBuilder([
       {name: "position", components: 3},
@@ -500,24 +500,23 @@ export class DreamFx {
     ])
     this.waveMb.topology = MeshTopology.Triangles
     this.waveMb.indexType = MeshIndexType.UInt16
-    for (let b = 0; b <= M; b++) {
-      for (let a = 0; a <= M; a++) {
-        const o = (b * (M + 1) + a) * FLOATS
-        this.waveVerts[o + 3] = a / M
-        this.waveVerts[o + 4] = 1 - b / M
+    for (let b = 0; b < M; b++) {
+      for (let a = 0; a < M; a++) {
+        const q = b * M + a
+        const uv = [a / M, 1 - (b + 1) / M, (a + 1) / M, 1 - (b + 1) / M, (a + 1) / M, 1 - b / M, a / M, 1 - b / M]
+        for (let c = 0; c < 4; c++) {
+          const o = (q * 4 + c) * FLOATS
+          this.waveVerts[o + 3] = uv[c * 2]
+          this.waveVerts[o + 4] = uv[c * 2 + 1]
+        }
       }
     }
     this.writeWaveVerts(0, 0.001, 0)
     this.waveMb.appendVerticesInterleaved(this.waveVerts)
     const idx: number[] = []
-    for (let b = 0; b < M; b++) {
-      for (let a = 0; a < M; a++) {
-        const i0 = b * (M + 1) + a
-        const i1 = i0 + 1
-        const i2 = i0 + M + 1
-        const i3 = i2 + 1
-        idx.push(i2, i3, i1, i2, i1, i0)
-      }
+    for (let q = 0; q < M * M; q++) {
+      const a = q * 4
+      idx.push(a, a + 1, a + 2, a, a + 2, a + 3)
     }
     this.waveMb.appendIndices(idx)
     this.waveMb.updateMesh()
@@ -526,22 +525,38 @@ export class DreamFx {
     this.waveVis.mainMaterial = this.mat
   }
 
-  /** Concentric + crossing waves through the photo (t seconds), pop-in scale, amp 0..1. */
+  /** Gentle concentric waves from the centre outward (t seconds), pop-in scale, amp 0..1. */
   private writeWaveVerts(t: number, scale: number, amp: number): void {
     const w = PHOTO_W
     const h = PHOTO_W * this.aspect
+    const hx0 = w / M / 2
+    const hy0 = h / M / 2
     const v = this.waveVerts
-    for (let b = 0; b <= M; b++) {
-      const y0 = h / 2 - (b / M) * h
-      for (let a = 0; a <= M; a++) {
-        const x0 = -w / 2 + (a / M) * w
-        const r = Math.sqrt(x0 * x0 + y0 * y0)
-        const wave = Math.sin(r * 0.32 - t * 2.8) * (0.6 + 0.4 * Math.sin(t * 0.7))
-        const cross = Math.sin(x0 * 0.14 + t * 1.4) * Math.cos(y0 * 0.17 - t * 1.15)
-        const o = (b * (M + 1) + a) * FLOATS
-        v[o] = x0 * scale
-        v[o + 1] = y0 * scale - PHOTO_DROP
-        v[o + 2] = -PHOTO_D + amp * (2.2 * wave + 1.2 * cross)
+    for (let b = 0; b < M; b++) {
+      const yc = h / 2 - (b + 0.5) * (h / M)
+      for (let a = 0; a < M; a++) {
+        const xc = -w / 2 + (a + 0.5) * (w / M)
+        const r = Math.sqrt(xc * xc + yc * yc)
+        const wave = Math.sin(r * 0.38 - t * 3.0)
+        const z = -PHOTO_D + amp * 1.0 * wave
+        const s = 1 - amp * 0.05 * (0.5 - 0.5 * wave) // gaps breathe softly with the wave
+        const x = xc * scale
+        const y = yc * scale - PHOTO_DROP
+        const hx = hx0 * scale * s
+        const hy = hy0 * scale * s
+        const o = (b * M + a) * 4 * FLOATS
+        v[o] = x - hx
+        v[o + 1] = y - hy
+        v[o + 2] = z
+        v[o + FLOATS] = x + hx
+        v[o + FLOATS + 1] = y - hy
+        v[o + FLOATS + 2] = z
+        v[o + 2 * FLOATS] = x + hx
+        v[o + 2 * FLOATS + 1] = y + hy
+        v[o + 2 * FLOATS + 2] = z
+        v[o + 3 * FLOATS] = x - hx
+        v[o + 3 * FLOATS + 1] = y + hy
+        v[o + 3 * FLOATS + 2] = z
       }
     }
   }
