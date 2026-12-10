@@ -10,7 +10,20 @@
   **ID / driving licence** (if you check out the device), headphones.
 
 ## Status of the overnight work
-_(filled in at the end of the night, see below)_
+**Done and verified in Preview:**
+- **WorldPatch splats work at runtime.** Lens downloads a 150k-splat `.spz` (~2 MB) and shows it in 10–50 ms. It's anchored at the capture camera pose, with correct parallax. Patches switch with a GPU dissolve, a particle burst and a whoosh sound. Project: `projects/p0-splatlab` (auto demo, cycles every 4 s).
+  Video: `recordings/splatlab/splat_demo_preview.mp4` (local only, gitignored). Details: `knowledge/SPLATS-REPORT.md`.
+- **GPU pipeline:** photo + voice → edit → SHARP splat in ≈16.5 s (STT 0.3 s, plus ambient sound in +5 s, plus creatures). It runs behind an HTTPS tunnel with an API key (key in `.secrets/worldpatch.env`, never commit it). See `knowledge/HOWTO-GPU-3DGEN.md`.
+- **Bright prompts:** for the additive display. Pruning dark splats cuts 28–45%.
+- **Capabilities:** world query, camera and depth frames, NDK, grab/UI, bullet time, Voronoi fracture (30 pieces in 3–4 ms): see `knowledge/CAPTEST-REPORT.md` and `PROBES-REPORT.md`.
+
+**Not done (ran out of night):** run 5 (city/GPS map, wrist card, proximity fade with the creator's Bitmoji and voice, live end-to-end from camera to splat), run 6 (Reality Knife probes), run 7 (Repulsor room), and the proposal PDF.
+Research for all three is in `knowledge/RESEARCH-*.md`.
+
+**Recommendation:** build **WorldPatch**. Its hardest risk, rendering and anchoring a runtime splat, is already solved in Preview.
+First device test: 150k splat frame rate and visibility on the additive display. The device needs HTTPS (use the tunnel URL).
+The hand swipe isn't tested in Preview (it needed a plugin trust I may not grant).
+The local file server (port 8765) is stopped. The demo falls back to bundled copies.
 
 ## First things to do at the venue
 1. 10:00 team formation: pitch the idea (see the recommendation below).

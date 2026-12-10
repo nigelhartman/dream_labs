@@ -190,3 +190,7 @@ Template:
 - A TS `@input` left unassigned → "Input X was not provided" and the script never runs (easy to miss in logs). Add `@allowUndefined` for optional inputs.
 - Camera world pose read at frame 0 of the visible Preview is stale (70,180,304 then 0,0,0); wait ~10 frames before freezing a capture pose.
 - **Source:** p0-splatlab run 4
+
+### Recording a Preview demo video
+- **Problem:** MCP `recordVideo` fails, and macOS `screencapture -R` uses logical points (screenshot coordinates are scaled), so regions came out offset.
+- **Fix:** Use the **record button in the Preview panel** (bottom right, red circle; click again to stop). It saves a full-resolution clip (1392×3184 at 15 s) to `$TMPDIR/LensStudio_*/video.mp4`. Copy it out immediately, because the temp folder is wiped.
