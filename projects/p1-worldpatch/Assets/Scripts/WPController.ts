@@ -379,20 +379,20 @@ export class WPController extends BaseScriptComponent {
     if (this.phase !== Phase.Idle) return
     this.tutorialOn = true
     this.play("tutorial")
-    // captions roughly in sync with the voice (~21 s)
+    // captions roughly in sync with the ElevenLabs voice (~25.7 s; re-time if scripts/gen-tutorial-voice.sh changes)
     const lines: [number, string, number][] = [
-      [0, "Welcome to Dream Labs", 3],
-      [3, "Look at any place and say\n\u201cI dream of \u2026\u201d", 5],
-      [8, "When you stop talking,\nhold still for 5 seconds", 4.5],
-      [12.5, "Step out of the glowing circle to leave it,\nstep back in to return", 5],
-      [17.5, "Pinch and drag to flip\nthrough your dreams", 3.5]
+      [0, "Welcome to Dream Labs", 3.7],
+      [3.7, "Look at any place and say\n\u201cI dream of \u2026\u201d", 6.3],
+      [10, "When you stop talking,\nhold still for 5 seconds", 5.5],
+      [15.5, "Step out of the glowing circle to leave it,\nstep back in to return", 6.2],
+      [21.7, "Pinch and drag to flip\nthrough your dreams", 4]
     ]
     for (const [t, text, d] of lines) {
       this.after(t, () => {
         if (this.tutorialOn && this.phase === Phase.Idle) this.fx.caption(this.camTr, text, d)
       })
     }
-    this.after(21.5, () => (this.tutorialOn = false))
+    this.after(26.5, () => (this.tutorialOn = false))
   }
 
   private stopTutorial(): void {
