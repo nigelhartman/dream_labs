@@ -23,3 +23,6 @@ recordings/**/*.spz
 recordings/**/*.glb
 recordings/**/*.wav
 recordings/**/*.aiff
+
+# local secrets (tunnel token etc.)
+.secrets/

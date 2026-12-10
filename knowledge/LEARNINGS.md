@@ -163,3 +163,30 @@ Template:
 - **Symptom:** After starting the cloudflared quick tunnel, unauthenticated requests got 200.
 - **Cause:** `docker run ... --env-file .tunnel.env ... -e API_TOKEN=${API_TOKEN:-}`: the later `-e` with an empty shell var overrode the env file.
 - **Fix:** Source the env file in start.sh (`set -a; . .tunnel.env; set +a`). Always test `curl 127.0.0.1:8188/jobs` → 401 locally before starting the tunnel.
+
+### 2026-12-10 05:30 [splats][runtime] Runtime splat download works natively; `.spz` is supported too (correction to the entry above)
+- `InternetModule.makeResourceFromUrl(url)` → `RemoteMediaModule.loadResourceAsGaussianSplattingAsset(res, ok, fail)` → `GaussianSplattingVisual.asset`. 150k .spz (2.1 MB) loads in 10–60 ms in Preview. **.spz works at runtime** (undocumented; the d.ts only lists ply/gs/gsaf/gfrosting) and is ~4.8× smaller than ply.
+- ❌ The **raw SHARP ply fails at runtime**: `GsPlyReader: expected a single 'vertex' element, got 8 element(s)`. The editor importer accepts it. Strip the extra elements (`scripts/splat_optimize.py`).
+- `makeResourceFromUrl` accepted `http://localhost` in Preview; `InternetModule.fetch()` on http:// throws "URL is not secure (Experimental API must be enabled…)". Use HTTPS on device.
+- **Source:** p0-splatlab run 4 (knowledge/SPLATS-REPORT.md)
+
+### 2026-12-10 05:30 [splats][api] `GaussianSplattingAsset.createFromBuffers` wants rotations XYZW (the d.ts says WXYZ)
+- **Symptom:** procedurally built splats look streaky/wrong-oriented.
+- **Fix:** pass quaternions as x,y,z,w; scales linear (exp of the log), colours RGBA 0..1 (0.5+0.2821·f_dc, sigmoid alpha). `getSplatRotations()` on loaded assets also returns XYZW.
+- **Source:** p0-splatlab run 4 (A/B screenshots in recordings/splatlab/ls_parse50k_*.png)
+
+### 2026-12-10 05:30 [splats][editor] Splat importer defaults `flipXY=true`; SHARP/OpenCV frame = child rot X 180° × scale 100
+- Set `flipXY=false` on imported GaussianSplattingAssets so editor and runtime-loaded assets behave the same (runtime never flips). Put SHARP output (OpenCV x right, y down, z fwd, metres) under the capture camera pose in a holder with local rotation (180,0,0) and scale 100: it reprojects onto the photo.
+- Top-k by volume decimation throws away the foreground in pixel-aligned SHARP splats; use screen-space ranking or cluster-merge (`splat_optimize.py --mode merge`).
+- **Source:** p0-splatlab run 4
+
+### 2026-12-10 05:30 [shader-graph] Gaussian Splatting shader graph: scalar params need vec4 Default/Output; rebuild the material with addPass
+- **Symptom:** float parameters (`dissolve`) don't show on the material / `mainPass.dissolve` undefined; graph edits not reflected.
+- **Fix:** in `nodes_inputs_parameters_float` YAML write `Default`/`Output` `Variable` as 4-element arrays. A material from `EmptyGSMaterialPreset` keeps a stale pass: create a new Material (`createNativeAsset('Material', …)`) and `material.addPass(graphShader)` (there is no removePass). GS mode main graph inputs: FinalColor + WorldPosition (vertex offset works for per-splat dissolve).
+- **Source:** p0-splatlab run 4 (Assets/SplatLab/Gaussian Splatting.graphShader)
+
+### 2026-12-10 05:30 [preview][input] Arrow keys never reach the Lens in Interactive Preview; `@input` without `@allowUndefined` crashes the Lens silently
+- Arrow keys move the preview camera; `KeyPressEvent` gets Space (32), Backspace, letters. TapEvent (click) also works. Bind demo controls to Space/tap/pinch.
+- A TS `@input` left unassigned → "Input X was not provided" and the script never runs (easy to miss in logs). Add `@allowUndefined` for optional inputs.
+- Camera world pose read at frame 0 of the visible Preview is stale (70,180,304 then 0,0,0); wait ~10 frames before freezing a capture pose.
+- **Source:** p0-splatlab run 4

@@ -21,3 +21,10 @@ Next (after run 4, LS is single-instance):
       what to build / fake / vision, decisions for Nigel, risks, timeline Thu/Fri, screenshots. → WorldPatch-Proposal.pdf in repo root.
 - [ ] MORNING.md final + commit everything (check no tokens).
 - [ ] Flag: "built from scratch at the event" rule → tonight = research/tooling; rebuild the product at the event or ask the organizers.
+
+Project #2 "Reality Knife" (Nigel 02:15): a hand-held knife, drag along the real world mesh → dynamic cuts (crossings union, holes grow, edges peel) reveal
+an alternate reality with the same room dimensions (World Labs from a room capture, OR ours: restyle the photo → projective texture on the world mesh / SHARP splat), plus spatial sound (suction/wind + other-world ambience).
+- [ ] Research agent → RESEARCH-REALITY-KNIFE.md (running)
+- [ ] Run 6 (LS, p0-knifelab): probes from the research: world mesh in Preview, blade tip contact → cut polyline, ribbon hole mesh growing,
+      union of crossing cuts, second camera RT portal sampling, projective texture of an image from the stored camera VP onto the mesh, audio by hole area. Record a demo.
+- [ ] Proposal PDF gets a section "Project 2: Reality Knife" (feasibility + comparison with WorldPatch).

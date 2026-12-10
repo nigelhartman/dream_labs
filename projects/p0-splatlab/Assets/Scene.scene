@@ -5,6 +5,8 @@
     - !<own> 00000000-0000-0065-0000-000000000064
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
+    - !<own> 80674628-d5d6-4783-82cf-48e135fa9b83
+    - !<own> 8a1a30a3-da1c-466c-bd6d-19a518ef3b5e
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -316,6 +318,23 @@
     - !<own> d90b4bdf-2fbf-4edc-afa1-d23c2d5ba257
   Components:
     []
+- !<AudioComponent/0c5deffc-2ef3-4b7a-b1f1-0741cbe3d799>
+  PrefabRemaps:
+    []
+  Name: Audio
+  Enabled: true
+  AudioTrack: !<reference> 0791c70f-75c2-413d-82db-8e2a3e21b0cb
+  EnableAutoplayLoop: false
+  Volume: 1.000000
+  EnableMixToSnap: false
+  RecordVolume: 1.000000
+  EnableSpatialAudio: false
+  EnableDistanceEffect: false
+  CurveType: Logarithm
+  MinDistance: 0.000000
+  MaxDistance: 100.000000
+  EnableDirectivityEffect: false
+  EnablePositionEffect: false
 - !<SceneObject/0cffb60e-73f6-43c5-bb4f-286d39e0f1f6>
   PrefabRemaps:
     []
@@ -731,6 +750,22 @@
     - !<own> 4051028a-c608-4a97-b3d5-1a3912a7c007
   Components:
     []
+- !<SceneObject/39992974-a4b9-40b1-b1db-59e1d976af37>
+  PrefabRemaps:
+    []
+  Name: SplatDemo
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 0c5deffc-2ef3-4b7a-b1f1-0741cbe3d799
+    - !<own> a816bbe4-42c7-4ddb-9b8d-87c55e8a424f
 - !<SceneObject/3a794764-c758-4d72-9d89-bf3ed978113f>
   PrefabRemaps:
     []
@@ -1225,6 +1260,21 @@
     - !<own> 58ef319f-850e-40dd-8295-e6dc36ab4854
   Components:
     []
+- !<SceneObject/7f85b893-d73e-4167-a2d4-6ee6d0a99907>
+  PrefabRemaps:
+    []
+  Name: SplatBurst
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> eb11eebf-d7ae-4a53-8ae3-5866c429403b
 - !<SceneObject/7fb3591f-54a2-4aee-b07d-fd10d56538c8>
   PrefabRemaps:
     []
@@ -1270,6 +1320,23 @@
     []
   Components:
     - !<own> 335c5f8b-2917-49e8-8af5-220696e9bc09
+- !<SceneObject/80674628-d5d6-4783-82cf-48e135fa9b83>
+  PrefabRemaps:
+    []
+  Name: SplatLab
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> bb66f6f3-0bd2-4861-95ec-0317907336b8
+    - !<own> 7f85b893-d73e-4167-a2d4-6ee6d0a99907
+    - !<own> 39992974-a4b9-40b1-b1db-59e1d976af37
+  Components:
+    []
 - !<SceneObject/82a4b4e8-283b-441c-8b94-9fdc50c958f2>
   PrefabRemaps:
     []
@@ -1364,6 +1431,21 @@
     - !<own> 1fc7fa3e-6910-4741-b8a7-1b6660a39a9d
   Components:
     - !<own> 28e05826-1521-46fa-a54c-80f2957ec80c
+- !<SceneObject/8a1a30a3-da1c-466c-bd6d-19a518ef3b5e>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 9435ac36-53cf-47a6-ab32-e596fc7811f6
 - !<SceneObject/8b877074-7eee-4be1-b669-714f8d5a1da3>
   PrefabRemaps:
     []
@@ -1432,6 +1514,22 @@
     - !<own> 8cb3dd13-6ebf-41e6-9a23-94a69dd96f87
   Components:
     []
+- !<ScriptComponent/9435ac36-53cf-47a6-ab32-e596fc7811f6>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/9468c53c-f76f-49b7-8a49-b5ec6af1c5a3>
   PrefabRemaps:
     []
@@ -1633,6 +1731,47 @@
     - !<own> 0c355300-e635-47c1-a8c3-5ddef30b8824
   Components:
     []
+- !<ScriptComponent/a816bbe4-42c7-4ddb-9b8d-87c55e8a424f>
+  PrefabRemaps:
+    []
+  Name: SplatSwipeDemo
+  Enabled: true
+  ScriptAsset: !<reference> 636ab0db-0af0-4756-b446-a5b5293ea606
+  ScriptInputsDefault:
+    baseUrl: true
+    urls: true
+    demoMode: true
+    autoCycleSeconds: true
+    swipeDistance: true
+    swipeWindow: true
+    startDelayFrames: true
+    pinchToAdvance: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      patch: !<MappingBased.AssignableType_1> e772410b-14d5-4e17-b71b-f5ceae911995
+      burst: !<MappingBased.AssignableType_2> eb11eebf-d7ae-4a53-8ae3-5866c429403b
+      whoosh: !<reference.AudioComponent> 0c5deffc-2ef3-4b7a-b1f1-0741cbe3d799
+      baseUrl: "http://localhost:8765/"
+      urls: !<string[]>
+        - worldpatch/room_jungle_150k.spz
+        - worldpatch/room_cyberpunk_150k.spz
+        - splatlab/cafe_splat_150k.spz
+      localFallback: !<reference.GaussianSplattingAsset[]>
+        - !<reference> 340bce95-1021-4e6f-a507-d20f21b3e179
+        - !<reference> c5d1d778-737d-4797-a2e4-fe21242be62f
+        - !<reference> 9a99a935-4618-4fe0-ad95-37aab78671dd
+      demoMode: true
+      autoCycleSeconds: !<float> 4.000000
+      transitionSeconds: 1.600000
+      swipeDistance: !<float> 18.000000
+      swipeWindow: 0.300000
+      startDelayFrames: !<float> 10.000000
+      pinchToAdvance: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/a98a7d22-28b9-4357-97cd-1486e721ac5d>
   PrefabRemaps:
     []
@@ -1768,6 +1907,21 @@
     - !<own> 11ac73c9-b802-4eb6-abf5-f73054ca7e20
   Components:
     []
+- !<SceneObject/bb66f6f3-0bd2-4861-95ec-0317907336b8>
+  PrefabRemaps:
+    []
+  Name: SplatPatch
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> e772410b-14d5-4e17-b71b-f5ceae911995
 - !<SceneObject/bb75b5ea-8baf-4d8d-bcf8-49bd79873881>
   PrefabRemaps:
     []
@@ -2216,6 +2370,31 @@
     - !<own> 0f983d21-20bc-4d89-a991-fbb95bacbd64
   Components:
     []
+- !<ScriptComponent/e772410b-14d5-4e17-b71b-f5ceae911995>
+  PrefabRemaps:
+    []
+  Name: SplatPatch
+  Enabled: true
+  ScriptAsset: !<reference> 08ba6397-0707-42d5-bdfc-c8d8c7ba4a23
+  ScriptInputsDefault:
+    metricScale: true
+    spread: true
+    skipSorting: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      internetModule: !<reference.InternetModule> 1e25efce-3902-42d5-8ed2-a9ae36aee8fe
+      remoteMediaModule: !<reference.RemoteMediaModule> b5b0e9b0-16cc-48e8-b8c3-dd6073c5240d
+      splatMaterial: !<reference.Material> 8d498987-5735-459d-b324-0b920fe3595f
+      cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
+      metricScale: !<float> 1.000000
+      brightness: 1.400000
+      spread: !<float> 80.000000
+      skipSorting: false
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/e9454e66-5d09-4a8a-bcd7-dea762326a48>
   PrefabRemaps:
     []
@@ -2254,6 +2433,32 @@
     Fingers_length: 0.000000
     Thumb_inflate: 0.000000
     Thumb_length: 0.000000
+- !<ScriptComponent/eb11eebf-d7ae-4a53-8ae3-5866c429403b>
+  PrefabRemaps:
+    []
+  Name: SplatBurst
+  Enabled: true
+  ScriptAsset: !<reference> 1291b832-c2ca-4633-a4cb-4657bddac823
+  ScriptInputsDefault:
+    count: true
+    life: true
+    speed: true
+    size: true
+    color: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      mesh: !<reference.RenderMesh> 3ba9fde8-8084-4f17-a334-603cb504ee83
+      material: !<reference.Material> 0f585e09-f639-4892-9eab-290116b303ec
+      count: !<float> 60.000000
+      life: 1.100000
+      speed: !<float> 180.000000
+      size: 2.200000
+      color: !<Vec4> {x: 0.550000, y: 0.850000, z: 1.000000, w: 1.000000}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/f0394c5d-4c44-4c65-a77c-e1c7e05ca905>
   PrefabRemaps:
     []
