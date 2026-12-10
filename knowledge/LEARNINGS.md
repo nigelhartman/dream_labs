@@ -208,3 +208,8 @@ Template:
 - `projects/p0-hello` runs on the glasses: Preview Lens over venue Wi-Fi.
 - **Wear the glasses (awake) before you click Preview Lens**, or the push seems to do nothing.
 - Device logs need **Send to SPECS for Debugging**.
+
+### Hotspot push test (Thu 10 Dec 12:08)
+- `scripts/wifi.sh hotspot`, then **Connect SPECS again** (switching networks drops the connection), then Send to SPECS. Result: "The Lens was sent in 3.00 sec".
+- Lens Studio warned: "Device settings and lens messages aren't available over this wireless connection… connect SPECS to the same Wi-Fi as Lens Studio", so **no device logs** in this mode. For logs, the glasses must be on the same Wi-Fi as the Mac (or use a USB data cable with Preferences → Send to Device → Wired Only).
+- `scripts/wifi.sh event` printed "Failed to join network Specs Event (-3900)", but the Mac rejoined anyway (IP 10.251.x). Check with `scripts/wifi.sh status`.
