@@ -272,4 +272,7 @@ Template:
   - Request the camera at lens start.
   - Use `Default_Color`; if 0 frames after 3 s, switch to the other camera id.
   - The error text tells the user to turn on Extended Permissions.
-- **Not verified on device yet:** check that the log shows `[WP] camera frames after 3 s: N`.
+- **REAL CAUSE (device log via adb):** `requestCamera` threw *"Requested dimension (1024) is larger than max supported (756)"*. It wasn't permissions.
+- **Fix:** `imageSmallerDimension ≤ 756` on SPECS. Granting camera permission at lens start was enough; Extended Permissions wasn't needed.
+- On the device, ASR works ("Can you change this to a jungle?") and right-hand taps reach the button.
+- **Lesson:** read the device logs first: `scripts/wifi.sh hotspot` + `scripts/specs-logs.sh`.
