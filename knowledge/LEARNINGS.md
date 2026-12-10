@@ -338,3 +338,16 @@ Template:
 - **Holes in dreams far away:** the lens sent `max_depth_m=10`, so in a big hall the back half of a playground (7–15 m) was cut away.
   - Diagnose with the job's `depth_grid` vs `_mask.png`: empty cells inside the mask = depth-cut. Now 30 m.
 - **Lost portals:** a quick tap (<0.35 s) on the watch called `clearAll()`, which also removed the portals. Accidental wrist taps did this, so the next dream took a new photo. The quick tap now only cancels.
+
+### Live wake-phrase ASR with Parakeet on the GPU server (2026-12-10, p1)
+- **Route:** `POST /transcribe` with `live_session=<id>` (+ `busy=1`, `reset=1`) and `audio` = raw s16le 16 kHz mono chunk (~0.5 s).
+  - Returns `{state, partial, event: wake|dream|cancel|null, text, rms, ms}`.
+  - It reuses the route the 8188 proxy already forwards, so no proxy restart is needed.
+- **Model:** `nvidia/parakeet-ctc-1.1b` via `transformers` 4.57 `ParakeetForCTC`, fp16, no NeMo.
+  - Loads in ~7 s once cached.
+  - Lower-case output without punctuation; the wake regex expects that.
+- **Wake and end:** energy VAD; idle = only when there was speech in the last 4 s. Ends after ≥2 words + 1.3 s of silence; cancels after 7 s without words.
+- **Latency:**
+  - Warm: ~30–70 ms per chunk on the server, but ~600–900 ms during the first minute after a restart, while the other models load.
+  - Mac → cloudflared tunnel round trip ~650 ms median. The lens should pipeline: send the next chunk (with everything collected meanwhile) when the response arrives.
+- **Locking:** its own lock. `/patch` holds `_lock` for ~30 s, so live ASR must not share it.
