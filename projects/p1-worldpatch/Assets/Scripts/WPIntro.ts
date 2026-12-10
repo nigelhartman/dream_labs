@@ -96,7 +96,8 @@ const PAL: number[][] = [
   [0x28, 0x24, 0x5c], // 32 underside navy tip
   [0xae, 0x94, 0xdc], // 33 underside rock lavender
   [0xf6, 0xf0, 0xfa], // 34 Atomium silver (pink sheen)
-  [0xb8, 0xe2, 0xd6] // 35 Koekelberg copper-mint dome
+  [0xb8, 0xe2, 0xd6], // 35 Koekelberg copper-mint dome
+  [0xf7, 0xeb, 0xd8] // 36 mannequin cream-white (gentle lavender shading)
 ]
 // explicit 4 shades (lit top, front, side, back) for the banner look: cream lit, lavender shadows
 const CUSTOM: {[c: number]: number[][]} = {
@@ -115,7 +116,8 @@ const CUSTOM: {[c: number]: number[][]} = {
   32: [[0x34, 0x2e, 0x74], [0x2a, 0x26, 0x62], [0x22, 0x20, 0x54], [0x1a, 0x1a, 0x46]],
   33: [[0xc6, 0xb0, 0xec], [0xb0, 0x96, 0xde], [0x98, 0x7e, 0xce], [0x82, 0x68, 0xbe]],
   34: [[0xff, 0xf2, 0xfa], [0xf2, 0xe6, 0xf6], [0xd2, 0xc0, 0xee], [0xae, 0x98, 0xdc]],
-  35: [[0xcc, 0xf0, 0xe4], [0xaa, 0xdc, 0xd2], [0x8e, 0xc0, 0xc6], [0x76, 0xa2, 0xb6]]
+  35: [[0xcc, 0xf0, 0xe4], [0xaa, 0xdc, 0xd2], [0x8e, 0xc0, 0xc6], [0x76, 0xa2, 0xb6]],
+  36: [[0xfb, 0xf4, 0xea], [0xf3, 0xe8, 0xe4], [0xe4, 0xd8, 0xec], [0xcf, 0xc2, 0xe8]]
 }
 const SHADE = [1.0, 0.88, 0.74, 0.6]
 const PAL_W = PAL.length * 4
@@ -494,12 +496,16 @@ export class DreamIntro {
   private tops: number[] = [] // x, y, z of spire tips for ambient sparkles
   private ambAcc = 0
   private person: Transform
-  private pBody: Transform // character parts (soft-toy villager): pivots at neck / shoulders / hips
+  private pBody: Transform // white cartoon mannequin: torso (pivot at the hips), head (neck), upper/lower limbs
   private pHead: Transform
   private pArmL: Transform
   private pArmR: Transform
+  private pForeL: Transform
+  private pForeR: Transform
   private pLegL: Transform
   private pLegR: Transform
+  private pShinL: Transform
+  private pShinR: Transform
   private handX = 3 // swipe hand offset (for the raised arm)
   private meshMat: Material
   private meshColor = new vec4(1, 1, 1, 1)
@@ -531,7 +537,6 @@ export class DreamIntro {
   private designs: Transform[] = [] // 0 flower park (grow items), 1 winter garden, 2 pond with bridge
   private other: Transform // "someone else's" dream (beach)
   private ring2: Sprite
-  private hand: Transform
   private idxText: Text
   private idxShown = -1
   private nameText: Text
@@ -764,9 +769,10 @@ export class DreamIntro {
       moving = w > 0 && w < 1
     } else if (t < OUT_T0) {
       x = 0
-      const turnIn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.2))
-      const turnOut = easeInOut(ramp(t, OUT_T0 - 0.45, OUT_T0))
-      yaw = Math.PI * 0.5 + (turnIn - turnOut) * Math.PI * 0.5 // building, then back toward +x
+      const turnIn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.2)) // to the building
+      const faceV = easeInOut(ramp(t, B_PARK - 0.3, B_PARK + 0.3)) // turn round to the viewer: cheer + swipe
+      const turnOut = easeInOut(ramp(t, OUT_T0 - 0.45, OUT_T0)) // to +x, walk out
+      yaw = Math.PI * 0.5 + turnIn * Math.PI * 0.5 + faceV * Math.PI + turnOut * Math.PI * 0.5
     } else if (t < VIS_T0) {
       const w = ramp(t, OUT_T0, OUT_T1)
       x = 9 * easeInOut(w)
@@ -782,32 +788,42 @@ export class DreamIntro {
     this.px = x
     this.pz = z
     const ph = t * 8.5
-    const bob = moving ? Math.abs(Math.sin(ph)) * 0.55 : 0
-    this.tmp.x = x
-    this.tmp.y = bob
-    this.tmp.z = z
-    this.person.setLocalPosition(this.tmp)
+    const bob = moving ? Math.abs(Math.sin(ph)) * 0.45 : 0
     this.person.setLocalRotation(quat.fromEulerAngles(0, yaw, Math.sin(ph) * (moving ? 0.07 : 0)))
     this.person.getSceneObject().enabled = t > B_WALK - 0.1
-    // limbs: walk cycle, idle breathing + look-around, raised right arm for the pinch-swipe
-    const step = moving ? Math.sin(ph) : 0
-    this.pLegL.setLocalRotation(quat.fromEulerAngles(step * 0.6, 0, 0))
-    this.pLegR.setLocalRotation(quat.fromEulerAngles(-step * 0.6, 0, 0))
+    // limbs: walk cycle (arm swing + knee bend), idle breathing + look-around, cheers, raised pinch arm
+    const sw = moving ? Math.sin(ph) : 0
+    const cheer1 = easeOutBack(ramp(t, B_PARK + 0.1, B_PARK + 0.5)) * (1 - easeInOut(ramp(t, B_PARK + 2.2, B_PARK + 2.8)))
+    const cheer2 = easeOutBack(ramp(t, VIS_T1 + 0.5, VIS_T1 + 0.9)) * (1 - easeInOut(ramp(t, VIS_T1 + 2.6, VIS_T1 + 3.2)))
+    const cheer = Math.max(cheer1, cheer2)
+    const c = clamp01(cheer)
+    const cT = cheer2 > cheer1 ? VIS_T1 + 0.5 : B_PARK + 0.1
     const raise = easeInOut(ramp(t, B_SWIPE - 0.6, B_SWIPE - 0.1)) * (1 - easeInOut(ramp(t, SW3 + 1.0, SW3 + 1.5)))
-    this.pArmL.setLocalRotation(quat.fromEulerAngles(-step * 0.7, 0, -0.12 - (moving ? 0 : 0.04 * Math.sin(t * 2.2))))
-    this.pArmR.setLocalRotation(quat.fromEulerAngles(step * 0.7 * (1 - raise) - 1.85 * raise, 0, 0.12 + raise * (0.25 - this.handX * 0.07)))
+    const hop = c > 0.05 ? Math.max(0, Math.sin((t - cT) * 7)) * 0.7 * c : 0
+    this.tmp.x = x
+    this.tmp.y = bob + hop
+    this.tmp.z = z
+    this.person.setLocalPosition(this.tmp)
+    this.pLegL.setLocalRotation(quat.fromEulerAngles(-sw * 0.5, 0, 0))
+    this.pLegR.setLocalRotation(quat.fromEulerAngles(sw * 0.5, 0, 0))
+    this.pShinL.setLocalRotation(quat.fromEulerAngles(moving ? 0.1 + Math.max(0, sw) * 0.85 : hop * 0.5, 0, 0))
+    this.pShinR.setLocalRotation(quat.fromEulerAngles(moving ? 0.1 + Math.max(0, -sw) * 0.85 : hop * 0.5, 0, 0))
     const idle = moving ? 0 : 1
-    const breathe = 1 + 0.025 * Math.sin(t * 2.3) * idle
-    this.tmpS.x = 1 + (breathe - 1) * 0.5
-    this.tmpS.y = breathe
+    const breathe = Math.sin(t * 2.3) * idle
+    // left arm: swing / rest -> cheer up-left
+    this.pArmL.setLocalRotation(quat.fromEulerAngles(sw * 0.55 * (1 - c), 0, -0.1 - 0.03 * breathe - 2.55 * c))
+    this.pForeL.setLocalRotation(quat.fromEulerAngles(-0.25 - 0.2 * c, 0, 0))
+    // right arm: swing / rest -> cheer up-right -> raised forward, pinching, dragged sideways for the swipe
+    const rz = 0.1 + 0.03 * breathe + 2.55 * c + raise * (0.55 - this.handX * 0.16)
+    this.pArmR.setLocalRotation(quat.fromEulerAngles(-sw * 0.55 * (1 - c) * (1 - raise) - 1.3 * raise, 0, rz))
+    this.pForeR.setLocalRotation(quat.fromEulerAngles(-0.25 - 0.2 * c - 0.7 * raise, 0, 0))
+    this.tmpS.x = 1 + 0.012 * breathe
+    this.tmpS.y = 1 + 0.025 * breathe
     this.tmpS.z = this.tmpS.x
     this.pBody.setLocalScale(this.tmpS)
-    const look = idle * (1 - raise) * 0.4 * Math.sin(t * 0.75) * ramp(t, B_WALK + 4.2, B_WALK + 5)
-    this.tmp.x = 0
-    this.tmp.y = 4.95 + (breathe - 1) * 4.95
-    this.tmp.z = 0
-    this.pHead.setLocalPosition(this.tmp)
-    this.pHead.setLocalRotation(quat.fromEulerAngles(moving ? 0.05 : -0.06 * raise, look, moving ? Math.sin(ph) * 0.05 : 0.04 * Math.sin(t * 0.9)))
+    this.pBody.setLocalRotation(quat.fromEulerAngles(moving ? 0.06 : -0.08 * c, moving ? Math.sin(ph) * 0.08 : 0, 0))
+    const look = idle * (1 - raise) * (1 - c) * 0.4 * Math.sin(t * 0.75) * ramp(t, B_WALK + 4.2, B_WALK + 5)
+    this.pHead.setLocalRotation(quat.fromEulerAngles(-0.15 * c + (moving ? 0.05 : 0), look, moving ? Math.sin(ph) * 0.05 : 0.04 * Math.sin(t * 0.9)))
     // like the app: a dream shows only while you stand inside its circle
     const dOwn = Math.sqrt((x - PX) * (x - PX) + (z - PZ) * (z - PZ))
     this.ownVis = 1 - clamp01((dOwn - RING_R * 0.85) / 4.5)
@@ -949,9 +965,7 @@ export class DreamIntro {
     const hIn = easeOutBack(ramp(t, B_SWIPE - 0.4, B_SWIPE + 0.1))
     const hOut = ramp(t, SW3 + 0.9, SW3 + 1.3)
     const ha = clamp01(hIn) * (1 - hOut) * (1 - dfade)
-    const hso = this.hand.getSceneObject()
-    hso.enabled = ha > 0.01 && this.cityA > 0.01
-    if (hso.enabled) {
+    if (ha > 0.01 && this.cityA > 0.01) {
       let hx = 3
       for (const T of SWS) {
         if (t >= T - 0.2 && t < T + 1.2) {
@@ -960,22 +974,13 @@ export class DreamIntro {
             this.emitAcc += dt * 18
             while (this.emitAcc >= 1) {
               this.emitAcc -= 1
-              this.emit(t, PX + 5.5 + hx, 7.2 + Math.random() * 0.6, PZ + 3, 1 + Math.random() * 2, 1.3)
+              this.emit(t, PX + 2.2 + hx * 0.45, 7.4 + Math.random() * 0.6, PZ + 2.2, 1 + Math.random() * 2, 1.3)
             }
           }
         }
       }
       this.handX = hx
-      this.tmp.x = PX + 5.5 + hx
-      this.tmp.y = 7.5 + Math.sin(t * 2.2) * 0.3
-      this.tmp.z = PZ + 3
-      this.hand.setLocalPosition(this.tmp)
-      const hs = 1.3 * Math.max(0.01, ha)
-      this.tmpS.x = hs
-      this.tmpS.y = hs
-      this.tmpS.z = hs
-      this.hand.setLocalScale(this.tmpS)
-    }
+    } else this.handX = 3
     // --- "someone else's" circle: ring + name tag appear when the person leaves; the beach fades in as they step in
     const r2 = ramp(t, B_LEAVE - 0.2, B_LEAVE + 0.8) * (1 - dfade) * m
     const r2a = r2 * (0.45 + 0.55 * this.otherVis)
@@ -1731,54 +1736,70 @@ export class DreamIntro {
     this.tipGlow.so.getTransform().setLocalScale(new vec3(16, 16, 1))
     this.tipGlow.visual.setRenderOrder(0)
 
-    // --- person: cute soft-toy villager (big round head, small tapered coat, swinging arms/legs), local +z = face
+    // --- person: smooth white cartoon mannequin (no face, no clothes), ~9 cm tall, local +z = front
     const personSo = sObj("Person", this.diorama)
     this.person = personSo.getTransform()
-    this.person.setLocalScale(new vec3(0.8, 0.8, 0.8)) // ~8.8 cm with the pompom: Grand-Place houses are 6-9 cm
-    const part = (name: string, g: Geo, x: number, y: number, z: number): Transform => {
-      const tr = meshObj(name, personSo, g, 3).getTransform()
+    const M = 36
+    const part = (name: string, parent: SceneObject, g: Geo, x: number, y: number, z: number): Transform => {
+      const tr = meshObj(name, parent, g, 3).getTransform()
       tr.setLocalPosition(new vec3(x, y, z))
       return tr
     }
-    // body (pivot at the feet): coat with a darker hem, collar scarf with a tail
-    const bg = new Geo()
-    bg.lathe(0, 0, 0, [1.35, 1.95, 1.6, 2.0, 2.3, 1.78, 3.4, 1.42, 4.35, 1.08, 4.75, 0.82, 4.95, 0.3], 14, (y: number) => (y < 1.62 ? 5 : 10), 1, 1, 0, 0, 0, false)
-    bg.disc(0, 1.36, 0, 1.95, 14, 5, 3)
-    bg.lathe(0, 0, 0, [4.45, 1.12, 4.7, 1.02, 5.05, 0.86, 5.2, 0.6], 14, () => 15, 1, 1, 0, 0, 0, false) // scarf
-    bg.box(0.35, 3.3, 0.95, 0.95, 4.6, 1.28, 15) // scarf tail
-    bg.sphere(0, 2.9, 1.55, 0.17, 24, 2, 5) // buttons
-    bg.sphere(0, 2.2, 1.75, 0.17, 24, 2, 5)
-    this.pBody = part("PBody", bg, 0, 0, 0)
-    // head (pivot at the neck): big round head, violet bob, pink beanie with pompom, dot eyes, rosy cheeks
-    const hd = new Geo()
-    hd.sphere(0, 2.05, 0, 2.05, 11, 7, 14)
-    hd.sphere(0, 2.4, -0.38, 2.2, 31, 7, 14, 0.98) // bob hair (face stays visible in front)
-    hd.lathe(0, 3.55, -0.1, [0, 1.75, 0.35, 1.78, 0.95, 1.5, 1.5, 0.95, 1.8, 0.4, 1.9, 0.02], 14, () => 15, 1, 1, 0, 0, 0, false) // beanie
-    hd.lathe(0, 3.45, -0.1, [0, 1.92, 0.4, 1.92], 14, () => 24, 1, 1, 0, 0, 0, false) // beanie brim
-    hd.sphere(0, 5.6, -0.1, 0.48, 24, 3, 7) // pompom
-    for (const sx of [-0.68, 0.68]) {
-      hd.sphere(sx, 2.0, 1.93, 0.21, 32, 3, 6, 1.3) // eyes
-      hd.sphere(sx * 1.62, 1.45, 1.66, 0.33, 15, 2, 6, 0.6) // cheeks
-    }
-    this.pHead = part("PHead", hd, 0, 4.95, 0)
-    // arms (pivot at the shoulder, hanging down) + mitten hands
-    const arm = (): Geo => {
+    // smooth capsule hanging down from its pivot: radius r0 at the top, r1 at the bottom
+    const limb = (len: number, r0: number, r1: number): Geo => {
       const g = new Geo()
-      tube(g, 0, 0, 0, 0, -1.95, 0, 0.44, 10)
-      g.sphere(0, -2.25, 0.05, 0.5, 11, 3, 7)
+      g.lathe(0, -len - r1 * 0.6, 0, [0, 0.02, r1 * 0.3, r1 * 0.78, r1 * 0.9, r1, len + r1 * 0.6 - r0 * 0.3, r0, len + r1 * 0.6 + r0 * 0.35, r0 * 0.72, len + r1 * 0.6 + r0 * 0.7, 0.02],
+              12, () => M, 1, 1, 0, 0, 0, false)
       return g
     }
-    this.pArmL = part("PArmL", arm(), -1.3, 4.35, 0)
-    this.pArmR = part("PArmR", arm(), 1.3, 4.35, 0)
-    // legs (pivot at the hip) + rounded shoes
-    const leg = (): Geo => {
-      const g = new Geo()
-      tube(g, 0, 0, 0, 0, -1.25, 0, 0.42, 31)
-      g.sphere(0, -1.35, 0.28, 0.58, 32, 3, 7, 0.62)
+    // torso (pivot at the hips, y 3.9): tapered capsule, broader chest, short neck
+    const tg = new Geo()
+    tg.lathe(0, -0.35, 0, [0, 0.05, 0.25, 0.85, 0.8, 1.0, 1.6, 0.95, 2.3, 1.12, 2.7, 1.08, 2.95, 0.72, 3.05, 0.42, 3.55, 0.4, 3.7, 0.05],
+             14, () => M, 1.12, 0.78, 0, 0, 0, false)
+    const torsoSo = sObj("PTorso", personSo)
+    torsoSo.getTransform().setLocalPosition(new vec3(0, 3.9, 0))
+    meshObj("PTorsoMesh", torsoSo, tg, 3)
+    this.pBody = torsoSo.getTransform()
+    // head (pivot at the top of the neck): big smooth egg, no face
+    const hg2 = new Geo()
+    hg2.sphere(0, 1.2, 0.05, 1.3, M, 8, 16, 1.12)
+    this.pHead = part("PHead", torsoSo, hg2, 0, 3.4, 0)
+    // arms: upper (pivot at the shoulder) -> forearm (elbow) with a mitten hand + thumb
+    const fore = (side: number): Geo => {
+      const g = limb(1.15, 0.33, 0.3)
+      g.sphere(0, -1.9, 0.02, 0.44, M, 5, 10, 1.25) // mitten
+      g.sphere(-side * 0.3, -1.7, 0.22, 0.19, M, 3, 6) // thumb
       return g
     }
-    this.pLegL = part("PLegL", leg(), -0.62, 1.45, 0)
-    this.pLegR = part("PLegR", leg(), 0.62, 1.45, 0)
+    const armRoot = (name: string, side: number): Transform[] => {
+      const up = part(name, torsoSo, limb(1.25, 0.38, 0.34), side * 1.3, 2.55, 0)
+      const lo = part(name + "Fore", up.getSceneObject(), fore(side), 0, -1.55, 0)
+      return [up, lo]
+    }
+    const aL = armRoot("PArmL", -1)
+    const aR = armRoot("PArmR", 1)
+    this.pArmL = aL[0]
+    this.pForeL = aL[1]
+    this.pArmR = aR[0]
+    this.pForeR = aR[1]
+    // legs: thigh (pivot at the hip) -> shin (knee) with an oversized rounded shoe
+    const shin = (): Geo => {
+      const g = limb(1.3, 0.38, 0.33)
+      g.sphere(0, -1.78, 0.18, 0.56, M, 4, 8, 0.62) // shoe heel
+      g.sphere(0, -1.8, 0.62, 0.5, M, 4, 8, 0.55) // shoe toe
+      return g
+    }
+    const legRoot = (name: string, side: number): Transform[] => {
+      const up = part(name, personSo, limb(1.4, 0.48, 0.4), side * 0.55, 3.95, 0)
+      const lo = part(name + "Shin", up.getSceneObject(), shin(), 0, -1.85, 0)
+      return [up, lo]
+    }
+    const lL = legRoot("PLegL", -1)
+    const lR = legRoot("PLegR", 1)
+    this.pLegL = lL[0]
+    this.pShinL = lL[1]
+    this.pLegR = lR[0]
+    this.pShinR = lR[1]
 
     // --- flower park pieces (each its own object for the staggered grow)
     const designRoot = (name: string, x: number, z: number): Transform => {
@@ -1966,17 +1987,6 @@ export class DreamIntro {
     meshObj("Beach", otherSo, beach, 3, this.otherMat)
     otherSo.enabled = false
 
-    // --- pinching hand for the swipe demo (local origin = pinch point)
-    const hg = new Geo()
-    hg.sphere(1.55, 1.9, 0, 1.15, 11, 4, 8, 1.05) // palm
-    tube(hg, 0.95, 2.7, 0, 0.12, 0.35, 0, 0.3, 11) // index
-    tube(hg, 0.75, 1.0, 0.25, 0.1, 0.12, 0, 0.34, 11) // thumb
-    for (const [fx, fy] of [[2.35, 2.55], [2.65, 1.95], [2.5, 1.3]]) hg.sphere(fx, fy, 0.1, 0.42, 11, 2, 5) // curled fingers
-    tube(hg, 2.0, 0.9, 0, 3.3, -1.3, 0, 0.75, 10) // sleeve
-    hg.sphere(0.1, 0.2, 0, 0.32, 24, 2, 6) // glowing pinch point
-    const handSo = meshObj("Hand", this.diorama, hg, 4)
-    this.hand = handSo.getTransform()
-    handSo.enabled = false
 
     // --- portal ring on the ground around the person
     const ringTex = T_RING
