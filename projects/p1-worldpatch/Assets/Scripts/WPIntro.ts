@@ -3,11 +3,11 @@
 //   intro.play(camTransform, () => { ...start live mode... })
 //   every frame: intro.update();   say "skip": intro.skip()
 // Story (beats from scripts/gen-intro-voice.sh, ElevenLabs with-timestamps):
-//   title in pastel clouds -> clouds blow away, Brussels street rises -> person walks in ->
+//   title in pastel clouds -> clouds blow away, a floating dream-island city rises -> person walks in ->
 //   "I dream of a flower park..." -> purple portal ring -> flower park grows -> dream fade ->
 //   "Now it's your turn" + instruction -> onDone.
-// Perf: one palette texture + one material for all meshes, ~16 mesh draw calls, ~4k tris,
-// 8 cloud sprites, 18 pooled sparkles, no per-frame allocations. Everything destroyed on done.
+// Perf: one palette texture + one material for all meshes, ~24 mesh draw calls (city: island + 6 skyline groups),
+// ~9k tris, 12 cloud sprites, 18 pooled sparkles. Everything destroyed on done.
 
 import {Sprite, makeText} from "./WPSpriteKit"
 
@@ -34,7 +34,12 @@ const END_HOLD = 0.9 // keep the instruction a moment after the voice ends
 const SKIP_FADE = 0.5
 
 const DIST_CM = 165 // diorama distance in front of the user
-const DROP_CM = 28 // diorama ground below eye level
+const DROP_CM = 15 // island top surface below eye level (spires reach ~eye +15: fits the SPECS FOV)
+const TILT = 0.14 // rad: island tipped toward the viewer so the plaza reads
+const IRX = 46 // island radius (x), cm
+const IRZ = 30 // island radius (depth), cm
+const PX = 0 // plaza spot: person, portal, flower park
+const PZ = 13
 
 // ---- palette: column = colour * 4 + shade (shade 0 = lit top .. 3 = darkest side)
 const PAL: number[][] = [
@@ -57,8 +62,27 @@ const PAL: number[][] = [
   [0xff, 0xe2, 0x7a], // 16 flower yellow
   [0x9f, 0xd9, 0xff], // 17 water
   [0xe8, 0xe0, 0xf5], // 18 stone
-  [0xf2, 0xd9, 0xb8] // 19 path
+  [0xf2, 0xd9, 0xb8], // 19 path
+  [0xf9, 0xf0, 0xe2], // 20 tower cream (custom shades: lavender sides)
+  [0xd9, 0xc9, 0xf2], // 21 lavender stone / roofs
+  [0xa9, 0x8b, 0xd9], // 22 underside violet
+  [0x5b, 0x3f, 0x9a], // 23 underside deep (-> navy)
+  [0xff, 0xe3, 0xf1], // 24 rim glow
+  [0x6e, 0x5b, 0xb0], // 25 arch cut-out
+  [0xf3, 0xe9, 0xf4], // 26 plaza pale
+  [0xff, 0xe9, 0xc2] // 27 gold tip
 ]
+// explicit 4 shades (lit top, front, side, back) for the banner look: cream lit, lavender shadows
+const CUSTOM: {[c: number]: number[][]} = {
+  20: [[0xfb, 0xf3, 0xe6], [0xef, 0xe2, 0xe8], [0xcd, 0xb9, 0xec], [0xa5, 0x92, 0xd4]],
+  21: [[0xe4, 0xd8, 0xf6], [0xc9, 0xb6, 0xee], [0xa9, 0x8b, 0xd9], [0x8a, 0x6c, 0xc4]],
+  22: [[0xb4, 0x98, 0xe0], [0x9c, 0x7f, 0xd2], [0x82, 0x66, 0xbe], [0x6c, 0x52, 0xaa]],
+  23: [[0x6a, 0x4f, 0xa8], [0x52, 0x3e, 0x90], [0x3c, 0x30, 0x78], [0x24, 0x22, 0x56]],
+  24: [[0xff, 0xec, 0xf6], [0xff, 0xe3, 0xf1], [0xff, 0xdd, 0xee], [0xff, 0xd6, 0xea]],
+  25: [[0x7a, 0x66, 0xb8], [0x6e, 0x5b, 0xb0], [0x64, 0x52, 0xa4], [0x58, 0x48, 0x96]],
+  26: [[0xf6, 0xee, 0xf6], [0xe9, 0xdc, 0xf0], [0xd6, 0xc6, 0xe8], [0xc3, 0xad, 0xea]],
+  27: [[0xff, 0xf2, 0xd6], [0xff, 0xe9, 0xc2], [0xf4, 0xd6, 0xa8], [0xe0, 0xc0, 0x90]]
+}
 const SHADE = [1.0, 0.88, 0.74, 0.6]
 const PAL_W = PAL.length * 4
 
@@ -173,6 +197,79 @@ class Geo {
     }
   }
 
+  /** Elliptical lathe band between (y0, r0) and (y1, r1); shade < 0 = by facing. */
+  band(cx: number, cz: number, sz: number, y0: number, r0: number, y1: number, r1: number, seg: number, col: number, shade: number = -1): void {
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2
+      const a1 = ((k + 1) / seg) * Math.PI * 2
+      const am = (a0 + a1) * 0.5
+      const s0 = Math.sin(a0), c0 = Math.cos(a0), s1 = Math.sin(a1), c1 = Math.cos(a1)
+      const sh = shade >= 0 ? shade : this.sideShade(Math.sin(am), Math.cos(am))
+      this.quad(cx + s0 * r0, y0, cz + c0 * r0 * sz, cx + s1 * r0, y0, cz + c1 * r0 * sz,
+                cx + s1 * r1, y1, cz + c1 * r1 * sz, cx + s0 * r1, y1, cz + c0 * r1 * sz, col, sh)
+    }
+  }
+
+  /** Flat ellipse (top surface). */
+  edisc(cx: number, y: number, cz: number, rx: number, rz: number, seg: number, col: number, shade: number = 0): void {
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2
+      const a1 = ((k + 1) / seg) * Math.PI * 2
+      this.tri(cx, y, cz, cx + Math.sin(a0) * rx, y, cz + Math.cos(a0) * rz, cx + Math.sin(a1) * rx, y, cz + Math.cos(a1) * rz, col, shade)
+    }
+  }
+
+  /** Upper hemisphere (dome) centred at (cx, cy, cz). */
+  dome(cx: number, cy: number, cz: number, r: number, col: number, lat: number = 3, lon: number = 10): void {
+    for (let j = 0; j < lat; j++) {
+      const p0 = (j / lat) * Math.PI * 0.5
+      const p1 = ((j + 1) / lat) * Math.PI * 0.5
+      const pm = (p0 + p1) * 0.5
+      const y0 = cy + Math.sin(p0) * r, y1 = cy + Math.sin(p1) * r
+      const q0 = Math.cos(p0) * r, q1 = Math.cos(p1) * r
+      for (let k = 0; k < lon; k++) {
+        const a0 = (k / lon) * Math.PI * 2
+        const a1 = ((k + 1) / lon) * Math.PI * 2
+        const am = (a0 + a1) * 0.5
+        const sh = Math.sin(pm) > 0.6 ? 0 : this.sideShade(Math.sin(am), Math.cos(am))
+        this.quad(cx + Math.sin(a0) * q0, y0, cz + Math.cos(a0) * q0, cx + Math.sin(a1) * q0, y0, cz + Math.cos(a1) * q0,
+                  cx + Math.sin(a1) * q1, y1, cz + Math.cos(a1) * q1, cx + Math.sin(a0) * q1, y1, cz + Math.cos(a0) * q1, col, sh)
+      }
+    }
+  }
+
+  /** Tall slab with a round (arched) top, extruded along z; optional dark arch cut-out on the front. */
+  archTower(x: number, z: number, w: number, d: number, h: number, col: number, cutCol: number, seg: number = 8): void {
+    const r = w * 0.5
+    const zb = z - d * 0.5
+    const zf = z + d * 0.5
+    this.box(x - r, 0, zb, x + r, h, zf, col)
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI
+      const a1 = ((k + 1) / seg) * Math.PI
+      const am = (a0 + a1) * 0.5
+      const x0 = x + Math.cos(a0) * r, y0 = h + Math.sin(a0) * r
+      const x1 = x + Math.cos(a1) * r, y1 = h + Math.sin(a1) * r
+      const sh = Math.sin(am) > 0.5 ? 0 : Math.cos(am) > 0 ? 2 : 1
+      this.quad(x0, y0, zf, x0, y0, zb, x1, y1, zb, x1, y1, zf, col, sh)
+      this.tri(x, h, zf, x0, y0, zf, x1, y1, zf, col, 1)
+      this.tri(x, h, zb, x1, y1, zb, x0, y0, zb, col, 3)
+    }
+    if (cutCol >= 0) {
+      // arch opening: tall rectangle + half circle, a hair in front of the face
+      const cr = w * 0.24
+      const cy0 = h * 0.22
+      const cy1 = h * 0.78
+      const zc = zf + 0.08
+      this.quad(x - cr, cy0, zc, x + cr, cy0, zc, x + cr, cy1, zc, x - cr, cy1, zc, cutCol, 1)
+      for (let k = 0; k < 6; k++) {
+        const a0 = (k / 6) * Math.PI
+        const a1 = ((k + 1) / 6) * Math.PI
+        this.tri(x, cy1, zc, x + Math.cos(a0) * cr, cy1 + Math.sin(a0) * cr, zc, x + Math.cos(a1) * cr, cy1 + Math.sin(a1) * cr, zc, cutCol, 1)
+      }
+    }
+  }
+
   build(): RenderMesh {
     const mb = new MeshBuilder([
       {name: "position", components: 3},
@@ -196,9 +293,10 @@ function makePaletteTexture(): Texture {
     for (let c = 0; c < PAL.length; c++) {
       for (let s = 0; s < 4; s++) {
         const i = (y * PAL_W + c * 4 + s) * 4
-        px[i] = Math.round(PAL[c][0] * SHADE[s])
-        px[i + 1] = Math.round(PAL[c][1] * SHADE[s])
-        px[i + 2] = Math.round(PAL[c][2] * SHADE[s])
+        const cu = CUSTOM[c]
+        px[i] = cu ? cu[s][0] : Math.round(PAL[c][0] * SHADE[s])
+        px[i + 1] = cu ? cu[s][1] : Math.round(PAL[c][1] * SHADE[s])
+        px[i + 2] = cu ? cu[s][2] : Math.round(PAL[c][2] * SHADE[s])
         px[i + 3] = 255
       }
     }
@@ -218,6 +316,7 @@ interface GrowItem {
 
 const N_SPARK = 18
 const N_CLOUD = 8
+const N_WISP = 4 // cloud wisps that stay around/below the island
 
 export class DreamIntro {
   private parent: SceneObject
@@ -225,7 +324,13 @@ export class DreamIntro {
   private rootT: Transform
   private diorama: SceneObject
   private dioT: Transform
-  private street: Transform
+  private groups: Transform[] = [] // skyline groups (centre first) rise one after another
+  private groupStart: number[] = []
+  private wisps: Sprite[] = []
+  private wispBase: number[] = [] // x, y, z, size
+  private underGlow: Sprite
+  private tops: number[] = [] // x, y, z of spire tips for ambient sparkles
+  private ambAcc = 0
   private person: Transform
   private meshMat: Material
   private meshColor = new vec4(1, 1, 1, 1)
@@ -329,7 +434,7 @@ export class DreamIntro {
       return
     }
     this.animTitle(t, master)
-    this.animStreet(t, master)
+    this.animCity(t, master, dt)
     this.animPerson(t)
     this.animPortalPark(t, master, dt)
     this.animOutro(t, master, dt)
@@ -380,40 +485,75 @@ export class DreamIntro {
     }
   }
 
-  private animStreet(t: number, m: number): void {
-    const rise = easeOutBack(ramp(t, B_REVEAL + 0.3, B_REVEAL + 1.5))
+  private animCity(t: number, m: number, dt: number): void {
+    // the island rises out of the clouds, then hovers (bob + slow drift); dream fade lifts and dissolves it
+    const rise = 1 - Math.pow(1 - ramp(t, B_REVEAL - 0.2, B_REVEAL + 1.8), 3)
     const dfade = easeInOut(ramp(t, B_TURN, B_TURN + 1.6))
-    this.tmpS.x = 1
-    this.tmpS.y = Math.max(0.01, rise)
-    this.tmpS.z = 1
-    this.street.setLocalScale(this.tmpS)
-    // dream fade: the whole diorama drifts up, stretches a little and dissolves
-    this.tmp.x = 0
-    this.tmp.y = dfade * 10
+    const hover = ramp(t, B_REVEAL + 1.2, B_REVEAL + 3.0)
+    const bob = Math.sin(t * 1.25) * 1.5 * hover
+    this.tmp.x = Math.sin(t * 0.23) * 1.2 * hover
+    this.tmp.y = -30 * (1 - rise) + bob + dfade * 10
     this.tmp.z = 0
     this.dioT.setLocalPosition(this.tmp)
     this.tmpS.x = 1 - dfade * 0.08
     this.tmpS.y = 1 + dfade * 0.35
     this.tmpS.z = 1 - dfade * 0.08
     this.dioT.setLocalScale(this.tmpS)
-    const a = clamp01(ramp(t, B_REVEAL + 0.2, B_REVEAL + 0.7)) * (1 - dfade) * m
+    // skyline groups pop up from the island surface, centre first
+    for (let g = 0; g < this.groups.length; g++) {
+      const st = this.groupStart[g]
+      const p = easeOutBack(ramp(t, st, st + 0.75))
+      this.tmpS.x = 1
+      this.tmpS.y = Math.max(0.01, p)
+      this.tmpS.z = 1
+      this.groups[g].setLocalScale(this.tmpS)
+    }
+    const a = clamp01(ramp(t, B_REVEAL - 0.1, B_REVEAL + 0.6)) * (1 - dfade) * m
     this.meshColor.x = 1
     this.meshColor.y = 1
     this.meshColor.z = 1
     this.meshColor.w = a
     this.meshMat.mainPass.baseColor = this.meshColor
     this.diorama.enabled = a > 0.003
+    this.underGlow.setAlpha(a * (0.32 + 0.06 * Math.sin(t * 1.7)))
+    // cloud wisps drifting around and below the island
+    for (let k = 0; k < N_WISP; k++) {
+      const w = this.wisps[k]
+      const bx = this.wispBase[k * 4], by = this.wispBase[k * 4 + 1], bz = this.wispBase[k * 4 + 2], sz = this.wispBase[k * 4 + 3]
+      const win = easeInOut(ramp(t, B_REVEAL + 0.4 + k * 0.15, B_REVEAL + 1.8 + k * 0.15))
+      this.tmp.x = bx + Math.sin(t * 0.17 + k * 1.9) * 4
+      this.tmp.y = by - 10 * (1 - win) + Math.sin(t * 0.5 + k) * 0.8 + dfade * 8
+      this.tmp.z = bz
+      const wt = w.so.getTransform()
+      wt.setLocalPosition(this.tmp)
+      this.tmpS.x = sz * (1 + 0.05 * Math.sin(t * 0.4 + k))
+      this.tmpS.y = sz * 0.5
+      this.tmpS.z = 1
+      wt.setLocalScale(this.tmpS)
+      const wa = win * 0.8 * (1 - dfade) * m
+      w.so.enabled = wa > 0.003
+      w.setAlpha(wa)
+    }
+    // gentle sparkles around the spire tips while the city is up
+    if (a > 0.5 && t > B_REVEAL + 1.5 && t < B_TURN && this.skipT0 < 0 && this.tops.length > 0) {
+      this.ambAcc += dt * 2.2
+      while (this.ambAcc >= 1) {
+        this.ambAcc -= 1
+        const i = Math.floor(Math.random() * (this.tops.length / 3)) * 3
+        this.emit(t, this.tops[i] + (Math.random() - 0.5) * 3, this.tops[i + 1] + bob, this.tops[i + 2], 2 + Math.random() * 3, 1.6 + Math.random())
+      }
+    }
   }
 
   private animPerson(t: number): void {
     // walks in from the left (B_WALK .. +3.6 s), stops in front of the middle house, turns to it
     const walk = ramp(t, B_WALK, B_WALK + 3.6)
-    const x = -44 + 44 * easeInOut(walk)
+    const x = -36 + 36 * easeInOut(walk)
     const moving = walk > 0 && walk < 1
     const bob = moving ? Math.abs(Math.sin(t * 9)) * 0.7 : 0
     this.tmp.x = x
     this.tmp.y = bob
-    this.tmp.z = 9
+    this.tmp.z = PZ
     this.person.setLocalPosition(this.tmp)
     const turn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.2))
     // facing +x while walking (yaw +90deg), then the building (-z, yaw 180deg)
@@ -479,7 +619,7 @@ export class DreamIntro {
       while (this.emitAcc >= 1) {
         this.emitAcc -= 1
         const a = Math.random() * Math.PI * 2
-        this.emit(t, Math.sin(a) * 15, 0.5, 9 + Math.cos(a) * 15, 5 + Math.random() * 5, 1.8)
+        this.emit(t, PX + Math.sin(a) * 15, 0.5, PZ + Math.cos(a) * 15, 5 + Math.random() * 5, 1.8)
       }
     }
   }
@@ -502,7 +642,7 @@ export class DreamIntro {
       this.emitAcc += dt * 26
       while (this.emitAcc >= 1) {
         this.emitAcc -= 1
-        this.emit(t, (Math.random() - 0.5) * 70, Math.random() * 30, -14 + Math.random() * 34, 10 + Math.random() * 14, 2.2)
+        this.emit(t, (Math.random() - 0.5) * 80, Math.random() * 30, -24 + Math.random() * 50, 10 + Math.random() * 14, 2.2)
       }
     }
     // "Now it's your turn" + instruction
@@ -585,6 +725,10 @@ export class DreamIntro {
     this.clouds = []
     this.sp = []
     this.grow = []
+    this.groups = []
+    this.groupStart = []
+    this.wisps = []
+    this.tops = []
   }
 
   // ------------------------------------------------------------------ build (once per play)
@@ -593,14 +737,6 @@ export class DreamIntro {
       const so = global.scene.createSceneObject(name)
       so.setParent(parent)
       return so
-    }
-    const tex = (path: string): Texture => {
-      try {
-        return requireAsset(path) as Texture
-      } catch (e) {
-        print("[DreamIntro] missing texture " + path)
-        return null
-      }
     }
     this.root = sObj("DreamIntro", this.parent)
     this.rootT = this.root.getTransform()
@@ -633,52 +769,120 @@ export class DreamIntro {
       return so
     }
 
-    // --- diorama: ground + street (houses)
+    // --- diorama: floating dream island (banner style) + skyline
     this.diorama = sObj("Diorama", this.root)
     this.dioT = this.diorama.getTransform()
-    const ground = new Geo()
-    ground.box(-42, -1.2, -18, 42, 0, 26, 8)
-    ground.box(-42, 0, -5, 42, 0.8, 1, 9) // sidewalk
-    meshObj("Ground", this.diorama, ground, 1)
+    this.dioT.setLocalRotation(quat.fromEulerAngles(TILT, 0, 0)) // static tip toward the viewer
+    const sz = IRZ / IRX
+    const isl = new Geo()
+    isl.edisc(0, 0, 0, IRX, IRZ, 40, 20, 0) // cream top
+    isl.edisc(PX, 0.06, PZ - 1, 21, 13, 28, 26, 0) // pale plaza in front
+    isl.edisc(0, 0.04, -14, 36, 13, 28, 26, 1) // soft base under the skyline
+    isl.band(0, 0, sz, -0.9, IRX + 0.6, 0.35, IRX + 0.6, 40, 24, 0) // bright rim line
+    isl.band(0, 0, sz, -2.2, IRX - 0.5, -0.9, IRX + 0.6, 40, 20) // lip
+    isl.band(0, 0, sz, -5.5, IRX * 0.72, -2.2, IRX - 0.5, 40, 22) // underside: violet ...
+    isl.band(0, 0, sz, -9.5, IRX * 0.4, -5.5, IRX * 0.72, 32, 23)
+    isl.band(0, 0, sz, -14, 0.01, -9.5, IRX * 0.4, 24, 23) // ... to a navy point
+    // a few stalactites hanging from the underside
+    const stal = [-24, -6, 7, 3, 20, 3, -9, 9, 8]
+    for (let k = 0; k < stal.length; k += 3) isl.band(stal[k], stal[k + 1], 1, -6 - stal[k + 2], 0.01, -3.4, 4.5, 8, 23)
+    meshObj("Island", this.diorama, isl, 1)
 
-    const houses = new Geo()
-    const walls = [0, 3, 2, 1, 4]
-    const heights = [26, 31, 28, 33, 25]
-    const W = 15.5
-    for (let h = 0; h < 5; h++) {
-      const x0 = -38.75 + h * W + 0.3
-      const x1 = x0 + W - 0.6
-      const z0 = -17
-      const z1 = -5
-      const hh = heights[h]
-      const wc = walls[h]
-      houses.box(x0, 0.8, z0, x1, hh, z1, wc)
-      // stepped gable (Brussels style): shrinking steps with violet copings
-      const steps = 4
-      for (let s = 0; s < steps; s++) {
-        const inset = ((s + 1) / (steps + 1)) * (W * 0.5 - 1.2)
-        const sy0 = hh + s * 2.6
-        houses.box(x0 + inset, sy0, z0 + 0.6, x1 - inset, sy0 + 2.6, z1, wc)
-        houses.box(x0 + inset - 0.4, sy0 + 2.6, z0 + 0.6, x0 + inset + 0.6, sy0 + 3.0, z1 + 0.3, 5)
-        houses.box(x1 - inset - 0.6, sy0 + 2.6, z0 + 0.6, x1 - inset + 0.4, sy0 + 3.0, z1 + 0.3, 5)
+    // skyline: ~34 buildings on the back half, taller toward the back and centre
+    let seed = 7
+    const rnd = (): number => {
+      seed = (seed * 16807) % 2147483647
+      return (seed - 1) / 2147483646
+    }
+    const NG = 6
+    const geos: Geo[] = []
+    for (let g = 0; g < NG; g++) geos.push(new Geo())
+    const tops = this.tops
+    const groupOf = (x: number): number => Math.min(NG - 1, 1 + Math.floor(Math.abs(x) / 9))
+    const spire = (g: Geo, x: number, z: number, r: number, h: number): void => {
+      g.cyl(x, 0, z, r, r * 0.82, h, 8, 20)
+      g.cyl(x, h, z, r * 1.12, r * 1.12, 0.6, 8, 20) // cornice
+      g.cyl(x, h + 0.6, z, r * 0.78, 0, h * 0.45 + 3, 8, 20) // needle
+      g.cyl(x, h + 0.6 + h * 0.45 + 2.2, z, 0.18, 0, 1.6, 4, 27) // gold tip
+      tops.push(x, h + h * 0.45 + 4, z)
+    }
+    const round = (g: Geo, x: number, z: number, r: number, h: number): void => {
+      g.cyl(x, 0, z, r, r, h, 10, 20)
+      g.cyl(x, h, z, r * 1.18, 0, r * 1.8, 10, 21) // cone roof
+      tops.push(x, h + r * 1.8, z)
+    }
+    const domed = (g: Geo, x: number, z: number, r: number, h: number): void => {
+      g.cyl(x, 0, z, r, r, h, 10, 20)
+      g.dome(x, h, z, r, 20, 3, 10)
+      g.cyl(x, h + r * 0.95, z, 0.4, 0, 2.2, 5, 27)
+      tops.push(x, h + r + 2, z)
+    }
+    const block = (g: Geo, x: number, z: number, w: number, d: number, h: number): void => {
+      g.box(x - w * 0.5, 0, z - d * 0.5, x + w * 0.5, h, z + d * 0.5, 20)
+      g.box(x - w * 0.3, h, z - d * 0.3, x + w * 0.3, h + h * 0.35, z + d * 0.2, 26)
+    }
+    const arch = (g: Geo, x: number, z: number, w: number, h: number, needle: boolean): void => {
+      g.archTower(x, z, w, w * 0.55, h, 20, 25)
+      if (needle) {
+        g.cyl(x, h + w * 0.48, z, w * 0.12, 0, w * 0.9, 6, 20)
+        tops.push(x, h + w * 0.5 + w * 0.9, z)
       }
-      houses.box(x0 - 0.2, hh - 0.5, z0, x1 + 0.2, hh, z1 + 0.5, 5) // cornice
-      // windows: 3 floors x 2, glowing on alternate houses
-      for (let f = 0; f < 3; f++) {
-        for (let c = 0; c < 2; c++) {
-          const wx = x0 + 2.6 + c * (W - 0.6 - 2.6 * 2 - 3.2) / 1 * 1
-          const wy = 8 + f * ((hh - 10) / 3)
-          const glowWin = (h + f + c) % 3 === 0
-          houses.box(wx, wy, z1, wx + 3.2, wy + 4.2, z1 + 0.35, glowWin ? 7 : 6)
-          houses.box(wx - 0.3, wy - 0.4, z1, wx + 3.5, wy, z1 + 0.6, 2)
+    }
+    // rows: z, count, min/max height, x half-extent inside the ellipse
+    const rows = [
+      [-23, 7, 10, 15.5], // spire tip = 1.45 h + 4.6 -> <= ~27 (eye +15 incl. tilt)
+      [-17, 9, 7, 12.5],
+      [-11, 10, 3, 8]
+    ]
+    for (let ri = 0; ri < rows.length; ri++) {
+      const rz = rows[ri][0], n = rows[ri][1], hmin = rows[ri][2], hmax = rows[ri][3]
+      const xb = IRX * Math.sqrt(1 - (rz * rz) / (IRZ * IRZ)) * 0.86
+      for (let k = 0; k < n; k++) {
+        const x = -xb + (2 * xb * (k + 0.5)) / n + (rnd() - 0.5) * 2.4
+        const z = rz + (rnd() - 0.5) * 2.4
+        if (ri === 2 && Math.abs(x) < 8) continue // room for the hero tower
+        const fall = 1 - Math.pow(Math.min(1, Math.abs(x) / xb), 1.6) * 0.65
+        const h = (hmin + (hmax - hmin) * fall) * (0.75 + 0.25 * rnd())
+        const g = geos[groupOf(x)]
+        const kind = rnd()
+        if (ri === 0) {
+          if (kind < 0.55) spire(g, x, z, 1.3 + rnd() * 0.9, h)
+          else if (kind < 0.85) arch(g, x, z, 4 + rnd() * 2, h * 0.8, rnd() < 0.5)
+          else domed(g, x, z, 2.6 + rnd(), h * 0.6)
+        } else if (ri === 1) {
+          if (kind < 0.35) spire(g, x, z, 1.1 + rnd() * 0.7, h)
+          else if (kind < 0.6) round(g, x, z, 1.8 + rnd(), h * 0.85)
+          else if (kind < 0.8) domed(g, x, z, 2.4 + rnd() * 1.2, h * 0.55)
+          else arch(g, x, z, 3.6 + rnd() * 1.5, h * 0.75, false)
+        } else {
+          if (kind < 0.5) block(g, x, z, 4 + rnd() * 3, 3.5 + rnd() * 1.5, h)
+          else if (kind < 0.8) domed(g, x, z, 2 + rnd(), h * 0.7)
+          else round(g, x, z, 1.5 + rnd() * 0.6, h)
         }
       }
-      // door (middle house gets the big arched-ish door)
-      const dw = h === 2 ? 4.2 : 3.2
-      const dx = (x0 + x1) * 0.5 - dw * 0.5
-      houses.box(dx, 0.8, z1, dx + dw, 6.4, z1 + 0.35, 5)
     }
-    this.street = meshObj("Street", this.diorama, houses, 2).getTransform()
+    // hero: the arched tower the person dreams in front of
+    arch(geos[0], 0, -6.5, 9, 14, true)
+    domed(geos[0], -8.5, -8.5, 2.6, 6)
+    domed(geos[0], 8.5, -8.5, 2.6, 6)
+    // small framing blocks at the island's sides
+    block(geos[NG - 1], -33, -1, 5, 4, 3.5)
+    block(geos[NG - 1], 33, -2, 6, 4, 3)
+    domed(geos[NG - 2], -27, 4, 1.8, 2.5)
+    domed(geos[NG - 2], 28, 3, 1.8, 2.2)
+    for (let g = 0; g < NG; g++) {
+      if (geos[g].v.length === 0) continue
+      const tr = meshObj("Skyline" + g, this.diorama, geos[g], 2).getTransform()
+      tr.setLocalScale(new vec3(1, 0.01, 1))
+      this.groups.push(tr)
+      this.groupStart.push(B_REVEAL + 0.7 + g * 0.22)
+    }
+
+    // violet glow under the island
+    this.underGlow = new Sprite(this.diorama, "UnderGlow", T_GLOW, 1, new vec4(0.62, 0.45, 0.95, 0), 0)
+    this.underGlow.so.getTransform().setLocalPosition(new vec3(0, -8, 0))
+    this.underGlow.so.getTransform().setLocalScale(new vec3(120, 46, 1))
+    this.underGlow.visual.setRenderOrder(0)
 
     // --- person (capsule + sphere head), local +z is "face"
     const pg = new Geo()
@@ -690,8 +894,6 @@ export class DreamIntro {
     this.person = meshObj("Person", this.diorama, pg, 3).getTransform()
 
     // --- flower park pieces (each its own object for the staggered grow)
-    const PX = 0
-    const PZ = 9
     const addGrow = (name: string, g: Geo, x: number, z: number, start: number): void => {
       const so = meshObj(name, this.diorama, g, 3)
       const tr = so.getTransform()
@@ -814,6 +1016,15 @@ export class DreamIntro {
       this.clouds.push(c)
     }
 
+    // x, y, z, size: wisps below / beside the island (stay after the title clouds blow away)
+    this.wispBase = [-40, -10, 24, 34, 40, -9, 26, 38, -12, -15, 30, 30, 16, -12, -24, 46]
+    for (let k = 0; k < N_WISP; k++) {
+      const w = new Sprite(this.root, "Wisp" + k, cloudTex[(k + 1) % 3], 1, new vec4(1, 1, 1, 0), 0)
+      w.visual.setRenderOrder(this.wispBase[k * 4 + 2] > 0 ? 39 : 0)
+      w.so.enabled = false
+      this.wisps.push(w)
+    }
+
     // --- outro: dream glow + texts
     this.glow = new Sprite(this.root, "DreamGlow", glowTex, 1, new vec4(0.66, 0.55, 0.85, 0), 0)
     this.glow.so.getTransform().setLocalPosition(new vec3(0, 18, 0))
@@ -834,7 +1045,7 @@ export class DreamIntro {
     this.hint.text = "say “skip” to skip"
     this.hint.depthTest = false
     this.hint.setRenderOrder(45)
-    this.hint.getSceneObject().getTransform().setLocalPosition(new vec3(0, -6, 27))
+    this.hint.getSceneObject().getTransform().setLocalPosition(new vec3(0, -4, 36))
     this.setTextAlpha(this.turnText, 0)
     this.setTextAlpha(this.sayText, 0)
     this.setTextAlpha(this.hint, 0)
