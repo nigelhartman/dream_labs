@@ -1,0 +1,65 @@
+- !<AssetImportMetadata/11cd1808-1a6e-4daf-8310-908db83cc5d1>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 1291b832-c2ca-4633-a4cb-4657bddac823
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 1291b832-c2ca-4633-a4cb-4657bddac823
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> bf1dc5be-ac1b-4c19-8181-5565ea3684bb
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/bf1dc5be-ac1b-4c19-8181-5565ea3684bb>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 1a2f5c38-9753-432c-821e-d62ff22b62ab
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    color: false
+    count: false
+    life: false
+    material: false
+    mesh: false
+    size: false
+    speed: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - mesh: !<reference.RenderMesh> 00000000-0000-0000-0000-000000000000
+      material: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      count: !<float> 60.000000
+      life: 1.100000
+      speed: !<float> 180.000000
+      size: 2.200000
+      color: !<Vec4> {x: 0.550000, y: 0.850000, z: 1.000000, w: 1.000000}
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input Asset.RenderMesh mesh
+    - // @input Asset.Material material
+    - // @input float count = 60
+    - // @input float life = 1.1
+    - // @input float speed = 180
+    - // @input float size = 4
+    - "// @input vec4 color = {0.55,0.85,1,1}"

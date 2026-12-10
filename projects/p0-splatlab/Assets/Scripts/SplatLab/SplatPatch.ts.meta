@@ -1,0 +1,68 @@
+- !<AssetImportMetadata/bf0dd8e6-5638-44ba-9007-7a47d077320b>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 08ba6397-0707-42d5-bdfc-c8d8c7ba4a23
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 08ba6397-0707-42d5-bdfc-c8d8c7ba4a23
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 76e29b8c-f0c7-4d97-a3d8-13d7a8513f1a
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/76e29b8c-f0c7-4d97-a3d8-13d7a8513f1a>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: f62eaf1e-338c-438e-b13f-f374b790e020
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    brightness: false
+    cameraObject: false
+    internetModule: false
+    metricScale: false
+    remoteMediaModule: false
+    skipSorting: false
+    splatMaterial: false
+    spread: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - internetModule: !<reference.InternetModule> 00000000-0000-0000-0000-000000000000
+      remoteMediaModule: !<reference.RemoteMediaModule> 00000000-0000-0000-0000-000000000000
+      splatMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      metricScale: !<float> 1.000000
+      brightness: 1.250000
+      spread: !<float> 80.000000
+      skipSorting: false
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input Asset.InternetModule internetModule
+    - // @input Asset.RemoteMediaModule remoteMediaModule
+    - // @input Asset.Material splatMaterial
+    - // @input SceneObject cameraObject
+    - "// @input float metricScale = 1 {\"hint\":\"Extra multiplier on SHARP's metric depth (1 = trust SHARP)\"}"
+    - '// @input float brightness = 1.25 {"hint":"RGB gain in the splat shader (additive display: brighter = more visible)"}'
+    - '// @input float spread = 80 {"hint":"Dissolve scatter distance in cm"}'
+    - '// @input bool skipSorting {"hint":"Skip the per-frame CPU depth sort (big perf win; slight blending error, mostly invisible on the additive SPECS display)"}'

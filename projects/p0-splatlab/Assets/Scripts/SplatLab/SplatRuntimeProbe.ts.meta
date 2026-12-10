@@ -1,0 +1,68 @@
+- !<AssetImportMetadata/516bc186-a101-4220-80dc-580a41ae143c>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 1e04cdb0-8d94-4137-8fb9-511b0f6079cd
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 1e04cdb0-8d94-4137-8fb9-511b0f6079cd
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 68acf40b-58e5-468c-bf72-2bbea1295d6c
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/68acf40b-58e5-468c-bf72-2bbea1295d6c>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 1ee42d9a-569b-4952-aeba-220fdafe352c
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    baseUrl: false
+    internetModule: false
+    remoteMediaModule: false
+    showLast: false
+    showTarget: false
+    staticAsset: false
+    tests: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - staticAsset: !<reference.GaussianSplattingAsset> 00000000-0000-0000-0000-000000000000
+      internetModule: !<reference.InternetModule> 00000000-0000-0000-0000-000000000000
+      remoteMediaModule: !<reference.RemoteMediaModule> 00000000-0000-0000-0000-000000000000
+      baseUrl: "http://localhost:8765/"
+      tests: !<string[]>
+        - "url:splatlab/cafe_splat_50k.ply"
+        - "bytes:splatlab/cafe_splat_50k.ply"
+        - "parse:splatlab/cafe_splat_50k.ply"
+      showLast: false
+      showTarget: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input Asset.GaussianSplattingAsset staticAsset
+    - // @input Asset.InternetModule internetModule
+    - // @input Asset.RemoteMediaModule remoteMediaModule
+    - '// @input string baseUrl = "http://localhost:8765/"'
+    - '// @input string[] tests = {"url:splatlab/cafe_splat_50k.ply","bytes:splatlab/cafe_splat_50k.ply","parse:splatlab/cafe_splat_50k.ply"}'
+    - // @input bool showLast
+    - // @input SceneObject showTarget

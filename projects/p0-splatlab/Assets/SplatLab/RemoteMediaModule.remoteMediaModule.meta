@@ -1,0 +1,16 @@
+- !<AssetImportMetadata/ce816630-a4c8-4012-a08c-f1fd5b2d5243>
+  ImportedAssetIds:
+    RemoteMediaModule: !<reference> b5b0e9b0-16cc-48e8-b8c3-dd6073c5240d
+  ImporterName: RemoteMediaModuleImporter
+  PrimaryAsset: !<reference> b5b0e9b0-16cc-48e8-b8c3-dd6073c5240d
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    {}
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
