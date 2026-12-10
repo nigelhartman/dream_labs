@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/f2243502-7257-4cb7-a822-79b92908f31d>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 39745971-86c0-40b7-810a-76cb1a2e9ca8
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 39745971-86c0-40b7-810a-76cb1a2e9ca8
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 0b67b7d4-ddef-40af-b880-ae51bf598db9
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/0b67b7d4-ddef-40af-b880-ae51bf598db9>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 605645a4-d57f-4c9c-9a4d-3de1d8a84b1d
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    bobAmplitudeCm: false
+    bobSpeed: false
+    uptimeText: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - uptimeText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+      bobAmplitudeCm: 1.500000
+      bobSpeed: 1.200000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input Component.Text uptimeText {"hint":"Second, smaller text line showing uptime"}'
+    - // @input float bobAmplitudeCm = 1.5
+    - // @input float bobSpeed = 1.2
