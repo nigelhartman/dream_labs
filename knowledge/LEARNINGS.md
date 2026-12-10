@@ -194,3 +194,15 @@ Template:
 ### Recording a Preview demo video
 - **Problem:** MCP `recordVideo` fails, and macOS `screencapture -R` uses logical points (screenshot coordinates are scaled), so regions came out offset.
 - **Fix:** Use the **record button in the Preview panel** (bottom right, red circle; click again to stop). It saves a full-resolution clip (1392×3184 at 15 s) to `$TMPDIR/LensStudio_*/video.mp4`. Copy it out immediately, because the temp folder is wiped.
+
+### SPECS won't connect at the venue (Thu 10 Dec)
+- **Problem:** Lens Studio sits at "SPECS Still Connecting…", and `adb connect <glasses-ip>:7777` hangs.
+- **Cause:**
+  - Developer Mode was off on the glasses.
+  - The venue Wi-Fi isolates clients: ARP resolves the glasses' IP, but ping and TCP fail.
+  - Separately, a stale `adb` server from another macOS user ("agent") held port 5037.
+- **Fix:**
+  - Turn on Developer Mode.
+  - Put the Mac and the glasses on the same **phone hotspot**.
+  - For your own adb, use `ADB_SERVER_SOCKET=tcp:localhost:5038 adb connect <ip>:7777` and accept the prompt on the glasses.
+  - Device ADB over Wi-Fi exists: SPECS app → dev options shows `ip:7777`.
