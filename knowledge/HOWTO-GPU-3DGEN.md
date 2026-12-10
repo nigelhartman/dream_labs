@@ -241,3 +241,12 @@ The input "photos" (`room.png`, `street.png`) were generated with SDXL-Turbo. Re
 - diffusers must stay at **0.36.0** in the WorldPatch image (0.39 → `QwenEmbedRope.forward() got multiple values for argument 'device'`).
 - PyAV 19 + faster-whisper's own decoder are incompatible (`metadata_errors`). We decode audio ourselves.
 - `/files/` and `outputs/` keep every capture. Clear them after the event (privacy).
+
+## Public HTTPS tunnel for the glasses (set up 10 Dec ~02:05)
+- Cloudflare **quick tunnel** on the GPU server: tmux `wp-tunnel`, `bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8188`,
+  log in `/root/experiments/specs-3dgen/tunnel.log`. **The URL changes on every restart** (`*.trycloudflare.com`), so re-read it from the log.
+- Auth: every path except `/health` needs `X-API-Key: <token>` or `?key=<token>` (verified publicly: 401 without, 200 with).
+  The token lives in `/root/experiments/specs-3dgen/.tunnel.env` (server, chmod 600) and in `.secrets/worldpatch.env` on the Mac
+  (gitignored, also contains WORLDPATCH_URL). Never commit it, and never paste it into chat or slides.
+- `start.sh` sources `.tunnel.env`. Gotcha: the script also passes `-e API_TOKEN=${API_TOKEN:-}`, which overrides `--env-file`. Restart = `./stop.sh && ./start.sh`.
+- In a Lens: `?key=` in the URL works for `RemoteMediaModule`/downloads, where custom headers aren't possible. Don't ship the token in a published Lens.

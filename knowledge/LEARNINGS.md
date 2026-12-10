@@ -158,3 +158,8 @@ Template:
 ### 2026-12-10 01:00 [preview] Gaussian splats: `.ply` imports natively and renders in Preview
 - `assetManager.importExternalFileAsync(absPly, new Editor.Path('Probes'), Editor.Model.ResultType.Auto)` → `GaussianSplattingAsset` (67 ms for 3000 splats); `scene obj.addComponent('GaussianSplattingVisual').asset = gs`; set `gs.scale = 100` if the file is in metres. Log: `sort path: CPU (GsplatSorter)`. .spz/.splat: convert to .ply first. No SPECS budget documented: test on device.
 - **Source:** p0-captest run 3 P5
+
+### 2026-12-10 02:05 [backend][security] Verify tunnel auth BEFORE exposing it
+- **Symptom:** After starting the cloudflared quick tunnel, unauthenticated requests got 200.
+- **Cause:** `docker run ... --env-file .tunnel.env ... -e API_TOKEN=${API_TOKEN:-}`: the later `-e` with an empty shell var overrode the env file.
+- **Fix:** Source the env file in start.sh (`set -a; . .tunnel.env; set +a`). Always test `curl 127.0.0.1:8188/jobs` → 401 locally before starting the tunnel.
