@@ -1647,7 +1647,7 @@
   ScriptInputs:
     "":
       diameter: 5.950000
-      towardViewerCm: 0.800000
+      towardViewerCm: 1.500000
       upCm: 0.500000
       editorFallback: true
   ScriptTypes:

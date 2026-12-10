@@ -27,6 +27,7 @@ export interface PatchRequest {
   audio?: Uint8Array // WAV; when present the server transcribes it (language below) and prefers that text
   maxSplats: number
   focalPx: number // 0 = let the server decide
+  jobId?: string // lets the lens poll /files/<jobId>_edited.jpg before the splat is ready
 }
 
 /** UTF-8 encode (no TextEncoder in the Lens runtime). */
@@ -106,6 +107,7 @@ export class PatchClient {
       {name: "max_depth_m", value: "10"}
     ]
     if (req.focalPx > 0) fields.push({name: "focal_px", value: req.focalPx.toFixed(2)})
+    if (req.jobId) fields.push({name: "job_id", value: req.jobId})
     const files = [{name: "image", filename: "capture.jpg", contentType: "image/jpeg", data: req.jpeg}]
     if (req.audio && req.audio.length > 0) {
       files.push({name: "audio", filename: "prompt.wav", contentType: "audio/wav", data: req.audio})

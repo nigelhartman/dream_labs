@@ -236,8 +236,11 @@ export class WPWristButton extends BaseScriptComponent {
       // only when the wrist is really turned towards the face (~<35 deg to show, hide beyond ~45 deg)
       const show = this.visible ? facing > 0.7 : facing > 0.82
       if (show) {
-        const up = back.cross(fwd).normalize() // 12 o'clock; 3 o'clock (crown) points to the fingers
-        const target = quat.lookAt(back, up)
+        // the wrist is usually rolled a bit away from the eyes: tilt the dial ~40 % of the way towards the face
+        const toEye = camPos.sub(wrist).normalize()
+        const n = back.uniformScale(0.6).add(toEye.uniformScale(0.4)).normalize()
+        const up = n.cross(fwd).normalize() // 12 o'clock; 3 o'clock (crown) points to the fingers
+        const target = quat.lookAt(n, up)
         const pos = wrist.add(back.uniformScale(this.towardViewerCm)).sub(fwd.uniformScale(this.upCm))
         if (!this.visible) {
           tr.setWorldPosition(pos)

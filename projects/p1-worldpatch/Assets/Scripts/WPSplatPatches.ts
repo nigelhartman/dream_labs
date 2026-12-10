@@ -16,9 +16,12 @@ export interface CapturePose {
   rotation: quat
 }
 
-interface Patch {
+export interface Patch {
   holder: SceneObject
   pivot: SceneObject
+  splatObj: SceneObject
+  vis: number // 0..1 visibility (portal distance fade): splats shrink into the patch centre
+  appliedVis: number
   burst: Sprite
   t0: number
   removing: boolean
@@ -95,14 +98,7 @@ export class WPSplatPatches extends BaseScriptComponent {
    * @param kx,ky lateral rescale = (fx_splat/W_splat)/(fx_cam/W_cam); 1 when the server used our focal length.
    * @param depthCm approximate depth of the patch centre in front of the camera (reveal pivot).
    */
-  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number, instant: boolean = false): void {
-    // Enforce the cap (remove oldest live patches first).
-    while (this.count >= Math.min(this.maxPatches, 1)) { // v1: one dream at a time
-      const oldest = this.patches.find((p) => !p.removing)
-      if (!oldest) break
-      this.beginRemove(oldest)
-    }
-
+  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number, instant: boolean = false, chime: boolean = true): Patch {
     const id = ++this.counter
     const holder = global.scene.createSceneObject("Patch" + id)
     holder.setParent(this.sceneObject)
@@ -130,15 +126,27 @@ export class WPSplatPatches extends BaseScriptComponent {
     const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
     burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
 
-    const patch = {holder, pivot, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false}
+    const patch: Patch = {holder, pivot, splatObj, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false}
     if (instant) {
       // the dream FX tiles already assembled it: appear at full size, no bloom
       pivot.getTransform().setLocalScale(vec3.one())
       burst.so.enabled = false
       patch.settled = true
+      patch.appliedVis = 1
     }
     this.patches.push(patch)
-    this.audio.play(1)
+    if (chime) this.audio.play(1)
+    return patch
+  }
+
+  /** Shrinks the patch away and destroys it. */
+  removePatch(p: Patch): void {
+    if (p && !p.removing) this.beginRemove(p)
+  }
+
+  /** 0..1 visibility (applied smoothly by the caller; here only scale + enable). */
+  setVisibility(p: Patch, v: number): void {
+    if (p) p.vis = Math.max(0, Math.min(1, v))
   }
 
   clearAll(): number {
@@ -165,19 +173,29 @@ export class WPSplatPatches extends BaseScriptComponent {
       let s: number
       if (p.removing) {
         const k = Math.min(1, (now - p.removeT0) / REMOVE_S)
-        s = Math.max(0.001, 1 - k * k)
+        s = Math.max(0.001, (1 - k * k) * Math.max(0.001, p.vis))
         if (k >= 1) {
           p.holder.destroy()
           this.patches.splice(i, 1)
           continue
         }
       } else {
-        if (p.settled) continue
+        if (p.settled) {
+          if (Math.abs(p.vis - p.appliedVis) < 0.002) continue
+          p.appliedVis = p.vis
+          const e = 1 - Math.pow(1 - p.vis, 2) // ease out
+          p.splatObj.enabled = p.vis > 0.01 // fully faded: stop rendering/sorting it
+          this.tmpScale.x = Math.max(0.001, e)
+          this.tmpScale.y = this.tmpScale.x
+          this.tmpScale.z = this.tmpScale.x
+          p.pivot.getTransform().setLocalScale(this.tmpScale)
+          continue
+        }
         const k = Math.min(1, (now - p.t0) / REVEAL_S)
         // easeOutBack-ish bloom from a seed at the patch centre
         const c1 = 1.4
         const c3 = c1 + 1
-        s = Math.max(0.001, 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2))
+        s = Math.max(0.001, (1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2)) * Math.max(0.001, p.vis))
         // burst: grows to ~patch size, fades out
         const b = Math.min(1, (now - p.t0) / 1.2)
         if (b < 1) {
@@ -194,6 +212,7 @@ export class WPSplatPatches extends BaseScriptComponent {
           // settled: exact final scale once, then skip further work
           p.pivot.getTransform().setLocalScale(vec3.one())
           p.settled = true
+          p.appliedVis = 1 // re-apply the current distance fade next frame
           continue
         }
       }

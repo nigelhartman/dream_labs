@@ -7,6 +7,7 @@ import {DreamFx, FxIntrinsics} from "./WPDreamFx"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
 import {PatchClient, PatchResponse} from "./WPPatchClient"
 import {CapturePose, WPSplatPatches} from "./WPSplatPatches"
+import {Portal, Portals} from "./WPPortals"
 import {WPStatusCard} from "./WPStatusCard"
 import {WristState, WPWristButton} from "./WPWristButton"
 
@@ -14,6 +15,7 @@ const SFX_PRESS: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_press.wav") 
 const SFX_STOP: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_listen_stop.wav") as AudioTrackAsset
 const USE_STILL_FIRST = true
 const STILL_SMALLER_SIDE = 1512 // ~2016x1512: 4x the pixels of the 756 stream, still quick to encode/upload
+const SFX_WHOOSH: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_whoosh.wav") as AudioTrackAsset
 const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wav") as AudioTrackAsset
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
 
@@ -48,6 +50,7 @@ interface Capture {
   encodeMs: number
   path: string // "stream" | "captureSession" | "preCapture"
   note: string // shown on the card, e.g. "(photo from start)"
+  portal?: Portal
 }
 
 interface PreCapture {
@@ -127,6 +130,8 @@ export class WPController extends BaseScriptComponent {
   private lastCamError = ""
   private capPath = ""
   private preCapture: PreCapture = null
+  private portals: Portals
+  private flowPortal: Portal = null
   private stillToken = 0
   private asrState = "off"
   private dbgNextT = 0
@@ -155,6 +160,7 @@ export class WPController extends BaseScriptComponent {
     this.makeSfx("press", SFX_PRESS, 0.7)
     this.makeSfx("stop", SFX_STOP, 0.7)
     this.makeSfx("shutter", SFX_SHUTTER, 0.9)
+    this.makeSfx("whoosh", SFX_WHOOSH, 1.0)
     this.makeSfx("error", SFX_ERROR, 0.6)
     this.createEvent("OnStartEvent").bind(() => this.onStart())
     this.createEvent("OnDestroyEvent").bind(() => this.stopAsr())
@@ -202,8 +208,14 @@ export class WPController extends BaseScriptComponent {
       }
     })
     this.fx = new DreamFx(this.sceneObject)
+    this.portals = new Portals(this.sceneObject)
+    this.portals.applyVis = (p) => {
+      if (p.patch) this.patches.setVisibility(p.patch, p.vis)
+    }
+    this.portals.onSwipe = (p) => this.swipeDesign(p)
     this.createEvent("UpdateEvent").bind(() => {
       this.fx.update()
+      this.portals.update(this.camTr)
       this.updateDebug()
       this.pumpMic()
     })
@@ -276,6 +288,7 @@ export class WPController extends BaseScriptComponent {
   private clearAll(): void {
     const n = this.patches.clearAll()
     if (this.fx) this.fx.clear()
+    if (this.portals) this.portals.clear()
     print(TAG + " clear all (" + n + " patches)")
     this.play("stop")
     if (this.phase === Phase.Idle || this.phase === Phase.Done || this.phase === Phase.Error) {
@@ -456,9 +469,16 @@ export class WPController extends BaseScriptComponent {
         this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
         return
       }
-      // new dream on its way: the previous one makes room right away
-      const removed = this.patches.clearAll()
-      if (removed > 0) print(TAG + " removed previous dream (" + removed + ")")
+      // Standing in a portal: re-dream its original photo. Otherwise: open a new portal here.
+      const camPos = this.camTr.getWorldPosition()
+      const inPortal = this.portals.inside(camPos)
+      const reuse = inPortal && inPortal.photo ? inPortal : null
+      this.flowPortal = reuse ? reuse : this.portals.create(camPos)
+      if (this.flowPortal.patch) {
+        // the portal's current dream makes room right away for the new one
+        this.patches.removePatch(this.flowPortal.patch)
+        this.flowPortal.patch = null
+      }
       this.pendingDefault = false
       this.pendingPrompt = transcript
       print(TAG + " prompt: \"" + this.pendingPrompt + "\"")
@@ -467,7 +487,10 @@ export class WPController extends BaseScriptComponent {
       this.card.showPrompt(this.pendingPrompt, false)
       this.card.setDockLabel("\u2026")
       this.fx.caption(this.camTr, "\u201c" + this.pendingPrompt + "\u201d")
-      this.runCapture(this.flowId, asrStopped)
+      if (reuse) {
+        print(TAG + " re-dreaming portal #" + reuse.id + " photo (" + reuse.designs.length + " designs so far)")
+        this.reusePortalPhoto(reuse)
+      } else this.runCapture(this.flowId, asrStopped)
     }
     if (this.currentTranscript().length >= 2) go()
     else {
@@ -476,6 +499,49 @@ export class WPController extends BaseScriptComponent {
       this.wrist.setState(WristState.Busy)
       this.withTimeout(asrStopped, 1.5, "asr").catch(() => {}).then(() => go())
     }
+  }
+
+  /** New prompt inside a portal: same photo and pose as the portal's first dream, no countdown. */
+  private reusePortalPhoto(p: Portal): void {
+    const ph = p.photo
+    this.fx.hideCaption()
+    this.play("shutter")
+    if (ph.snapshot) this.fx.showPhoto(ph.snapshot, ph.pose, ph.texH / Math.max(1, ph.texW))
+    const now = getTime()
+    const cap: Capture = {
+      jpeg: ph.jpeg,
+      snapshot: ph.snapshot,
+      pose: ph.pose,
+      poseSource: ph.poseSource + " (portal #" + p.id + ")",
+      texW: ph.texW,
+      texH: ph.texH,
+      fxCam: ph.fxCam,
+      prompt: this.pendingPrompt,
+      audio: this.pendingAudio,
+      tPress2: this.tPress2,
+      tShutter: now,
+      snapMs: 0,
+      encodeMs: 0,
+      path: "portal",
+      note: "",
+      portal: p
+    }
+    this.lastCapture = cap
+    this.upload(cap)
+  }
+
+  /** Right-to-left swipe inside a portal: show its next design. */
+  private swipeDesign(p: Portal): void {
+    const busy = this.phase === Phase.Listening || this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
+    if (busy || p.designs.length < 2 || !p.photo) return
+    p.current = (p.current + 1) % p.designs.length
+    const d = p.designs[p.current]
+    if (p.patch) this.patches.removePatch(p.patch)
+    p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, false, false)
+    this.patches.setVisibility(p.patch, p.vis)
+    this.play("whoosh")
+    this.fx.caption(this.camTr, (p.current + 1) + "/" + p.designs.length + "  \u201c" + d.prompt + "\u201d", 2.5)
+    print(TAG + " portal #" + p.id + " -> design " + (p.current + 1) + "/" + p.designs.length)
   }
 
   private stillWaiting(flow: number): boolean {
@@ -840,7 +906,15 @@ export class WPController extends BaseScriptComponent {
         snapMs,
         encodeMs: (getTime() - tEnc) * 1000,
         path,
-        note
+        note,
+        portal: this.flowPortal
+      }
+      if (this.flowPortal && !this.flowPortal.photo) {
+        let keep = snap // own copy: the capture-session texture may be released later
+        try {
+          if (snap) keep = ProceduralTextureProvider.createFromTexture(snap)
+        } catch (e) {}
+        this.flowPortal.photo = {jpeg, snapshot: keep, pose, poseSource: source, texW: w, texH: h, fxCam: cap.fxCam}
       }
       this.lastCapture = cap
       print(TAG + " jpeg " + (jpeg.length / 1024).toFixed(0) + " KB, snapshot " + snapMs.toFixed(0) + " ms, encode " + cap.encodeMs.toFixed(0) + " ms")
@@ -888,9 +962,31 @@ export class WPController extends BaseScriptComponent {
     const tPost = getTime()
     let json: PatchResponse
     let uploadBytes = 0
+    const jobId = "wp" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e9).toString(36)
+    let gotEarly = false
+    // Gemini finishes well before the splat: poll for the edited image and show it in the waves right away.
+    const poll = async () => {
+      const t0 = getTime()
+      while (!gotEarly && myFlow === this.flowId && this.phase === Phase.Uploading && getTime() - t0 < SERVER_TIMEOUT_S) {
+        await this.delay(0.8)
+        if (myFlow !== this.flowId || this.phase !== Phase.Uploading) return
+        try {
+          const tex = await this.loadRemoteTexture("/files/" + jobId + "_edited.jpg")
+          if (tex && myFlow === this.flowId && this.fx.busy) {
+            this.fx.setTexture(tex)
+            gotEarly = true
+            this.play("press")
+            print(TAG + " edited image shown early after " + (getTime() - tPost).toFixed(1) + " s")
+          }
+        } catch (e) {
+          // not there yet (404) -> keep polling
+        }
+      }
+    }
+    poll()
     try {
       const r = await this.withTimeout(
-        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, focalPx: cap.fxCam}),
+        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, focalPx: cap.fxCam, jobId}),
         SERVER_TIMEOUT_S,
         "The dream server did not answer within " + SERVER_TIMEOUT_S + " s."
       )
@@ -908,7 +1004,7 @@ export class WPController extends BaseScriptComponent {
     this.phase = Phase.Loading
     this.card.setStage("Downloading")
     const tDl = getTime()
-    const editedTexP: Promise<Texture> = json.edited_jpg_url ? this.loadRemoteTexture(json.edited_jpg_url) : Promise.resolve(null)
+    const editedTexP: Promise<Texture> = json.edited_jpg_url && !gotEarly ? this.loadRemoteTexture(json.edited_jpg_url) : Promise.resolve(null)
     let bytes: Uint8Array
     try {
       bytes = await this.withTimeout(this.client.downloadBytes(json.spz_url), 45, "Splat download timed out.")
@@ -962,7 +1058,15 @@ export class WPController extends BaseScriptComponent {
     } else {
       this.fx.clear()
     }
-    this.patches.addPatch(asset, cap.pose, kx, ky, depthCm, instant)
+    const patch = this.patches.addPatch(asset, cap.pose, kx, ky, depthCm, instant)
+    if (cap.portal) {
+      const pt = cap.portal
+      if (pt.patch) this.patches.removePatch(pt.patch)
+      pt.patch = patch
+      pt.addDesign({asset, kx, ky, depthCm, prompt: json.prompt || cap.prompt})
+      this.patches.setVisibility(patch, pt.vis)
+      print(TAG + " portal #" + pt.id + " now has " + pt.designs.length + " design(s)")
+    }
     if (json.prompt && json.prompt !== cap.prompt) {
       print(TAG + " server heard (en): \"" + json.prompt + "\" (device: \"" + cap.prompt + "\")")
       cap.prompt = json.prompt
@@ -1002,6 +1106,10 @@ export class WPController extends BaseScriptComponent {
   }
 
   private fail(msg: string): void {
+    if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) {
+      this.portals.remove(this.flowPortal) // nothing was dreamed here: no empty circle
+      this.flowPortal = null
+    }
     if (this.fx) {
       this.fx.cancelCountdown()
       this.fx.clear()
