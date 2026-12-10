@@ -20,7 +20,8 @@ export interface Patch {
   holder: SceneObject
   pivot: SceneObject
   splatObj: SceneObject
-  vis: number // 0..1 visibility (portal distance fade): splats shrink into the patch centre
+  vis: number // 0..1 visibility (portal distance fade): splats fade out at real size (material opacity)
+  mat: Material // own material clone, so each dream fades independently
   appliedVis: number
   burst: Sprite
   t0: number
@@ -119,14 +120,15 @@ export class WPSplatPatches extends BaseScriptComponent {
     st.setLocalRotation(quat.fromEulerAngles(Math.PI, 0, 0))
     st.setLocalScale(new vec3(100 * kx, 100 * ky, 100))
     const vis = splatObj.createComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
-    vis.mainMaterial = SPLAT_MAT
+    const mat = SPLAT_MAT.clone()
+    vis.mainMaterial = mat
     vis.asset = asset
 
     // Glow burst at the bloom centre (faces back toward the capture camera).
     const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
     burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
 
-    const patch: Patch = {holder, pivot, splatObj, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false}
+    const patch: Patch = {holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false}
     if (instant) {
       // the dream FX tiles already assembled it: appear at full size, no bloom
       pivot.getTransform().setLocalScale(vec3.one())
@@ -160,6 +162,17 @@ export class WPSplatPatches extends BaseScriptComponent {
     return n
   }
 
+  private opacityWarned = false
+
+  private setOpacity(p: Patch, a: number): void {
+    try {
+      p.mat.mainPass.opacity = Math.max(0, Math.min(1, a))
+    } catch (e) {
+      if (!this.opacityWarned) print("[WP] splat opacity not settable: " + e)
+      this.opacityWarned = true
+    }
+  }
+
   private beginRemove(p: Patch): void {
     p.removing = true
     p.removeT0 = getTime()
@@ -173,7 +186,8 @@ export class WPSplatPatches extends BaseScriptComponent {
       let s: number
       if (p.removing) {
         const k = Math.min(1, (now - p.removeT0) / REMOVE_S)
-        s = Math.max(0.001, (1 - k * k) * Math.max(0.001, p.vis))
+        s = 1 - 0.15 * k * k // keep (almost) real size; the fade does the work
+        this.setOpacity(p, (1 - k) * (1 - k) * p.vis)
         if (k >= 1) {
           p.holder.destroy()
           this.patches.splice(i, 1)
@@ -183,19 +197,16 @@ export class WPSplatPatches extends BaseScriptComponent {
         if (p.settled) {
           if (Math.abs(p.vis - p.appliedVis) < 0.002) continue
           p.appliedVis = p.vis
-          const e = 1 - Math.pow(1 - p.vis, 2) // ease out
           p.splatObj.enabled = p.vis > 0.01 // fully faded: stop rendering/sorting it
-          this.tmpScale.x = Math.max(0.001, e)
-          this.tmpScale.y = this.tmpScale.x
-          this.tmpScale.z = this.tmpScale.x
-          p.pivot.getTransform().setLocalScale(this.tmpScale)
+          this.setOpacity(p, p.vis * p.vis * (3 - 2 * p.vis)) // smoothstep: soft start and end
           continue
         }
         const k = Math.min(1, (now - p.t0) / REVEAL_S)
         // easeOutBack-ish bloom from a seed at the patch centre
         const c1 = 1.4
         const c3 = c1 + 1
-        s = Math.max(0.001, (1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2)) * Math.max(0.001, p.vis))
+        s = Math.max(0.001, 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2))
+        this.setOpacity(p, p.vis)
         // burst: grows to ~patch size, fades out
         const b = Math.min(1, (now - p.t0) / 1.2)
         if (b < 1) {

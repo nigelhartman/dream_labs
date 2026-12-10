@@ -322,3 +322,36 @@ Template:
 ### Type-check a Lens project without the Lens Studio MCP (p1-worldpatch, 2026-12-10)
 - **Problem:** no `lens-studio` MCP in the session, so no compile through Lens Studio.
 - **Fix:** run `npx -y -p typescript@5 tsc -p . --noEmit --experimentalDecorators` in the project folder, then drop the TS1238/TS1240 lines. Those decorator errors are noise outside LS; every other error is real. Then confirm in LS anyway.
+
+### CaptureSession still photo crashes the lens on SPECS; device ASR returns empty (2026-12-10, p1)
+- **Problem:** v2.8 crashed natively right after the prompt caption, before the 2D photo. No JS exception, and the glasses then hang in the main menu.
+  - Separately, the on-device ASR returned "" every time, so the new "nothing understood → try again" check blocked every dream.
+- **Cause:** the CaptureSession still path (still-first capture) is untested on device. Disabling it (`USE_STILL_FIRST=false`, back to the stream frame) fixed the crash.
+  - The ASR transcript is empty on device (here on the hotspot); the server Whisper had been doing the work all along.
+- **Fix:**
+  - Capture with the stream frame.
+  - With an empty device transcript, still upload the recording. The server returns 422 only if Whisper is empty too, and the app then shows "try again".
+- **Debug tip:**
+  - Live logs: `adb connect <ip>:7777`, then `adb shell specs --no-pager logs --source all --follow`. No pipes/quotes inside `adb shell`.
+  - Logs are cleared on reboot.
+  - Lens Studio's logger only shows the first line when Mac and glasses aren't on the same Wi-Fi.
+
+### Splat fade, depth cut-off and portal wipes (2026-12-10, p1)
+- **Fade:** scaling the splat pivot to "fade" looks wrong in AR, because it breaks the real-world scale. Instead, `Gaussian Splatting.graphShader` now has an `opacity` float param (GSplat Color × opacity, premultiplied blend), and each patch uses `SPLAT_MAT.clone()`.
+  - The material needs the property, otherwise it defaults to 0 and the splats are invisible: add `opacity: {typeIdx: 1, value: 1}` under Properties in `WP_Splat.mat`.
+- **Holes in dreams far away:** the lens sent `max_depth_m=10`, so in a big hall the back half of a playground (7–15 m) was cut away.
+  - Diagnose with the job's `depth_grid` vs `_mask.png`: empty cells inside the mask = depth-cut. Now 30 m.
+- **Lost portals:** a quick tap (<0.35 s) on the watch called `clearAll()`, which also removed the portals. Accidental wrist taps did this, so the next dream took a new photo. The quick tap now only cancels.
+
+### Live wake-phrase ASR with Parakeet on the GPU server (2026-12-10, p1)
+- **Route:** `POST /transcribe` with `live_session=<id>` (+ `busy=1`, `reset=1`) and `audio` = raw s16le 16 kHz mono chunk (~0.5 s).
+  - Returns `{state, partial, event: wake|dream|cancel|null, text, rms, ms}`.
+  - It reuses the route the 8188 proxy already forwards, so no proxy restart is needed.
+- **Model:** `nvidia/parakeet-ctc-1.1b` via `transformers` 4.57 `ParakeetForCTC`, fp16, no NeMo.
+  - Loads in ~7 s once cached.
+  - Lower-case output without punctuation; the wake regex expects that.
+- **Wake and end:** energy VAD; idle = only when there was speech in the last 4 s. Ends after ≥2 words + 1.3 s of silence; cancels after 7 s without words.
+- **Latency:**
+  - Warm: ~30–70 ms per chunk on the server, but ~600–900 ms during the first minute after a restart, while the other models load.
+  - Mac → cloudflared tunnel round trip ~650 ms median. The lens should pipeline: send the next chunk (with everything collected meanwhile) when the response arrives.
+- **Locking:** its own lock. `/patch` holds `_lock` for ~30 s, so live ASR must not share it.

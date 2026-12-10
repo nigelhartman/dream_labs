@@ -6,7 +6,7 @@ import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProv
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
 import {DreamLife} from "./WPDreamLife"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
-import {PatchClient, PatchResponse} from "./WPPatchClient"
+import {PatchClient, PatchResponse, buildMultipart} from "./WPPatchClient"
 import {CapturePose, Patch, WPSplatPatches} from "./WPSplatPatches"
 import {Portal, Portals} from "./WPPortals"
 import {WPStatusCard} from "./WPStatusCard"
@@ -14,16 +14,21 @@ import {WristState, WPWristButton} from "./WPWristButton"
 
 const SFX_PRESS: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_press.wav") as AudioTrackAsset
 const SFX_STOP: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_listen_stop.wav") as AudioTrackAsset
-const USE_STILL_FIRST = true
+const USE_STILL_FIRST = false // v2.9.1: the CaptureSession still crashed the lens natively on device (12-10); stream frame path is proven
 const STILL_SMALLER_SIDE = 1512 // ~2016x1512: 4x the pixels of the 756 stream, still quick to encode/upload
 const SFX_WHOOSH: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_whoosh.wav") as AudioTrackAsset
 const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wav") as AudioTrackAsset
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
+const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
+// Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
+// a pause ends it, then a 5 s countdown takes the photo.
+const LIVE_MODE = true
+const LIVE_CHUNK_S = 0.5
 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
-const CAPTURE_DELAY_S = 3.0 // countdown ring: time to look at the spot
+const CAPTURE_DELAY_S = 5.0 // countdown ring: lower your arms, look at the spot, hold still
 const SERVER_TIMEOUT_S = 120
-const MAX_SPLATS = 500000 // device perf; server keeps only changed pixels (change mask)
+const MAX_SPLATS = 300000 // device perf (313k ran OK 12-10); server thins evenly per pixel cell, keeps only changed pixels
 
 enum Phase {
   Idle,
@@ -176,6 +181,7 @@ export class WPController extends BaseScriptComponent {
     this.makeSfx("shutter", SFX_SHUTTER, 0.9)
     this.makeSfx("whoosh", SFX_WHOOSH, 1.0)
     this.makeSfx("error", SFX_ERROR, 0.6)
+    this.makeSfx("tutorial", SFX_TUTORIAL, 1.0)
     this.createEvent("OnStartEvent").bind(() => this.onStart())
     this.createEvent("OnDestroyEvent").bind(() => this.stopAsr())
   }
@@ -199,7 +205,7 @@ export class WPController extends BaseScriptComponent {
   }
 
   private onStart(): void {
-    for (const k in this.sfx) this.sfx[k].playbackMode = Audio.PlaybackMode.LowLatency
+    for (const k in this.sfx) this.sfx[k].playbackMode = k === "tutorial" ? Audio.PlaybackMode.LowPower : Audio.PlaybackMode.LowLatency
     const finder = WorldCameraFinderProvider.getInstance()
     this.camTr = finder.getTransform()
     this.renderCam = finder.getComponent()
@@ -233,13 +239,14 @@ export class WPController extends BaseScriptComponent {
     this.portals.applyVis = (p) => {
       if (p.patch) this.patches.setVisibility(p.patch, p.vis)
     }
-    this.portals.onSwipe = (p) => this.swipeDesign(p)
+    this.portals.onSwipe = (p, dir) => this.swipeDesign(p, dir)
+    this.portals.blockSwipe = () => this.phase === Phase.Listening || this.wristHeld
     this.createEvent("UpdateEvent").bind(() => {
-      this.fx.update()
-      this.life.update(this.camTr)
-      this.portals.update(this.camTr)
-      this.updateDebug()
-      this.pumpMic()
+      this.guard("fx", () => this.fx.update())
+      this.guard("life", () => this.life.update(this.camTr))
+      this.guard("portals", () => this.portals.update(this.camTr))
+      this.guard("debug", () => this.updateDebug())
+      this.guard("mic", () => this.pumpMic())
     })
     if (this.micTrack) {
       try {
@@ -253,6 +260,171 @@ export class WPController extends BaseScriptComponent {
       }
     }
     print(TAG + " ready (editor=" + this.isEditor + ", server configured=" + (WORLDPATCH_URL.length > 8) + ")")
+    if (LIVE_MODE) {
+      this.wrist.getSceneObject().enabled = false // no watch in live mode: voice only
+      this.startLive()
+      if (!(this.isEditor && this.autoTestInEditor)) this.after(1.5, () => this.playTutorial())
+    }
+  }
+
+  // ---------------------------------------------------------------- live voice ("I dream of ...")
+
+  private liveOn = false
+  private liveSession = ""
+  private liveQueue: Float32Array[] = []
+  private liveSamples = 0
+  private liveInFlight = false
+  private liveErrors = 0
+  private liveSeq = 0
+  private liveWakeT = 0
+
+  private startLive(): void {
+    if (!this.mic) {
+      print(TAG + " live mode: no microphone")
+      return
+    }
+    this.liveSession = "live-" + Math.floor(Math.random() * 1e9).toString(36) + Date.now().toString(36)
+    try {
+      this.mic.start()
+      this.micOn = true
+      this.liveOn = true
+      print(TAG + " live listening on (session " + this.liveSession + ")")
+    } catch (e) {
+      print(TAG + " live mic start failed: " + e)
+    }
+  }
+
+  /** Busy = a dream is being captured / generated: the server keeps quiet meanwhile. */
+  private liveBusy(): boolean {
+    // also while the tutorial talks: its own "I dream of" must not wake us through the mic
+    return this.tutorialOn || this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
+  }
+
+  /** Called every frame: sends ~0.5 s PCM chunks, one request at a time. */
+  private pumpLive(): void {
+    if (!this.liveOn || this.liveInFlight) return
+    if (this.liveSamples < this.micRate * LIVE_CHUNK_S) return
+    // after a slow round trip, send at most the last 3 s
+    while (this.liveSamples > this.micRate * 3 && this.liveQueue.length > 1) this.liveSamples -= this.liveQueue.shift().length
+    const n = this.liveSamples
+    const pcm = new Uint8Array(n * 2)
+    const dv = new DataView(pcm.buffer)
+    let o = 0
+    for (const c of this.liveQueue) {
+      for (let i = 0; i < c.length; i++) {
+        const v = Math.max(-1, Math.min(1, c[i]))
+        dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+        o += 2
+      }
+    }
+    this.liveQueue = []
+    this.liveSamples = 0
+    this.liveInFlight = true
+    this.sendLive(pcm)
+      .catch((e) => {
+        this.liveErrors++
+        if (this.liveErrors <= 3 || this.liveErrors % 20 === 0) print(TAG + " live chunk failed (" + this.liveErrors + "): " + e)
+      })
+      .then(() => (this.liveInFlight = false))
+  }
+
+  private async sendLive(pcm: Uint8Array): Promise<void> {
+    const mp = buildMultipart(
+      [
+        {name: "live_session", value: this.liveSession},
+        {name: "busy", value: this.liveBusy() ? "1" : "0"},
+        {name: "seq", value: String(this.liveSeq++)}
+      ],
+      [{name: "audio", filename: "chunk.pcm", contentType: "application/octet-stream", data: pcm}]
+    )
+    const resp = await this.internet.fetch(this.client.resolve("/transcribe"), {
+      method: "POST",
+      body: mp.body,
+      headers: {"Content-Type": mp.contentType, "X-API-Key": WORLDPATCH_KEY, Accept: "application/json"}
+    })
+    const text = await resp.text()
+    if (resp.status !== 200) throw new Error("HTTP " + resp.status + ": " + text.substring(0, 120))
+    this.liveErrors = 0
+    this.onLive(JSON.parse(text))
+  }
+
+  private onLive(j: {state: string; partial: string; event: string; text: string}): void {
+    if (this.liveBusy()) return
+    if (j.event === "wake") {
+      print(TAG + " live: wake")
+      this.liveWakeT = getTime()
+      this.flowId++
+      this.phase = Phase.Listening
+      this.committed = ""
+      this.partial = ""
+      this.play("press")
+      this.stopTutorial()
+      this.ensureCamera()
+      this.capPath = ""
+      this.framesAtPress1 = this.frameCount
+      this.fx.caption(this.camTr, "\u2728 I\u2019m listening\u2026 describe your dream")
+      return
+    }
+    if (this.phase === Phase.Listening && j.state === "dream" && j.partial) {
+      this.partial = j.partial
+      this.fx.caption(this.camTr, "\u2728 \u201c" + j.partial + "\u201d")
+    }
+    if (j.event === "dream" && this.phase === Phase.Listening) {
+      const t = (j.text || "").trim()
+      print(TAG + " live: dream \"" + t + "\" (" + (getTime() - this.liveWakeT).toFixed(1) + " s after wake)")
+      if (t.length < 2) {
+        this.liveTryAgain()
+        return
+      }
+      this.tPress2 = getTime()
+      this.framesAtPress2 = this.frameCount
+      this.pendingAudio = null
+      this.play("stop")
+      this.guard("prompt", () => this.beginDream(t, Promise.resolve()))
+      return
+    }
+    if (j.event === "cancel" && this.phase === Phase.Listening) this.liveTryAgain()
+  }
+
+  private liveTryAgain(): void {
+    print(TAG + " live: nothing understood after wake")
+    this.phase = Phase.Idle
+    this.play("error")
+    this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 say \u201cI dream of \u2026\u201d and your dream", 4)
+  }
+
+  // ---------------------------------------------------------------- tutorial
+
+  private tutorialOn = false
+
+  private playTutorial(): void {
+    if (this.phase !== Phase.Idle) return
+    this.tutorialOn = true
+    this.play("tutorial")
+    // captions roughly in sync with the ElevenLabs voice (~25.7 s; re-time if scripts/gen-tutorial-voice.sh changes)
+    const lines: [number, string, number][] = [
+      [0, "Welcome to Dream Labs", 3.7],
+      [3.7, "Look at any place and say\n\u201cI dream of \u2026\u201d", 6.3],
+      [10, "When you stop talking,\nhold still for 5 seconds", 5.5],
+      [15.5, "Step out of the glowing circle to leave it,\nstep back in to return", 6.2],
+      [21.7, "Pinch and drag to flip\nthrough your dreams", 4]
+    ]
+    for (const [t, text, d] of lines) {
+      this.after(t, () => {
+        if (this.tutorialOn && this.phase === Phase.Idle) this.fx.caption(this.camTr, text, d)
+      })
+    }
+    this.after(26.5, () => (this.tutorialOn = false))
+  }
+
+  private stopTutorial(): void {
+    if (!this.tutorialOn) return
+    this.tutorialOn = false
+    const a = this.sfx["tutorial"]
+    try {
+      if (a && a.isPlaying()) a.stop(true)
+    } catch (e) {}
+    this.fx.hideCaption()
   }
 
   /** Editor-only: press, wait 3 s, press again (same path as a click). Re-armed after each Done/Error. */
@@ -284,24 +456,28 @@ export class WPController extends BaseScriptComponent {
     }
   }
 
+  private wristHeld = false
+
   private onWristDown(src: string): void {
+    this.wristHeld = true
     print(TAG + " wrist down via " + src + " in phase " + Phase[this.phase])
     if (this.phase === Phase.Idle || this.phase === Phase.Done || this.phase === Phase.Error) this.startListening()
     else this.play("press") // busy
   }
 
   private onWristUp(held: number): void {
+    this.wristHeld = false
     print(TAG + " wrist up after " + held.toFixed(2) + " s in phase " + Phase[this.phase])
     if (this.phase !== Phase.Listening) return
     if (held < 0.35 && this.currentTranscript().length === 0) {
-      // quick tap: cancel listening and clear the current dream
+      // quick (often accidental) tap: just cancel listening. Never clears dreams/portals any more.
+      print(TAG + " quick tap -> cancel listening")
       this.flowId++
       this.stopAsr()
       this.stopMic()
       this.phase = Phase.Idle
       this.wrist.setState(WristState.Idle)
-      this.clearAll()
-      this.fx.caption(this.camTr, "Hold the wrist button and speak your dream", 2.5)
+      this.fx.caption(this.camTr, "Hold the watch and speak your dream", 2.5)
       return
     }
     this.stopListening()
@@ -415,7 +591,14 @@ export class WPController extends BaseScriptComponent {
     if (!this.micBuf || this.micBuf.length !== n) this.micBuf = new Float32Array(n)
     const shape = this.mic.getAudioFrame(this.micBuf)
     const got = Math.floor(shape.x)
-    if (got <= 0 || this.micSamples > this.micRate * 30) return
+    if (got <= 0) return
+    if (this.liveOn) {
+      this.liveQueue.push(this.micBuf.slice(0, got))
+      this.liveSamples += got
+      this.pumpLive()
+      return
+    }
+    if (this.micSamples > this.micRate * 30) return
     this.micChunks.push(this.micBuf.slice(0, got))
     this.micSamples += got
     let sq = 0
@@ -425,7 +608,7 @@ export class WPController extends BaseScriptComponent {
 
   /** Stops recording and returns a 16-bit mono WAV, or null if nothing usable was recorded. */
   private stopMic(): Uint8Array {
-    if (!this.micOn || !this.mic) return null
+    if (!this.micOn || !this.mic || this.liveOn) return null
     this.pumpMic()
     try {
       this.mic.stop()
@@ -480,11 +663,16 @@ export class WPController extends BaseScriptComponent {
     this.pendingAudio = this.stopMic()
     this.play("stop")
     const flow = this.flowId
-    const go = () => {
+    const go = () => this.guard("prompt", goInner)
+    const goInner = () => {
       if (flow !== this.flowId) return
       let transcript = this.currentTranscript()
       if (transcript.length < 2 && this.isEditor && this.autoTestInEditor) transcript = DEFAULT_PROMPT // Preview test has no speech
-      if (transcript.length < 2) {
+      if (transcript.length < 2 && this.pendingAudio) {
+        // the glasses' ASR heard nothing (offline / noisy), but we recorded the voice: let the server's Whisper try
+        print(TAG + " device ASR empty, sending the recording to the server ASR")
+        transcript = ""
+      } else if (transcript.length < 2) {
         // nothing understood: don't dream anything, keep the current dream, ask again
         print(TAG + " no words understood -> try again")
         this.phase = Phase.Error
@@ -492,28 +680,7 @@ export class WPController extends BaseScriptComponent {
         this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
         return
       }
-      // Standing in a portal: re-dream its original photo. Otherwise: open a new portal here.
-      const camPos = this.camTr.getWorldPosition()
-      const inPortal = this.portals.inside(camPos)
-      const reuse = inPortal && inPortal.photo ? inPortal : null
-      this.flowPortal = reuse ? reuse : this.portals.create(camPos)
-      if (this.flowPortal.patch) {
-        // the portal's current dream makes room right away for the new one
-        this.patches.removePatch(this.flowPortal.patch)
-        this.flowPortal.patch = null
-      }
-      this.pendingDefault = false
-      this.pendingPrompt = transcript
-      print(TAG + " prompt: \"" + this.pendingPrompt + "\"")
-      this.phase = Phase.WaitingCapture
-      this.wrist.setState(WristState.Busy)
-      this.card.showPrompt(this.pendingPrompt, false)
-      this.card.setDockLabel("\u2026")
-      this.fx.caption(this.camTr, "\u201c" + this.pendingPrompt + "\u201d")
-      if (reuse) {
-        print(TAG + " re-dreaming portal #" + reuse.id + " photo (" + reuse.designs.length + " designs so far)")
-        this.reusePortalPhoto(reuse)
-      } else this.runCapture(this.flowId, asrStopped)
+      this.beginDream(transcript, asrStopped)
     }
     if (this.currentTranscript().length >= 2) go()
     else {
@@ -524,12 +691,45 @@ export class WPController extends BaseScriptComponent {
     }
   }
 
+  /** Shared dream start (push-to-talk or live "I dream of ..."): portal choice, caption, capture or portal photo. */
+  private beginDream(transcript: string, asrStopped: Promise<void>): void {
+    // Standing in a portal: re-dream its original photo. Otherwise: open a new portal here.
+    const camPos = this.camTr.getWorldPosition()
+    const inPortal = this.portals.inside(camPos)
+    const reuse = inPortal && inPortal.photo ? inPortal : null
+    print(TAG + " portals: " + this.portals.describe(camPos) + " -> " + (reuse ? "reuse #" + reuse.id : inPortal ? "in #" + inPortal.id + " but no photo yet -> new" : "new portal"))
+    this.flowPortal = reuse ? reuse : this.portals.create(camPos)
+    if (this.flowPortal.patch) {
+      // the portal's current dream makes room right away for the new one
+      this.patches.removePatch(this.flowPortal.patch)
+      this.flowPortal.patch = null
+    }
+    this.pendingDefault = false
+    this.pendingPrompt = transcript
+    print(TAG + " prompt: \"" + this.pendingPrompt + "\"")
+    this.phase = Phase.WaitingCapture
+    this.wrist.setState(WristState.Busy)
+    this.card.showPrompt(this.pendingPrompt, false)
+    this.card.setDockLabel("\u2026")
+    const said = this.pendingPrompt ? "\u201c" + this.pendingPrompt + "\u201d" : "\u2026listening to your recording"
+    this.fx.caption(this.camTr, reuse ? said : said + "\nLower your arms and hold still \u2014 photo in 5 s")
+    if (reuse) {
+      print(TAG + " re-dreaming portal #" + reuse.id + " photo (" + reuse.designs.length + " designs so far)")
+      this.reusePortalPhoto(reuse)
+    } else this.runCapture(this.flowId, asrStopped)
+  }
+
   /** New prompt inside a portal: same photo and pose as the portal's first dream, no countdown. */
   private reusePortalPhoto(p: Portal): void {
     const ph = p.photo
     this.fx.hideCaption()
     this.play("shutter")
-    if (ph.snapshot) this.fx.showPhoto(ph.snapshot, ph.pose, ph.texH / Math.max(1, ph.texW))
+    try {
+      if (ph.snapshot) this.fx.showPhoto(ph.snapshot, ph.pose, ph.texH / Math.max(1, ph.texW))
+    } catch (e) {
+      print(TAG + " portal photo unavailable, dreaming without the photo animation: " + e)
+      this.fx.clear()
+    }
     const now = getTime()
     const cap: Capture = {
       jpeg: ph.jpeg,
@@ -550,14 +750,15 @@ export class WPController extends BaseScriptComponent {
       portal: p
     }
     this.lastCapture = cap
-    this.upload(cap)
+    this.upload(cap).catch((e) => this.showErr("dream", e))
   }
 
-  /** Right-to-left swipe inside a portal: show its next design. */
-  private swipeDesign(p: Portal): void {
+  /** Pinch-drag inside a portal: dir -1 (left) = next design, +1 (right) = previous. */
+  private swipeDesign(p: Portal, dir: number): void {
     const busy = this.phase === Phase.Listening || this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
     if (busy || p.designs.length < 2 || !p.photo) return
-    p.current = (p.current + 1) % p.designs.length
+    // drag left = next design (content slides in from the right), drag right = previous
+    p.current = (p.current + (dir < 0 ? 1 : -1) + p.designs.length) % p.designs.length
     const d = p.designs[p.current]
     if (p.patch) this.patches.removePatch(p.patch)
     p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, false, false)
@@ -576,7 +777,11 @@ export class WPController extends BaseScriptComponent {
    * Capture chain after press #2: wait for ASR to be fully stopped and for 1.0 s, then
    * (1) a fresh streaming frame, (2) device only: a CaptureSession still, (3) the frame frozen at press #1.
    */
-  private async runCapture(flow: number, asrStopped: Promise<void>): Promise<void> {
+  private runCapture(flow: number, asrStopped: Promise<void>): void {
+    this.runCaptureInner(flow, asrStopped).catch((e) => this.showErr("capture", e))
+  }
+
+  private async runCaptureInner(flow: number, asrStopped: Promise<void>): Promise<void> {
     await Promise.all([
       this.fx.countdown(this.camTr, CAPTURE_DELAY_S),
       this.withTimeout(asrStopped, 2.0, "ASR stop timed out").catch((e) => {
@@ -868,6 +1073,10 @@ export class WPController extends BaseScriptComponent {
 
   /** Streaming path: freeze the current camera texture and upload it. */
   private doCapture(): void {
+    this.guard("snapshot", () => this.doCaptureInner())
+  }
+
+  private doCaptureInner(): void {
     const tShutter = getTime()
     const {pose, source} = this.captureCameraPose()
     this.play("shutter")
@@ -899,8 +1108,52 @@ export class WPController extends BaseScriptComponent {
     note: string,
     cleanup?: () => void
   ): void {
+    this.guard("photo", () => this.encodeAndUploadInner(snap, w, h, pose, source, tShutter, snapMs, jpegIn, path, note, cleanup))
+  }
+
+  /** Runs f; on an exception shows the error in the glasses (throttled) instead of dying silently. */
+  private guard(where: string, f: () => void): void {
+    try {
+      f()
+    } catch (e) {
+      this.showErr(where, e)
+    }
+  }
+
+  private lastErrT = -10
+
+  private showErr(where: string, e: any): void {
+    const msg = this.errText(e)
+    print(TAG + " ERROR in " + where + ": " + msg + (e && e.stack ? "\n" + e.stack : ""))
+    if (getTime() - this.lastErrT < 2) return
+    this.lastErrT = getTime()
+    if (this.fx) this.fx.caption(this.camTr, "\u26a0 " + where + ": " + msg.substring(0, 140), 15)
+  }
+
+  private encodeAndUploadInner(
+    snap: Texture,
+    w: number,
+    h: number,
+    pose: CapturePose,
+    source: string,
+    tShutter: number,
+    snapMs: number,
+    jpegIn: Uint8Array,
+    path: string,
+    note: string,
+    cleanup?: () => void
+  ): void {
     const myFlow = this.flowId
     this.fx.hideCaption()
+    // Own copy right away: a capture-session texture is released when the session stops (cleanup),
+    // and the photo animation + the portal keep using it long after that.
+    if (snap && path === "captureSession") {
+      try {
+        snap = ProceduralTextureProvider.createFromTexture(snap)
+      } catch (e) {
+        print(TAG + " still copy failed: " + e)
+      }
+    }
     if (snap) {
       this.card.setThumbnail(snap)
       this.fx.showPhoto(snap, pose, h / Math.max(1, w))
@@ -934,15 +1187,11 @@ export class WPController extends BaseScriptComponent {
         portal: this.flowPortal
       }
       if (this.flowPortal && !this.flowPortal.photo) {
-        let keep = snap // own copy: the capture-session texture may be released later
-        try {
-          if (snap) keep = ProceduralTextureProvider.createFromTexture(snap)
-        } catch (e) {}
-        this.flowPortal.photo = {jpeg, snapshot: keep, pose, poseSource: source, texW: w, texH: h, fxCam: cap.fxCam}
+        this.flowPortal.photo = {jpeg, snapshot: snap, pose, poseSource: source, texW: w, texH: h, fxCam: cap.fxCam}
       }
       this.lastCapture = cap
       print(TAG + " jpeg " + (jpeg.length / 1024).toFixed(0) + " KB, snapshot " + snapMs.toFixed(0) + " ms, encode " + cap.encodeMs.toFixed(0) + " ms")
-      this.upload(cap)
+      this.upload(cap).catch((e) => this.showErr("dream", e))
     }
     if (jpegIn) {
       finish(jpegIn)
@@ -1120,6 +1369,20 @@ export class WPController extends BaseScriptComponent {
     this.card.setDockLabel("Dream")
     print(TAG + " live patches: " + this.patches.count)
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
+    else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles === 1) {
+      // fade test: walk out of the circle (vis -> ~0.4, then 0) and back in
+      this.after(4.0, () => { this.portals.debugWalkCm = 205; print(TAG + " AUTOTEST walk out 205 cm") })
+      this.after(12.0, () => { this.portals.debugWalkCm = 400; print(TAG + " AUTOTEST walk out 400 cm") })
+      this.after(22.0, () => { this.portals.debugWalkCm = 0; print(TAG + " AUTOTEST back inside") })
+    } else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles >= 2) {
+      // Preview has no real hands: exercise the pinch-drag design flip through the same callback
+      const p = this.portals.inside(this.camTr.getWorldPosition())
+      print(TAG + " AUTOTEST swipe: portal=" + (p ? "#" + p.id + " designs=" + p.designs.length : "none"))
+      if (p) {
+        this.after(3.0, () => this.portals.onSwipe(p, -1))
+        this.after(6.0, () => this.portals.onSwipe(p, 1))
+      }
+    }
   }
 
   /** Living extras (birds, clouds, ...) around a fresh dream; parented under the patch so they leave with it. */
@@ -1142,6 +1405,19 @@ export class WPController extends BaseScriptComponent {
   }
 
   private fail(msg: string): void {
+    if (/no speech understood|HTTP 422/i.test(msg)) {
+      // server Whisper heard nothing either: same friendly "try again", keep the current dream
+      if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) this.portals.remove(this.flowPortal)
+      this.flowPortal = null
+      if (this.fx) {
+        this.fx.cancelCountdown()
+        this.fx.clear()
+        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
+      }
+      this.phase = Phase.Error
+      this.wrist.setState(WristState.Error)
+      return
+    }
     if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) {
       this.portals.remove(this.flowPortal) // nothing was dreamed here: no empty circle
       this.flowPortal = null

@@ -18,6 +18,7 @@ const TEX_HBAR: Texture = requireAsset("../Icons/watch_hbar.png") as Texture
 const TEX_VBAR: Texture = requireAsset("../Icons/watch_vbar.png") as Texture
 const TEX_MIC: Texture = requireAsset("../Icons/watch_mic.png") as Texture
 const BARS = 23
+const STARS = 9 // subtle twinkling star particles drifting around the dial
 
 export enum WristState {
   Idle,
@@ -98,6 +99,12 @@ export class WPWristButton extends BaseScriptComponent {
   private ringRot = new quat(1, 0, 0, 0)
   private scaleVec = new vec3(1, 1, 1)
   private lvlSmooth = 0
+  private press: Sprite // white dial overlay: lightens the watch while held
+  private pressGlow = 0
+  private stars: Sprite[] = []
+  private starSeed: number[] = [] // per star: phase, radius, speed, size, twinkle rate (5 each)
+  private starPos = new vec3(0, 0, 0)
+  private starScale = new vec3(1, 1, 1)
   private onWrist = false
 
   onAwake(): void {
@@ -114,7 +121,19 @@ export class WPWristButton extends BaseScriptComponent {
       return sp
     }
     this.halo = new Sprite(this.visualRoot, "Halo", SpriteTextures.glow, d * 1.7, new vec4(0.62, 0.5, 1, 0.25), -0.05)
+    for (let i = 0; i < STARS; i++) {
+      this.starSeed.push(
+        (i / STARS) * Math.PI * 2 + Math.random() * 0.5, // angle
+        0.56 + Math.random() * 0.16, // radius (x diameter): just outside the rim
+        (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08), // rad/s, slow drift
+        0.07 + Math.random() * 0.05, // size (x diameter)
+        0.7 + Math.random() * 1.3 // twinkle rate
+      )
+      this.stars.push(L("Star" + i, TEX_SPARK, d * 0.06, 0, 0, -0.03, 1, 1, 0))
+    }
     this.face = L("Face", TEX_FACE, d, 0, 0, 0)
+    this.press = L("Press", SpriteTextures.disc, d * 0.97, 0, 0, 0.01, 1, 1, 0)
+    this.press.setColor(1, 1, 1, 0)
     this.clouds = L("Clouds", TEX_CLOUDS, d, 0, 0, 0.02, 1, 1, 0)
     this.spark = L("Sparkle", TEX_SPARK, d * 0.17, 0, d * 0.3, 0.05)
     this.pill = L("Pill", TEX_PILL, d * 0.62, 0, -d * 0.06, 0.05, 1, 0.25)
@@ -131,7 +150,7 @@ export class WPWristButton extends BaseScriptComponent {
     this.pillText.text = "Hold to describe"
     // fixed draw order (dial first): transparent sprites are otherwise depth-sorted and the dial can cover them
     let ro = 100
-    for (const sp of [this.halo, this.face, this.clouds, this.pill, this.mic, this.track, this.fill, this.spark, ...this.bars]) sp.visual.setRenderOrder(ro++)
+    for (const sp of [this.halo, ...this.stars, this.face, this.press, this.clouds, this.pill, this.mic, this.track, this.fill, this.spark, ...this.bars]) sp.visual.setRenderOrder(ro++)
     this.title.setRenderOrder(ro++)
     this.pillText.setRenderOrder(ro++)
 
@@ -291,7 +310,28 @@ export class WPWristButton extends BaseScriptComponent {
     // twinkling sparkle
     const tw = 0.85 + 0.15 * Math.sin(now * 2.3)
     this.spark.setColor(1, 0.97, 1, tw)
-    this.halo.setColor(0.62, 0.5, 1, 0.18 + 0.1 * Math.sin(now * 1.4))
+    // engaged (held): dial lightens a little, halo brightens
+    const pressed = this.pressT0 >= 0 || this.state === WristState.Listening ? 1 : 0
+    this.pressGlow += (pressed - this.pressGlow) * Math.min(1, dt * 14)
+    this.press.setColor(1, 1, 1, 0.16 * this.pressGlow)
+    this.halo.setColor(0.62, 0.5, 1, 0.18 + 0.1 * Math.sin(now * 1.4) + 0.14 * this.pressGlow)
+    // star particles: slow orbit + gentle bob, soft twinkle (a bit livelier while held)
+    for (let i = 0; i < STARS; i++) {
+      const k = i * 5
+      const ang = this.starSeed[k] + now * this.starSeed[k + 2] * (1 + this.pressGlow)
+      const r = d * (this.starSeed[k + 1] + 0.02 * Math.sin(now * 0.9 + i))
+      this.starPos.x = Math.cos(ang) * r
+      this.starPos.y = Math.sin(ang) * r
+      this.starPos.z = -0.03
+      const st = this.stars[i].so.getTransform()
+      st.setLocalPosition(this.starPos)
+      const tw2 = 0.5 + 0.5 * Math.sin(now * this.starSeed[k + 4] * 2 + i * 2.1)
+      const sz = d * this.starSeed[k + 3] * (0.75 + 0.35 * tw2)
+      this.starScale.x = sz
+      this.starScale.y = sz
+      st.setLocalScale(this.starScale)
+      this.stars[i].setColor(0.92, 0.86, 1, (0.15 + 0.4 * tw2 * tw2) * (1 + 0.4 * this.pressGlow))
+    }
     switch (this.state) {
       case WristState.Listening: {
         // waveform: centre-weighted bars driven by the voice level + gentle motion

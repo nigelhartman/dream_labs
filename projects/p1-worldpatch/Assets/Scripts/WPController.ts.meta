@@ -33,6 +33,9 @@
     autoTestInEditor: false
     cameraSmallerSide: false
     card: false
+    dreamLife: false
+    lifeDemoInEditor: false
+    lifeDemoPrompt: false
     micTrack: false
     patches: false
     showDebug: false
@@ -56,6 +59,9 @@
       showDebug: true
       testPreCaptureInEditor: false
       micTrack: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      dreamLife: true
+      lifeDemoInEditor: false
+      lifeDemoPrompt: a dreamy sky over a forest garden
   ScriptTypes:
     -
       {}
@@ -70,3 +76,6 @@
     - '// @input bool showDebug = true {"hint":"Show the camera/ASR diagnostics line above the status card"}'
     - '// @input bool testPreCaptureInEditor {"hint":"Editor test: ignore fresh stream frames after press #2 so the photo-from-start fallback runs. Keep OFF."}'
     - '// @input Asset.AudioTrackAsset micTrack {"hint":"Microphone Audio asset: records the spoken prompt so the server can transcribe it in English (Whisper)"}'
+    - "// @input bool dreamLife = true {\"hint\":\"Dream life: birds, clouds, fireflies... around each dream, picked from the prompt's keywords\"}"
+    - '// @input bool lifeDemoInEditor {"hint":"Editor-only: spawn dream life 2 m in front of the camera at start (no server needed) using the prompt below"}'
+    - '// @input string lifeDemoPrompt = "a dreamy sky over a forest garden" {"hint":"Editor demo prompt (keywords pick the kinds: sky, forest, night, garden, snow, underwater, fire, cherry...)"}'
