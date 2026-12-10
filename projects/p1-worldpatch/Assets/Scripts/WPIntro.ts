@@ -76,7 +76,9 @@ const PAL: number[][] = [
   [0xff, 0xdf, 0xb0], // 30 window glow bands
   [0x44, 0x36, 0x88], // 31 deep arch opening
   [0x28, 0x24, 0x5c], // 32 underside navy tip
-  [0xae, 0x94, 0xdc] // 33 underside rock lavender
+  [0xae, 0x94, 0xdc], // 33 underside rock lavender
+  [0xf6, 0xf0, 0xfa], // 34 Atomium silver (pink sheen)
+  [0xb8, 0xe2, 0xd6] // 35 Koekelberg copper-mint dome
 ]
 // explicit 4 shades (lit top, front, side, back) for the banner look: cream lit, lavender shadows
 const CUSTOM: {[c: number]: number[][]} = {
@@ -93,7 +95,9 @@ const CUSTOM: {[c: number]: number[][]} = {
   30: [[0xff, 0xe8, 0xc0], [0xff, 0xdf, 0xb0], [0xff, 0xd4, 0xa6], [0xf6, 0xc8, 0x9c]],
   31: [[0x4e, 0x40, 0x98], [0x44, 0x36, 0x88], [0x3c, 0x30, 0x7c], [0x34, 0x2a, 0x70]],
   32: [[0x34, 0x2e, 0x74], [0x2a, 0x26, 0x62], [0x22, 0x20, 0x54], [0x1a, 0x1a, 0x46]],
-  33: [[0xc6, 0xb0, 0xec], [0xb0, 0x96, 0xde], [0x98, 0x7e, 0xce], [0x82, 0x68, 0xbe]]
+  33: [[0xc6, 0xb0, 0xec], [0xb0, 0x96, 0xde], [0x98, 0x7e, 0xce], [0x82, 0x68, 0xbe]],
+  34: [[0xff, 0xf2, 0xfa], [0xf2, 0xe6, 0xf6], [0xd2, 0xc0, 0xee], [0xae, 0x98, 0xdc]],
+  35: [[0xcc, 0xf0, 0xe4], [0xaa, 0xdc, 0xd2], [0x8e, 0xc0, 0xc6], [0x76, 0xa2, 0xb6]]
 }
 const SHADE = [1.0, 0.88, 0.74, 0.6]
 const PAL_W = PAL.length * 4
@@ -1016,215 +1020,445 @@ export class DreamIntro {
       this.rocks.push(so.getTransform())
     }
 
-    // ---------------- skyline: retro-futuristic art-deco utopia (banner style)
-    const NG = 6 // 0..4 by distance from the centre (centre rises first), 5 = hero megatower (last, with a shine)
+    // ---------------- skyline: Brussels (plain low-poly, cream lit / lavender shade / gold accents)
+    // groups: 0-2 city carpet rings (ripple out from the centre), 3 Grand-Place + cathedral, 4 Palace of Justice +
+    // Koekelberg, 5 business district, 6 Atomium, 7 Town Hall (hero, last, with a shine). 8 draw calls.
+    const NG = 8
+    const G_GP = 3, G_PJ = 4, G_BIZ = 5, G_ATOM = 6, G_TH = 7
     const geos: Geo[] = []
     for (let g = 0; g < NG; g++) geos.push(new Geo())
     const tops = this.tops
-    const groupOf = (x: number): number => Math.min(NG - 2, Math.floor(Math.abs(x) / 7.5))
-    const occ: number[] = [] // x, z, r of placed buildings (fillers avoid them)
-    const take = (x: number, z: number, r: number): void => {
-      occ.push(x, z, r)
-    }
-    const free = (x: number, z: number, r: number): boolean => {
-      for (let i = 0; i < occ.length; i += 3) {
-        const dx = x - occ[i], dz = z - occ[i + 1]
-        if (dx * dx + dz * dz < (r + occ[i + 2] + 0.6) * (r + occ[i + 2] + 0.6)) return false
-      }
-      const ex = x / (IRX * 0.88), ez = z / (IRZ * 0.88)
-      return ex * ex + ez * ez < 1 && z < -3.5 && !(Math.abs(x - PX) < 9 && z > -11)
-    }
-    // vertical gradient: lighter top, lavender base
-    const grad = (y0: number, H: number) => (y: number): number => (y - y0 < H * 0.28 ? 28 : 20)
-    const contact = (g: Geo, x: number, z: number, r: number): void => {
-      g.lathe(x, 0, z, [0, r * 1.22, 0.7, r * 1.02, 0.7, 0.01], 10, () => 29, 1, 1, 0, 0, 0, true) // fake AO skirt
-    }
-    const tip = (g: Geo, x: number, y: number, z: number, len: number, col: number): void => {
-      g.cyl(x, y, z, 0.22, 0, len, 5, col)
-      tops.push(x, y + len, z)
-    }
-
-    // hero megatower: slender tapered needle, stacked collars, window bands, long antenna (~1.7x the rest)
-    const hx = 2, hz = -20
-    const hero = geos[NG - 1]
-    contact(hero, hx, hz, 3.4)
-    hero.lathe(hx, 0, hz, [
-      0, 3.4, 5, 3.0, 5, 3.9, 5.8, 3.9, 5.8, 2.8, // base + first collar
-      13, 2.4, 13, 3.2, 13.8, 3.2, 13.8, 2.2, // collar 2
-      20, 1.85, 20, 2.6, 20.7, 2.6, 20.7, 1.6, // collar 3
-      26, 1.2, 26, 1.9, 26.6, 1.9, 26.6, 1.0, // collar 4 (observation ring)
-      31.5, 0.45, 31.5, 0.01
-    ], 14, grad(0, 31.5))
-    const bands = [8.5, 2.74, 16.6, 2.12, 23.5, 1.46] // y, radius just outside the tapered shaft
-    for (let i = 0; i < bands.length; i += 2) hero.lathe(hx, bands[i], hz, [0, 0, 0, bands[i + 1], 0.45, bands[i + 1], 0.45, 0], 14, () => 30)
-    hero.annulus(hx, 21.6, hz, 3.0, 4.4, 18, 24, 0.2) // halo
-    hero.cyl(hx, 31.5, hz, 0.28, 0.05, 7.5, 5, 27) // antenna
-    this.heroTip = new vec3(hx, 39.2, hz)
-    tops.push(hx, 39, hz)
-    take(hx, hz, 4.2)
-
-    // the dream building (front centre): big parabolic arch slab the person stands in front of
-    const g0 = geos[0]
-    g0.archSlab(0, -6.8, 11, 4.4, 20, 0, 20, 31)
-    g0.lathe(0, 0, -6.8, [0, 6.6, 0.6, 6.0, 0.6, 0.01], 12, () => 29, 1, 0.45)
-    tip(g0, 0, 20, -6.8, 3.2, 27)
-    take(0, -6.8, 5.5)
-    // flanking observatory domes of the dream building
-    const domeT = (g: Geo, x: number, z: number, r: number, base: number, spire: boolean, slit: boolean): void => {
-      contact(g, x, z, r)
-      g.lathe(x, 0, z, [0, r, base, r, base, r * 1.08, base + 0.35, r * 1.08, base + 0.35, r * 0.98], 14, () => 28)
-      const pr: number[] = []
-      for (let i = 0; i <= 5; i++) {
-        const th = (i / 5) * Math.PI * 0.5
-        pr.push(base + 0.35 + Math.sin(th) * r * 0.98, Math.max(0.01, Math.cos(th) * r * 0.98))
-      }
-      g.lathe(x, 0, z, pr, 14, () => 20)
-      if (slit) {
-        // observatory slit on the front of the dome (elevation 0.3 .. 1.0 rad), a hair outside the surface
-        const R = r * 0.98 + 0.12, yc = base + 0.35
-        g.quad(x - 0.4, yc + R * Math.sin(0.3), z + R * Math.cos(0.3), x + 0.4, yc + R * Math.sin(0.3), z + R * Math.cos(0.3),
-               x + 0.3, yc + R * Math.sin(1.0), z + R * Math.cos(1.0), x - 0.3, yc + R * Math.sin(1.0), z + R * Math.cos(1.0), 31, 1)
-      }
-      if (spire) tip(g, x, base + 0.35 + r * 0.98, z, 2 + r * 0.4, 27)
-      take(x, z, r)
-    }
-    domeT(geos[1], -9.5, -8.2, 2.7, 3.2, true, false)
-    domeT(geos[1], 9.5, -8.2, 2.7, 3.2, true, false)
-
-    // secondary needles (different heights)
-    const needle = (g: Geo, x: number, z: number, r: number, H: number): void => {
-      contact(g, x, z, r)
-      g.lathe(x, 0, z, [0, r, H * 0.35, r * 0.82, H * 0.35, r * 1.15, H * 0.38, r * 1.15, H * 0.38, r * 0.72,
-                        H * 0.7, r * 0.5, H * 0.7, r * 0.78, H * 0.73, r * 0.78, H * 0.73, r * 0.42, H, 0.01], 12, grad(0, H))
-      g.lathe(x, H * 0.52, z, [0, 0, 0, r * 0.68, 0.35, r * 0.68, 0.35, 0], 12, () => 30)
-      tip(g, x, H, z, 2.2, 24)
-      take(x, z, r * 1.15)
-    }
-    needle(geos[1], -11, -17, 2.0, 27)
-    needle(geos[1], 12.5, -22.5, 1.8, 24)
-    needle(geos[2], -19.5, -23, 1.6, 21)
-
-    // signature arch slabs (various widths/heights, leaning toward the centre)
-    const arch = (g: Geo, x: number, z: number, w: number, H: number, lean: number): void => {
-      g.lathe(x + (H * 0.04) * lean, 0, z, [0, w * 0.62, 0.6, w * 0.55, 0.6, 0.01], 12, () => 29, 1, 0.5)
-      g.archSlab(x, z, w, w * 0.42, H, lean, 20, 31)
-      tops.push(x + H * lean, H, z)
-      take(x, z, w * 0.5)
-    }
-    arch(geos[0], -5, -15.5, 6, 22.5, 0.05)
-    arch(geos[1], 7.5, -14.5, 5, 19, -0.06)
-    arch(geos[3], -26, -14.5, 5.2, 15, 0.07)
-    arch(geos[2], 21.5, -16, 6, 17, -0.06)
-    arch(geos[4], 30.5, -9, 4, 11, -0.08)
-
-    // onion / bulb towers
-    const onion = (g: Geo, x: number, z: number, r: number, h: number): void => {
-      contact(g, x, z, r)
-      g.lathe(x, 0, z, [0, r, h, r * 0.9, h, r * 1.12, h + 0.4 * r, r * 1.7, h + 1.1 * r, r * 1.62, h + 1.7 * r, r * 0.95,
-                        h + 2.2 * r, r * 0.28, h + 2.4 * r, 0.01], 12, grad(0, h + 2.4 * r))
-      g.lathe(x, h * 0.55, z, [0, 0, 0, r * 0.99, 0.35, r * 0.99, 0.35, 0], 12, () => 30)
-      tip(g, x, h + 2.4 * r, z, 2.2, 27)
-      take(x, z, r * 1.7)
-    }
-    onion(geos[2], -16, -10.5, 1.7, 9)
-    onion(geos[2], 16.5, -9, 1.5, 7.5)
-    onion(geos[3], 26.5, -21, 1.3, 9)
-
-    // tiered ziggurat towers with rounded tiers
-    const zig = (g: Geo, x: number, z: number, r: number, H: number): void => {
-      contact(g, x, z, r)
-      const pr: number[] = [0, r]
-      const tiers = 5
-      for (let i = 0; i < tiers; i++) {
-        const y1 = (H * (i + 1)) / tiers
-        const rr = r * (1 - i * 0.17)
-        pr.push(y1 - 0.5, rr * 0.97, y1, rr * 0.88, y1, rr * 0.8)
-      }
-      pr.push(H + 1.4, 0.01)
-      g.lathe(x, 0, z, pr, 12, grad(0, H))
-      tip(g, x, H + 1.4, z, 1.6, 24)
-      take(x, z, r)
-    }
-    zig(geos[3], 20, -24, 3.0, 14)
-    zig(geos[3], -24.5, -6.5, 2.6, 9)
-
-    // big observatory dome (+ small domes)
-    domeT(geos[2], -13.5, -24.5, 5.2, 1.6, true, true)
-    domeT(geos[4], 32, -16, 2.8, 2.2, false, false)
-    domeT(geos[4], -31, -10, 2.4, 1.8, true, false)
-
-    // cylinder towers with floating halo rings
-    const halo = (g: Geo, x: number, z: number, r: number, H: number, rings: number): void => {
-      contact(g, x, z, r)
-      g.lathe(x, 0, z, [0, r, H, r * 0.86, H, r * 1.1, H + 0.5, r * 1.1, H + 0.5, 0.6 * r, H + 1.6, 0.01], 12, grad(0, H))
-      for (let i = 0; i < rings; i++) {
-        const y = H * (0.42 + i * 0.2)
-        g.annulus(x, y, z, r * (1.55 + i * 0.25), r * (1.9 + i * 0.3), 18, 24, 0.18)
-      }
-      tip(g, x, H + 1.6, z, 1.8, 27)
-      take(x, z, r * 1.2)
-    }
-    halo(geos[0], -3.5, -25.5, 2.1, 19, 3)
-    halo(geos[3], 26, -13.5, 1.5, 13, 2)
-    halo(geos[2], -21, -16.5, 1.4, 11, 2)
-
-    // sky bridges / arcs linking towers
-    g0.bridge(-11 + 1.4, 12.5, -17, -5 - 2.6, 11.5, -15.5, 1.0, 1.2, 20)
-    hero.bridge(hx - 2.2, 17.5, hz + 0.8, 12.5 - 1.4, 14.5, -22.5, 1.0, 1.6, 20)
-    geos[2].bridge(21.5 - 2.4, 9, -16, 16.5 + 1.4, 7, -9, 0.9, 0.8, 20)
-
-    // fillers: slim towers + low curved (pill) buildings filling the base, irregular spacing
-    let seed = 11
+    let seed = 7
     const rnd = (): number => {
       seed = (seed * 16807) % 2147483647
       return (seed - 1) / 2147483646
     }
-    for (let tries = 0, placed = 0; tries < 400 && placed < 26; tries++) {
-      const x = (rnd() * 2 - 1) * IRX * 0.82
-      const z = -3.5 - rnd() * (IRZ * 0.85)
-      const back = Math.min(1, -z / 24)
-      const centre = 1 - Math.min(1, Math.abs(x) / 36)
-      const tall = rnd() < 0.35 * back + 0.15
-      const r = tall ? 0.9 + rnd() * 0.9 : 1.6 + rnd() * 1.6
-      if (!free(x, z, r)) continue
-      const g = geos[groupOf(x)]
-      if (tall) {
-        const H = (5 + 9 * back * (0.4 + 0.6 * centre)) * (0.75 + 0.5 * rnd())
-        contact(g, x, z, r)
-        g.lathe(x, 0, z, [0, r, H * 0.8, r * 0.85, H * 0.8, r * 1.05, H * 0.84, r * 1.05, H * 0.84, r * 0.6, H, 0.01], 10, grad(0, H))
-        if (rnd() < 0.5) g.lathe(x, H * 0.5, z, [0, 0, 0, r * 0.95, 0.3, r * 0.95, 0.3, 0], 10, () => 30)
-        tip(g, x, H, z, 1.2 + rnd() * 1.4, rnd() < 0.5 ? 27 : 24)
-      } else {
-        // low pill / curved building, elongated along x
-        const h = 1.8 + rnd() * 2.6 * (0.5 + back)
-        const ax = 1.2 + rnd() * 0.7
-        contact(g, x, z, r)
-        g.lathe(x, 0, z, [0, r, h * 0.62, r, h * 0.9, r * 0.75, h, r * 0.35, h, 0.01], 12, () => 20, ax, 0.8)
-        if (rnd() < 0.45) g.lathe(x, h * 0.35, z, [0, 0, 0, r * 1.01, 0.3, r * 1.01, 0.3, 0], 12, () => 30, ax, 0.8)
+    const contact = (g: Geo, x: number, z: number, r: number): void => {
+      g.lathe(x, 0, z, [0, r * 1.2, 0.5, r * 1.02, 0.5, 0.01], 10, () => 29, 1, 1, 0, 0, 0, true) // fake AO skirt
+    }
+    const tip = (g: Geo, x: number, y: number, z: number, len: number, r: number, col: number): void => {
+      g.cyl(x, y, z, r, 0, len, 5, col)
+      tops.push(x, y + len, z)
+    }
+    // front-facing outline (x, y pairs, ccw seen from the viewer) extruded from z0 (back) to z1 (front); fan from (cx, cy)
+    const extrudeZ = (g: Geo, pts: number[], z0: number, z1: number, col: number, cx: number, cy: number): void => {
+      const n = pts.length / 2
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n
+        const x0 = pts[i * 2], y0 = pts[i * 2 + 1], x1 = pts[i1 * 2], y1 = pts[i1 * 2 + 1]
+        g.tri(cx, cy, z1, x0, y0, z1, x1, y1, z1, col, 1)
+        if (y0 < 0.001 && y1 < 0.001) continue
+        const ex = x1 - x0, ey = y1 - y0
+        const l = Math.sqrt(ex * ex + ey * ey) || 1
+        const nx = ey / l, ny = -ex / l
+        const sh = ny > 0.45 ? 0 : ny < -0.5 ? 3 : nx < 0 ? 2 : 3
+        g.quad(x0, y0, z1, x0, y0, z0, x1, y1, z0, x1, y1, z1, col, sh)
       }
-      take(x, z, tall ? r * 1.1 : r * 1.4)
-      placed++
     }
-    // small framing buildings at the island's sides (front)
-    domeT(geos[4], -33, 1, 2.1, 1.6, true, false)
-    domeT(geos[4], 33.5, 0, 2.3, 1.4, false, false)
-    const pill = (g: Geo, x: number, z: number, r: number, h: number, ax: number): void => {
-      contact(g, x, z, r)
-      g.lathe(x, 0, z, [0, r, h * 0.62, r, h * 0.9, r * 0.75, h, r * 0.35, h, 0.01], 12, () => 20, ax, 0.8)
-      g.lathe(x, h * 0.35, z, [0, 0, 0, r * 1.01, 0.3, r * 1.01, 0.3, 0], 12, () => 30, ax, 0.8)
+    // vertical prism from a ccw (seen from above) xz polygon
+    const extrudeY = (g: Geo, pts: number[], y0: number, y1: number, col: number): void => {
+      const n = pts.length / 2
+      let cx = 0, cz = 0
+      for (let i = 0; i < n; i++) {
+        cx += pts[i * 2] / n
+        cz += pts[i * 2 + 1] / n
+      }
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n
+        const x0 = pts[i * 2], z0 = pts[i * 2 + 1], x1 = pts[i1 * 2], z1 = pts[i1 * 2 + 1]
+        g.tri(cx, y1, cz, x1, y1, z1, x0, y1, z0, col, 0)
+        const ex = x1 - x0, ez = z1 - z0
+        const l = Math.sqrt(ex * ex + ez * ez) || 1
+        const nx = ez / l, nz = -ex / l
+        const d = -0.45 * nx + 0.89 * nz
+        g.quad(x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y1, z0, col, d > 0.55 ? 1 : d > 0 ? 2 : 3)
+      }
     }
-    pill(geos[4], -27, 6, 2.2, 2.6, 1.6)
-    pill(geos[4], 28, 5, 2.0, 2.2, 1.8)
+    // oriented box (Berlaymont wings): centre, length along angle a, width, height
+    const obox = (g: Geo, x: number, z: number, len: number, w: number, h: number, a: number, col: number): void => {
+      const ux = Math.cos(a) * len * 0.5, uz = -Math.sin(a) * len * 0.5
+      const vx = Math.sin(a) * w * 0.5, vz = Math.cos(a) * w * 0.5
+      extrudeY(g, [x - ux + vx, z - uz + vz, x + ux + vx, z + uz + vz, x + ux - vx, z + uz - vz, x - ux - vx, z - uz - vz], 0, h, col)
+    }
+    // pitched roofs: ridge along x / along z
+    const roofX = (g: Geo, x0: number, x1: number, zc: number, d: number, y: number, rh: number, col: number): void => {
+      const zf = zc + d * 0.5, zb = zc - d * 0.5
+      g.quad(x0, y, zf, x1, y, zf, x1, y + rh, zc, x0, y + rh, zc, col, 0)
+      g.quad(x1, y, zb, x0, y, zb, x0, y + rh, zc, x1, y + rh, zc, col, 3)
+      g.tri(x0, y, zb, x0, y, zf, x0, y + rh, zc, col, 2)
+      g.tri(x1, y, zf, x1, y, zb, x1, y + rh, zc, col, 3)
+    }
+    const roofZ = (g: Geo, xc: number, w: number, z0: number, z1: number, y: number, rh: number, col: number): void => {
+      const xl = xc - w * 0.5, xr = xc + w * 0.5
+      g.quad(xl, y, z1, xl, y, z0, xc, y + rh, z0, xc, y + rh, z1, col, 1)
+      g.quad(xr, y, z0, xr, y, z1, xc, y + rh, z1, xc, y + rh, z0, col, 2)
+      g.tri(xl, y, z1, xr, y, z1, xc, y + rh, z1, col, 0)
+    }
+    // thin tube between two points (Atomium)
+    const tube = (g: Geo, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, col: number): void => {
+      let dx = bx - ax, dy = by - ay, dz = bz - az
+      const L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1
+      dx /= L; dy /= L; dz /= L
+      const ux = Math.abs(dy) < 0.9 ? 0 : 1, uy = Math.abs(dy) < 0.9 ? 1 : 0
+      let px = dy * 0 - dz * uy, py = dz * ux - dx * 0, pz = dx * uy - dy * ux
+      const pl = Math.sqrt(px * px + py * py + pz * pz) || 1
+      px /= pl; py /= pl; pz /= pl
+      const qx = dy * pz - dz * py, qy = dz * px - dx * pz, qz = dx * py - dy * px
+      const S = 5
+      for (let k = 0; k < S; k++) {
+        const a0 = (k / S) * Math.PI * 2, a1 = ((k + 1) / S) * Math.PI * 2
+        const c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r, c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r
+        const nx = Math.cos((a0 + a1) * 0.5) * px + Math.sin((a0 + a1) * 0.5) * qx
+        const ny = Math.cos((a0 + a1) * 0.5) * py + Math.sin((a0 + a1) * 0.5) * qy
+        const nz = Math.cos((a0 + a1) * 0.5) * pz + Math.sin((a0 + a1) * 0.5) * qz
+        const d = -0.45 * nx + 0.89 * nz
+        const sh = ny > 0.6 ? 0 : d > 0.55 ? 1 : d > 0 ? 2 : 3
+        g.quad(ax + c0 * px + s0 * qx, ay + c0 * py + s0 * qy, az + c0 * pz + s0 * qz,
+               ax + c1 * px + s1 * qx, ay + c1 * py + s1 * qy, az + c1 * pz + s1 * qz,
+               bx + c1 * px + s1 * qx, by + c1 * py + s1 * qy, bz + c1 * pz + s1 * qz,
+               bx + c0 * px + s0 * qx, by + c0 * py + s0 * qy, bz + c0 * pz + s0 * qz, col, sh)
+      }
+    }
+    // Brussels gable outlines (house centred at x, wall height h, gable height rh); returns fan centre y
+    const gable = (type: number, x: number, hw: number, h: number, rh: number, out: number[]): number => {
+      out.length = 0
+      out.push(x - hw, 0, x + hw, 0)
+      const R: number[] = [] // right half above the eave, bottom -> top (x offsets, y)
+      if (type === 0) {
+        // stepped (crow-stepped) gable
+        const n = 4, sh = rh / n
+        R.push(hw, h)
+        for (let i = 0; i < n; i++) {
+          const xo = hw * (1 - i / n)
+          const xi = hw * (1 - (i + 1) / n) + (i === n - 1 ? hw * 0.12 : 0)
+          R.push(xo, h + (i + 1) * sh, xi, h + (i + 1) * sh)
+        }
+      } else if (type === 1) {
+        // curved / bell (baroque) gable
+        R.push(hw, h, hw * 0.86, h + rh * 0.12, hw * 0.55, h + rh * 0.3, hw * 0.42, h + rh * 0.55, hw * 0.4, h + rh * 0.78, hw * 0.22, h + rh * 0.95, 0.001, h + rh)
+      } else if (type === 2) {
+        // pointed gable
+        R.push(hw, h, 0.001, h + rh)
+      } else if (type === 3) {
+        // mansard
+        R.push(hw, h, hw + 0.15, h, hw * 0.78, h + rh * 0.75, hw * 0.45, h + rh)
+      } else {
+        // flat (modern / neoclassical) with cornice
+        R.push(hw, h, hw + 0.18, h, hw + 0.18, h + 0.35)
+      }
+      for (let i = 0; i < R.length; i += 2) out.push(x + R[i], R[i + 1])
+      for (let i = R.length - 2; i >= 0; i -= 2) {
+        if (R[i] < 0.01 && i === R.length - 2) continue // apex shared
+        out.push(x - R[i], R[i + 1])
+      }
+      return h * 0.55
+    }
+    const outline: number[] = []
+    const darkQuad = (g: Geo, x0: number, y0: number, x1: number, y1: number, z: number, col: number): void => {
+      g.quad(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z, col, 1)
+    }
 
+    // landmark footprints the city carpet keeps clear of: x0, x1, z0, z1
+    const keep: number[] = [
+      -12.6, 12.6, -7.4, 30, // Grand-Place row + plaza
+      -11, 11, -20.2, -13.2, // Town Hall
+      -37, -21.5, -9, 5, // Atomium
+      -29, -13, -26.6, -15.6, // Palace of Justice
+      11.8, 18.4, -16.6, -5.2, // Cathedral
+      19.4, 35, -25, -2.5, // business district
+      -10.5, 4.5, -30, -23.8 // Koekelberg
+    ]
+    const clear = (x0: number, x1: number, z0: number, z1: number): boolean => {
+      for (let i = 0; i < keep.length; i += 4) {
+        if (x1 > keep[i] && x0 < keep[i + 1] && z1 > keep[i + 2] && z0 < keep[i + 3]) return false
+      }
+      const ex = Math.max(Math.abs(x0), Math.abs(x1)) / (IRX * 0.93)
+      const ez = Math.max(Math.abs(z0), Math.abs(z1)) / (IRZ * 0.93)
+      return ex * ex + ez * ez < 1 // all four corners on the island
+    }
+    // walking lane of the person (z = PZ) stays free
+    const laneFree = (z0: number, z1: number): boolean => z1 < PZ - 4.5 || z0 > PZ + 4.5
+
+    // ---- 1) city carpet: terraced rows of narrow houses, taller toward the back
+    const carpetCols = [20, 20, 20, 28, 28, 26, 3, 1]
+    let houses = 0
+    for (let z = -4.6; z > -29.5; z -= 3.3) {
+      const d = 2.4 + rnd() * 0.6
+      const back = Math.min(1, -z / 26)
+      let x = -IRX
+      let run = 0
+      while (x < IRX) {
+        const w = 1.7 + rnd() * 1.4
+        if (run > 4 + rnd() * 4) {
+          x += 0.9 + rnd() * 0.8 // street
+          run = 0
+          continue
+        }
+        const x0 = x, x1 = x + w
+        x += w + (rnd() < 0.15 ? 0.25 : 0.02)
+        if (!clear(x0, x1, z - d, z)) {
+          run = 0
+          continue
+        }
+        const cxh = (x0 + x1) * 0.5
+        const dist = Math.sqrt(cxh * cxh + (z + 15) * (z + 15))
+        const g = geos[dist < 17 ? 0 : dist < 31 ? 1 : 2]
+        const modern = back > 0.55 && rnd() < 0.12
+        const h = modern ? 5 + rnd() * 4 : 1.9 + rnd() * 1.6 + back * 1.8
+        const type = modern ? 4 : Math.floor(rnd() * 4.6)
+        const col = carpetCols[Math.floor(rnd() * carpetCols.length)]
+        if (type === 2) {
+          // pointed: cream wall + lavender roof prism
+          extrudeZ(g, [x0, 0, x1, 0, x1, h, x0, h], z - d, z, col, cxh, h * 0.5)
+          extrudeZ(g, [x0 - 0.08, h, x1 + 0.08, h, cxh, h + w * 0.55], z - d, z + 0.05, 21, cxh, h + w * 0.2)
+        } else {
+          const cy = gable(type, cxh, w * 0.5, h, type === 4 ? 0 : w * (type === 0 ? 0.7 : 0.6), outline)
+          extrudeZ(g, outline, z - d, z, type === 4 ? 28 : col, cxh, cy)
+          if (type === 1 && rnd() < 0.5) tip(g, cxh, h + w * 0.6, z - 0.05, 0.6, 0.12, 27)
+        }
+        // window rows (dark) on a third of the houses
+        if (rnd() < 0.35) {
+          const rows = Math.max(1, Math.floor(h / 1.6))
+          for (let r = 0; r < rows; r++) darkQuad(g, cxh - w * 0.25, 0.7 + r * 1.5, cxh + w * 0.25, 1.1 + r * 1.5, z + 0.04, rnd() < 0.3 ? 30 : 31)
+        }
+        houses++
+        run++
+      }
+    }
+    // side quarters in front (left/right of the plaza, behind the walking lane)
+    for (const side of [-1, 1]) {
+      for (let z = 6.5; z > -1.5; z -= 3.1) {
+        let x = side < 0 ? -IRX : 13
+        const xEnd = side < 0 ? -13 : IRX
+        while (x < xEnd) {
+          const w = 1.5 + rnd() * 1.1
+          const x0 = x, x1 = x + w
+          x += w + 0.04
+          const d = 2.3
+          if (!clear(x0, x1, z - d, z) || !laneFree(z - d, z)) continue
+          const cxh = (x0 + x1) * 0.5
+          const h = 1.7 + rnd() * 1.4
+          const type = Math.floor(rnd() * 4)
+          const g = geos[2]
+          const col = carpetCols[Math.floor(rnd() * carpetCols.length)]
+          const cy = gable(type, cxh, w * 0.5, h, w * 0.6, outline)
+          extrudeZ(g, outline, z - d, z, col, cxh, cy)
+          houses++
+        }
+      }
+    }
+
+    // ---- 2) Grand-Place guild houses: ornate gables with gold trim, framing the plaza (the person faces them)
+    {
+      const g = geos[G_GP]
+      const ws = [2.4, 2.2, 2.7, 2.3, 3.0, 2.3, 2.6, 2.2, 2.5]
+      let total = 0
+      for (const w of ws) total += w
+      let x = -total * 0.5
+      const zf = -3.6, zb = -7.2
+      for (let i = 0; i < ws.length; i++) {
+        const w = ws[i]
+        const cxh = x + w * 0.5
+        const mid = i === 4
+        const h = mid ? 8.2 : 5.6 + ((i * 37) % 5) * 0.55
+        const type = mid ? 1 : [0, 1, 0, 2, 1, 0, 1, 2, 0][i]
+        const rh = w * (type === 0 ? 0.95 : type === 1 ? 1.15 : 0.75)
+        const cy = gable(type, cxh, w * 0.5, h, rh, outline)
+        extrudeZ(g, outline, zb, zf, i % 3 === 1 ? 28 : 20, cxh, cy)
+        // gold cornice band + gable finial
+        g.quad(x + 0.05, h - 0.3, zf + 0.06, x + w - 0.05, h - 0.3, zf + 0.06, x + w - 0.05, h + 0.05, zf + 0.06, x + 0.05, h + 0.05, zf + 0.06, 27, 0)
+        tip(g, cxh, h + rh, zf - 0.3, mid ? 1.6 : 0.9, mid ? 0.28 : 0.18, 27)
+        if (mid) g.sphere(cxh, h + rh + 0.3, zf - 0.3, 0.45, 27, 3, 6)
+        // window grid (dark, with a glowing row) + ground-floor arcade
+        const cols = w > 2.5 ? 3 : 2
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < cols; c++) {
+            const wx = x + (w * (c + 0.5)) / cols
+            darkQuad(g, wx - 0.22, 2.2 + r * 1.55, wx + 0.22, 3.0 + r * 1.55, zf + 0.05, r === 1 ? 30 : 31)
+          }
+        }
+        darkQuad(g, cxh - w * 0.3, 0, cxh + w * 0.3, 1.4, zf + 0.05, 31)
+        g.tri(cxh - w * 0.3, 1.4, zf + 0.05, cxh + w * 0.3, 1.4, zf + 0.05, cxh, 1.9, zf + 0.05, 31, 1)
+        x += w
+      }
+    }
+
+    // ---- 3) Town Hall (Hôtel de Ville): long arcaded Gothic base + tall slender tower + openwork spire + St Michael
+    {
+      const g = geos[G_TH]
+      const TX = 0, TZ = -17
+      contact(g, TX, TZ, 7)
+      g.box(-10, 0, -19.6, 10, 8, -14.4, 20)
+      roofX(g, -10.2, 10.2, -17, 5.6, 8, 3.4, 21)
+      for (let i = 0; i < 11; i++) {
+        const ax = -8.6 + i * 1.72
+        darkQuad(g, ax - 0.5, 0, ax + 0.5, 2.3, -14.35, 31) // arcade
+        g.tri(ax - 0.5, 2.3, -14.35, ax + 0.5, 2.3, -14.35, ax, 3.0, -14.35, 31, 1)
+        darkQuad(g, ax - 0.25, 4.0, ax + 0.25, 5.6, -14.35, i % 2 === 0 ? 30 : 31) // windows
+      }
+      for (const cx of [-10, 10]) {
+        for (const cz of [-19.6, -14.4]) {
+          g.cyl(cx, 0, cz, 0.65, 0.6, 9.6, 8, 20)
+          g.cyl(cx, 9.6, cz, 0.75, 0, 2.4, 8, 21)
+        }
+      }
+      // tower: square shaft -> octagonal stages -> openwork spire -> gold St Michael
+      g.box(TX - 1.7, 8, TZ - 1.7, TX + 1.7, 18, TZ + 1.7, 20)
+      for (let i = 0; i < 3; i++) darkQuad(g, TX - 1.1 + i * 1.1 - 0.2, 10.5, TX - 1.1 + i * 1.1 + 0.2, 16.5, TZ + 1.75, 31)
+      for (const sx of [-1.7, 1.7]) for (const sz of [-1.7, 1.7]) g.cyl(TX + sx, 18, TZ + sz, 0.32, 0, 2.2, 5, 20)
+      g.lathe(TX, 18, TZ, [0, 1.55, 3.2, 1.4, 3.2, 1.7, 3.6, 1.7, 3.6, 1.3, 6.6, 1.15, 6.6, 1.45, 7.0, 1.45, 7.0, 1.05], 8, () => 20)
+      g.lathe(TX, 25, TZ, [0, 1.05, 8.2, 0.08], 8, () => 20)
+      for (const [yy, rr] of [[26.6, 0.9], [28.4, 0.7], [30.2, 0.48], [31.6, 0.3]]) g.annulus(TX, yy, TZ, rr, rr + 0.32, 10, 27, 0.18)
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2
+        g.cyl(TX + Math.sin(a) * 1.5, 25, TZ + Math.cos(a) * 1.5, 0.12, 0, 1.6, 4, 20) // gallery pinnacles
+      }
+      // St Michael (gold)
+      g.cyl(TX, 33.2, TZ, 0.22, 0.16, 1.2, 5, 27)
+      g.sphere(TX, 34.6, TZ, 0.3, 27, 3, 5)
+      g.tri(TX - 0.9, 34.4, TZ, TX, 34.0, TZ, TX - 0.2, 35.4, TZ, 27, 0)
+      g.tri(TX + 0.9, 34.4, TZ, TX + 0.2, 35.4, TZ, TX, 34.0, TZ, 27, 0)
+      this.heroTip = new vec3(TX, 35.2, TZ)
+      tops.push(TX, 35, TZ)
+    }
+
+    // ---- 4) Atomium: 9 spheres (cube on its body diagonal) + tubes + tripod, front-left
+    {
+      const g = geos[G_ATOM]
+      const AX = -29.5, AZ = -2, s = 3.5, R = 1.5
+      const yb = 6.2 + Math.sqrt(3) * s // centre sphere height
+      contact(g, AX, AZ, 3.2)
+      const ex = [1 / Math.SQRT2, -1 / Math.SQRT2, 0]
+      const ey = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)]
+      const ez = [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)]
+      const P: number[] = []
+      for (let i = 0; i < 8; i++) {
+        const v = [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1]
+        P.push(AX + (v[0] * ex[0] + v[1] * ex[1] + v[2] * ex[2]) * s,
+               yb + (v[0] * ey[0] + v[1] * ey[1] + v[2] * ey[2]) * s,
+               AZ + (v[0] * ez[0] + v[1] * ez[1] + v[2] * ez[2]) * s)
+      }
+      P.push(AX, yb, AZ) // centre
+      for (let i = 0; i < 8; i++) {
+        for (let j = i + 1; j < 8; j++) {
+          const dif = i ^ j
+          if (dif === 1 || dif === 2 || dif === 4) tube(g, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], P[j * 3], P[j * 3 + 1], P[j * 3 + 2], 0.3, 18)
+        }
+        tube(g, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], AX, yb, AZ, 0.3, 18)
+      }
+      for (let i = 0; i < 9; i++) g.sphere(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], R, 34, 5, 9)
+      // bottom sphere (corner 0) on a column; the three lower spheres (one +1 coordinate) on bipod legs
+      tube(g, P[0], 0, P[2], P[0], P[1] - R * 0.8, P[2], 0.45, 18)
+      g.box(AX - 1.6, 0, AZ - 1.2, AX + 1.6, 0.9, AZ + 1.2, 20) // entrance pavilion
+      for (const i of [1, 2, 4]) {
+        const lx = P[i * 3] - AX, lz = P[i * 3 + 2] - AZ
+        const k = 1.35
+        tube(g, AX + lx * k, 0, AZ + lz * k, P[i * 3], P[i * 3 + 1] - R * 0.7, P[i * 3 + 2], 0.28, 18)
+      }
+      tops.push(P[7 * 3], P[7 * 3 + 1] + R, P[7 * 3 + 2])
+    }
+
+    // ---- 5) Palace of Justice: massive stepped base, portico, tall drum + dome + crown (left-back)
+    {
+      const g = geos[G_PJ]
+      const X = -21, Z = -21
+      contact(g, X, Z, 7)
+      g.box(X - 7.6, 0, Z - 5, X + 7.6, 5, Z + 5, 28)
+      g.box(X - 5.2, 5, Z - 3.6, X + 5.2, 9.2, Z + 3.6, 20)
+      darkQuad(g, X - 3.6, 5.4, X + 3.6, 8.4, Z + 3.65, 31)
+      for (let i = 0; i < 7; i++) g.box(X - 3.5 + i * 1.12, 5, Z + 3.65, X - 3.1 + i * 1.12, 8.6, Z + 4.1, 20)
+      extrudeZ(g, [X - 4, 9.2, X + 4, 9.2, X, 10.8], Z + 3.0, Z + 4.1, 20, X, 9.7)
+      for (let i = 0; i < 6; i++) darkQuad(g, X - 7 + i * 2.8, 1.4, X - 6.2 + i * 2.8, 3.6, Z + 5.05, 31)
+      g.lathe(X, 9.2, Z, [0, 3.4, 0.6, 3.4, 0.6, 3.0, 4.6, 3.0, 4.6, 3.35, 5.1, 3.35, 5.1, 2.9], 14, () => 20)
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2
+        g.cyl(X + Math.sin(a) * 3.05, 9.8, Z + Math.cos(a) * 3.05, 0.18, 0.18, 3.9, 4, 18) // drum columns
+      }
+      g.dome(X, 14.3, Z, 2.9, 20, 4, 14)
+      g.cyl(X, 17.1, Z, 0.75, 0.6, 1.8, 8, 20)
+      g.sphere(X, 19.3, Z, 0.55, 27, 3, 6)
+      tip(g, X, 19.7, Z, 1.2, 0.2, 27)
+    }
+
+    // ---- 6) Koekelberg basilica: wide base, copper-green dome, two side towers (far back)
+    {
+      const g = geos[G_PJ]
+      const X = -3, Z = -26.6
+      g.box(X - 7, 0, Z - 2.4, X + 7, 4.2, Z + 2.4, 28)
+      g.box(X - 3.2, 4.2, Z - 2.2, X + 3.2, 8.2, Z + 2.2, 20)
+      for (let i = 0; i < 5; i++) darkQuad(g, X - 2.4 + i * 1.2 - 0.2, 4.8, X - 2.4 + i * 1.2 + 0.2, 7.4, Z + 2.25, 31)
+      g.lathe(X, 8.2, Z, [0, 2.6, 2.6, 2.6, 2.6, 2.85], 12, () => 20)
+      g.dome(X, 10.8, Z, 2.85, 35, 4, 12)
+      g.cyl(X, 13.6, Z, 0.55, 0.45, 1.4, 8, 20)
+      tip(g, X, 15.0, Z, 1.4, 0.4, 35)
+      for (const sx of [-5.6, 5.6]) {
+        g.box(X + sx - 0.8, 0, Z - 0.8, X + sx + 0.8, 8.8, Z + 0.8, 20)
+        tip(g, X + sx, 8.8, Z, 2.2, 1.0, 35)
+      }
+    }
+
+    // ---- 7) St Michael and St Gudula cathedral: two square flat-topped Gothic towers (right-mid)
+    {
+      const g = geos[G_GP]
+      const X = 15.1, Zf = -5.6
+      contact(g, X, Zf - 4, 3.4)
+      g.box(X - 2.1, 0, Zf - 10, X + 2.1, 6.4, Zf - 2.3, 28)
+      roofZ(g, X, 4.3, Zf - 10, Zf - 2.3, 6.4, 2.6, 21)
+      for (const sx of [-2.15, 2.15]) {
+        const tx = X + sx
+        g.box(tx - 1.15, 0, Zf - 2.5, tx + 1.15, 13.2, Zf, 20)
+        g.box(tx - 1.25, 13.2, Zf - 2.6, tx + 1.25, 13.6, Zf + 0.1, 20) // parapet
+        for (const px of [-1.0, 1.0]) for (const pz of [-2.35, -0.15]) g.cyl(tx + px, 13.6, Zf + pz, 0.16, 0, 1.0, 4, 20)
+        darkQuad(g, tx - 0.55, 7.5, tx - 0.2, 12.2, Zf + 0.05, 31)
+        darkQuad(g, tx + 0.2, 7.5, tx + 0.55, 12.2, Zf + 0.05, 31)
+        tops.push(tx, 14.4, Zf - 1.2)
+      }
+      g.box(X - 1.0, 0, Zf - 2.3, X + 1.0, 8.6, Zf - 0.1, 20)
+      extrudeZ(g, [X - 1.0, 8.6, X + 1.0, 8.6, X, 10.2], Zf - 2.3, Zf - 0.1, 20, X, 9.1)
+      darkQuad(g, X - 0.55, 2.6, X + 0.55, 6.8, Zf - 0.05, 31)
+      g.tri(X - 0.55, 6.8, Zf - 0.05, X + 0.55, 6.8, Zf - 0.05, X, 7.8, Zf - 0.05, 31, 1)
+      darkQuad(g, X - 0.5, 0, X + 0.5, 1.8, Zf - 0.05, 31)
+    }
+
+    // ---- 8) business district (back-right): Finance Tower, WTC twins, Tour du Midi, Berlaymont
+    {
+      const g = geos[G_BIZ]
+      const slab = (x0: number, x1: number, z0: number, z1: number, h: number, col: number, bands: boolean, stripes: number): void => {
+        g.box(x0, 0, z0, x1, h, z1, col)
+        if (bands) for (let y = 2; y < h - 1; y += 2.1) g.quad(x0 + 0.15, y, z1 + 0.04, x1 - 0.15, y, z1 + 0.04, x1 - 0.15, y + 0.35, z1 + 0.04, x0 + 0.15, y + 0.35, z1 + 0.04, 30, 1)
+        for (let k = 1; k <= stripes; k++) {
+          const sx = x0 + ((x1 - x0) * k) / (stripes + 1)
+          darkQuad(g, sx - 0.12, 1, sx + 0.12, h - 0.6, z1 + 0.05, 31)
+        }
+      }
+      contact(g, 26, -18, 6)
+      slab(26.6, 29.8, -21.6, -18.4, 25, 28, true, 0) // Finance Tower (tallest)
+      g.box(27.2, 25, -21.0, 29.2, 26.2, -19.0, 20)
+      tops.push(28.2, 26.4, -20)
+      slab(19.8, 22.3, -24.4, -22.2, 19, 20, false, 3) // WTC 1
+      slab(22.9, 25.4, -24.4, -22.2, 19, 20, false, 3) // WTC 2
+      slab(30.6, 33.4, -14.4, -11.6, 17, 20, true, 0) // Tour du Midi
+      g.box(31.0, 17, -14.0, 33.0, 17.9, -12.0, 28)
+      tops.push(32, 18.2, -13)
+      for (const a of [0.62, -0.62, Math.PI * 0.5 + 0.62, Math.PI * 0.5 - 0.62]) obox(g, 25.2 + Math.cos(a) * 2.2, -6.6 - Math.sin(a) * 1.4, 4.6, 1.5, 6.4, a, 20)
+      g.cyl(25.2, 0, -6.6, 1.3, 1.3, 7.0, 8, 28) // Berlaymont core
+      // a few mid-rise blocks between them
+      slab(20.0, 22.2, -19.6, -17.4, 11, 28, true, 0)
+      slab(29.6, 32.6, -24.6, -22.2, 13, 20, false, 2)
+      slab(20.4, 23.4, -14.6, -12.2, 9, 20, true, 0)
+    }
+
+    const starts = [0.55, 0.8, 1.05, 1.35, 1.65, 1.95, 2.25, 2.6]
     for (let g = 0; g < NG; g++) {
       if (geos[g].v.length === 0) continue
       const tr = meshObj("Skyline" + g, this.diorama, geos[g], 2).getTransform()
       tr.setLocalScale(new vec3(1, 0.01, 1))
       this.groups.push(tr)
-      const st = g === NG - 1 ? B_REVEAL + 2.4 : B_REVEAL + 0.7 + g * 0.24
+      const st = B_REVEAL + starts[g]
       this.groupStart.push(st)
-      if (g === NG - 1) this.heroStart = st
+      if (g === G_TH) this.heroStart = st
     }
+    print("[DreamIntro] Brussels skyline: " + houses + " houses")
 
     // violet glow under the island + glowing tip of the spire
     this.underGlow = new Sprite(this.diorama, "UnderGlow", T_GLOW, 1, new vec4(0.62, 0.45, 0.95, 0), 0)
