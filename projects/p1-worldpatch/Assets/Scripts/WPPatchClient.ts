@@ -125,7 +125,9 @@ export class PatchClient {
     const fields = [
       {name: "prompt", value: req.prompt},
       {name: "max_splats", value: String(req.maxSplats)},
-      {name: "max_depth_m", value: "30"} // big halls: 10 m cut away the back of dreams (12-10 playground hole)
+      {name: "max_depth_m", value: "30"},
+      {name: "ambient_bg", value: "1"}, // server makes a looping soundscape: /files/<job>_ambient.wav
+      {name: "ambient_seconds", value: "10"} // big halls: 10 m cut away the back of dreams (12-10 playground hole)
     ]
     if (req.focalPx > 0) fields.push({name: "focal_px", value: req.focalPx.toFixed(2)})
     if (req.jobId) fields.push({name: "job_id", value: req.jobId})

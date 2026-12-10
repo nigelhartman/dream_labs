@@ -361,3 +361,40 @@ Template:
 - **Fix:** leave the `body` key out entirely unless there is a body (`WPPatchClient.json()`).
 - **Also:** `WPController` hides the status card on purpose (`card.getSceneObject().enabled = false`), so buttons added to the card never show. New actions go through `fx.caption(...)` + a quick watch tap (`runTapAction`).
 - **Dream map (GPS):** Preview's location is a fixed London stub, and without the server's `/dreams` routes the editor shows 2 sample pins, so markers and captions can be checked. Server spec: `projects/p1-worldpatch/DREAM-MAP-API.md`.
+
+### Type-check Lens TS without Lens Studio + one-material low-poly dioramas (p1, intro)
+- **Problem:** needed to compile-check a new script while Lens Studio MCP was off-limits; and wanted many pastel colours without many materials/draw calls.
+- **Fix:** temp tsconfig with `files:[Assets/Scripts/X.ts]`, `include: Cache/TypeScript/lib/LensifyTS/Declarations/**/*.d.ts`, `types:[]`, `lib:[es2021]`, then `npx -y -p typescript@5 tsc -p <cfg>` → real type errors, no LS needed.
+  Colours: one procedural palette texture (column = colour*4 + shade) on a clone of `WP_Sprite.mat`; MeshBuilder uv.x picks colour+fake light shade per face → whole diorama shares 1 material (see `WPIntro.ts` `Geo`).
+- **ElevenLabs beats:** `/v1/text-to-speech/<voice>/with-timestamps` returns per-character start times → exact animation beat constants (`scripts/gen-intro-voice.sh`).
+
+### Live ASR: more wake phrases, tutorial skip mode, background ambient (2026-12-10, p1, server)
+- **Wake phrases** (Parakeet gives lowercase text with no punctuation):
+  - Added: i have/had/i'm having a dream (of|about|that), my dream is, i dreamed/dreamt, i'm imagining, i would love / i'd love to see, imagine if, what if, dream of/about, and the mishearing "dream off".
+  - Gotcha: in the trailing-preposition alternation, `off` must come before `of` and end with `\b`, otherwise "dream off a park" → "f a park".
+- **`mode=tutorial`** on live `/transcribe`:
+  - Never wakes or dreams. Event `skip` fires when the last 3 s contain skip / skip it / skip tutorial / skip intro / let's go / I'm ready / get started.
+  - The tutorial voice ("…say i dream of… now it is your turn") gives no false skip. `busy=1` still wins.
+- **Ambient:**
+  - TangoFlux `/ambient`: 10 s loop in 5–6 s warm (first load +9 s, kept on CPU and moved to the GPU per request); GPU ~14.7/24 GB.
+  - `/patch` + `ambient_bg=1`: the response includes `ambient_wav_url` (`/files/{job}_ambient.wav`, 16-bit PCM mono 44.1 kHz) and `ambient_pending:true`. The file returns 404 until ready, 7–12 s after the response; poll it. Loop length = min(12, `ambient_seconds`).
+  - It takes `_lock` for ~5 s, so a /patch right after can be delayed that much.
+- **Gotcha:** a `str.replace(..., 1)` patch on `(OUT / f"{job}.json").write_text` hit `/image-to-splat` first (it would have thrown a NameError). Anchor patches on route-unique lines.
+
+### requireAsset needs a literal path; SPECS FOV is short vertically (2026-12-10, p1)
+- **Problem:** the intro's textures showed as a pink checkerboard ("missing texture"), and the "Dream Labs" title never appeared.
+- **Cause:**
+  - `requireAsset(path)` was called with a *variable* inside a helper. Lens Studio bundles assets only from literal `requireAsset("...")` strings at compile time.
+  - The title sat ~42 cm above the diorama, outside the SPECS display. The Preview shows the display bounds as a grey border, and the title was cut above it.
+- **Fix:**
+  - Top-level `const T_X = requireAsset("../Intro/x.png") as Texture`.
+  - Keep head-height UI within about ±25 cm vertically at 1.6 m.
+  - A big `Text` (size ≥110) is unreliable: render titles as a PNG sprite (PIL + Futura).
+- **Also:** a full-strength colour tint (`baseColor`) on the photo makes everything pink; keep k ≤ 0.5 and fade it out when the real image arrives.
+
+### Live ASR: music voice commands (2026-12-10, p1, server)
+- `/transcribe` (live) can now return event `music_off` / `music_on` / `music_up` / `music_down`, in idle (normal) mode and tutorial mode. Never after a wake: dream text stays dream text.
+- Order: down → up → on → off, so "turn the music down" isn't read as off. A wake phrase has priority over a music command.
+- Dedupe: after firing, the window is cleared (`keep_from(end)`), so the same words never fire twice.
+- Variants: "music off / turn (the music) off / stop|mute|kill|pause|no music / silence / quiet please", "music on / turn on / play some / start / unmute / resume / bring back / music please", "louder / quieter / softer / turn down". Mishearings covered: "turn of the music", musik/muzic.
+- Tunnel test: each phrase fired exactly once. Backup: `worldpatch_app.py.bak-music`.
