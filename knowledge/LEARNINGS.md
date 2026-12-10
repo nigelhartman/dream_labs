@@ -318,3 +318,16 @@ Template:
 - **Problem:** On the new watch face, the sparkle sprite and the title Text were invisible, while other sprites on the same face (pill, mic) showed. Transparent quads with depthWrite=false are sorted by distance, so the dial was sometimes drawn last, on top of them.
 - **Fix:** Set the draw order explicitly with `visual.setRenderOrder(n)`: dial, then decorations, then Text (`text.setRenderOrder`).
 - **Also:** `@input` defaults in TS don't change an existing scene. The scene keeps its saved value (diameter 4.2), so change it in the Inspector.
+
+### CaptureSession still photo crashes the lens on SPECS; device ASR returns empty (2026-12-10, p1)
+- **Problem:** v2.8 crashed natively right after the prompt caption, before the 2D photo. No JS exception, and the glasses then hang in the main menu.
+  - Separately, the on-device ASR returned "" every time, so the new "nothing understood → try again" check blocked every dream.
+- **Cause:** the CaptureSession still path (still-first capture) is untested on device. Disabling it (`USE_STILL_FIRST=false`, back to the stream frame) fixed the crash.
+  - The ASR transcript is empty on device (here on the hotspot); the server Whisper had been doing the work all along.
+- **Fix:**
+  - Capture with the stream frame.
+  - With an empty device transcript, still upload the recording. The server returns 422 only if Whisper is empty too, and the app then shows "try again".
+- **Debug tip:**
+  - Live logs: `adb connect <ip>:7777`, then `adb shell specs --no-pager logs --source all --follow`. No pipes/quotes inside `adb shell`.
+  - Logs are cleared on reboot.
+  - Lens Studio's logger only shows the first line when Mac and glasses aren't on the same Wi-Fi.
