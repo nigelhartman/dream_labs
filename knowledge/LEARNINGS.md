@@ -370,3 +370,14 @@ Template:
   - `/patch` + `ambient_bg=1`: the response includes `ambient_wav_url` (`/files/{job}_ambient.wav`, 16-bit PCM mono 44.1 kHz) and `ambient_pending:true`. The file returns 404 until ready, 7–12 s after the response; poll it. Loop length = min(12, `ambient_seconds`).
   - It takes `_lock` for ~5 s, so a /patch right after can be delayed that much.
 - **Gotcha:** a `str.replace(..., 1)` patch on `(OUT / f"{job}.json").write_text` hit `/image-to-splat` first (it would have thrown a NameError). Anchor patches on route-unique lines.
+
+### requireAsset needs a literal path; SPECS FOV is short vertically (2026-12-10, p1)
+- **Problem:** the intro's textures showed as a pink checkerboard ("missing texture"), and the "Dream Labs" title never appeared.
+- **Cause:**
+  - `requireAsset(path)` was called with a *variable* inside a helper. Lens Studio bundles assets only from literal `requireAsset("...")` strings at compile time.
+  - The title sat ~42 cm above the diorama, outside the SPECS display. The Preview shows the display bounds as a grey border, and the title was cut above it.
+- **Fix:**
+  - Top-level `const T_X = requireAsset("../Intro/x.png") as Texture`.
+  - Keep head-height UI within about ±25 cm vertically at 1.6 m.
+  - A big `Text` (size ≥110) is unreliable: render titles as a PNG sprite (PIL + Futura).
+- **Also:** a full-strength colour tint (`baseColor`) on the photo makes everything pink; keep k ≤ 0.5 and fade it out when the real image arrives.

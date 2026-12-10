@@ -467,6 +467,16 @@ export class WPController extends BaseScriptComponent {
     if (this.autoTestLeft <= 0) return
     this.autoTestLeft--
     print(TAG + " AUTOTEST cycle (" + this.autoTestLeft + " left): press #1 in 2 s, press #2 in 5 s")
+    if (LIVE_MODE) {
+      // simulate the server's live events (editor mic is often muted): wake -> partials -> dream
+      const ev = (e: string, partial: string, text = "") => () => this.onLive({state: "dream", partial, event: e, text})
+      this.after(2.0, ev("wake", ""))
+      this.after(3.0, ev("", "a summer"))
+      this.after(3.8, ev("", "a summer garden with"))
+      this.after(4.6, ev("", "a summer garden with a fountain"))
+      this.after(6.0, ev("dream", "a summer garden with a fountain", "a summer garden with a fountain"))
+      return
+    }
     this.after(2.0, () => this.onPress("autotest"))
     this.after(5.0, () => this.onPress("autotest"))
   }
@@ -750,7 +760,8 @@ export class WPController extends BaseScriptComponent {
     this.card.showPrompt(this.pendingPrompt, false)
     this.card.setDockLabel("\u2026")
     const said = this.pendingPrompt ? "\u201c" + this.pendingPrompt + "\u201d" : "\u2026listening to your recording"
-    this.fx.caption(this.camTr, reuse ? said : said + "\nLower your arms and hold still \u2014 photo in 5 s")
+    // the countdown panel itself says "lower your arms · look at the spot · hold still"
+    this.fx.caption(this.camTr, said, reuse ? 4 : 2.5)
     if (reuse) {
       print(TAG + " re-dreaming portal #" + reuse.id + " photo (" + reuse.designs.length + " designs so far)")
       this.reusePortalPhoto(reuse)

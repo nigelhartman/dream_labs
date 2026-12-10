@@ -494,6 +494,7 @@ export class DreamFx {
 
   /** Shows the photo in front of the capture pose (pops in, then ripples until fly()). */
   showPhoto(tex: Texture, pose: CapturePose, aspect: number): void {
+    this.dreamTexT = -1
     this.clear()
     this.aspect = aspect > 0 ? aspect : 0.75
     this.holder = global.scene.createSceneObject("DreamPhoto")
@@ -577,13 +578,19 @@ export class DreamFx {
 
   setTexture(tex: Texture): void {
     if (!tex) return
+    this.dreamTexT = getTime() // the dreamed image arrives: purple tint fades out so its true colours show
     if (this.mat) this.mat.mainPass.baseTex = tex
     for (const g of this.ghosts) g.mat.mainPass.baseTex = tex
   }
 
   /** Main tint: dreamy purple (k=1; hue 0 violet .. 1 pink) .. true colours (k=0); ghosts + glow fade with `ghost`. */
+  private dreamTexT = -1
+
   private setLook(k: number, ghost: number, hue: number = 0): void {
     if (!this.mat) return
+    // subtle tint (was full strength: everything looked pink); gone ~1.2 s after the dreamed image arrives
+    const fade = this.dreamTexT < 0 ? 1 : Math.max(0, 1 - (getTime() - this.dreamTexT) / 1.2)
+    k *= 0.5 * fade
     const r = DREAM_VIOLET[0] + (DREAM_PINK[0] - DREAM_VIOLET[0]) * hue
     const g = DREAM_VIOLET[1] + (DREAM_PINK[1] - DREAM_VIOLET[1]) * hue
     const b = DREAM_VIOLET[2] + (DREAM_PINK[2] - DREAM_VIOLET[2]) * hue
