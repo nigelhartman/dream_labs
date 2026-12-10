@@ -1,0 +1,199 @@
+// WorldPatch splat patches: downloads a .spz at runtime and anchors it at the captured camera pose.
+// SHARP output is in the OpenCV camera frame (x right, y down, z forward, metres), so the splat sits
+// under a holder at the capture pose with local rotation 180° about X and scale 100 (m -> cm).
+// Reveal = "bloom" from the patch's depth centre + glow burst + chime. Keeps at most `maxPatches`.
+
+import {Sprite, SpriteTextures} from "./WPSpriteKit"
+
+const SPLAT_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Splat.mat") as Material
+const REVEAL_SFX: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_reveal.wav") as AudioTrackAsset
+
+const REVEAL_S = 1.8
+const REMOVE_S = 0.5
+
+export interface CapturePose {
+  position: vec3
+  rotation: quat
+}
+
+interface Patch {
+  holder: SceneObject
+  pivot: SceneObject
+  burst: Sprite
+  t0: number
+  removing: boolean
+  removeT0: number
+  depthCm: number
+  settled: boolean
+}
+
+@component
+export class WPSplatPatches extends BaseScriptComponent {
+  @input
+  @hint("Maximum number of patches kept in the world (oldest removed first)")
+  maxPatches: number = 3
+
+  private remoteMedia: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
+  private patches: Patch[] = []
+  private audio: AudioComponent
+  private tmpScale = new vec3(1, 1, 1)
+  private counter = 0
+
+  onAwake(): void {
+    this.audio = this.sceneObject.createComponent("Component.AudioComponent") as AudioComponent
+    this.audio.audioTrack = REVEAL_SFX
+    this.audio.volume = 0.8
+    this.createEvent("UpdateEvent").bind(() => this.onUpdate())
+  }
+
+  get count(): number {
+    let n = 0
+    for (const p of this.patches) if (!p.removing) n++
+    return n
+  }
+
+  /** Decodes .spz/.ply bytes into a GaussianSplattingAsset. Resolves with the asset and the elapsed ms. */
+  decodeSplat(bytes: Uint8Array, timeoutS: number = 30): Promise<{asset: GaussianSplattingAsset; ms: number}> {
+    const t0 = getTime()
+    return new Promise((resolve, reject) => {
+      let done = false
+      const to = this.createEvent("DelayedCallbackEvent") as DelayedCallbackEvent
+      to.bind(() => {
+        if (done) return
+        done = true
+        reject(new Error("Splat decode timed out after " + timeoutS + " s"))
+      })
+      to.reset(timeoutS)
+      const finish = () => {
+        done = true
+        this.removeEvent(to)
+      }
+      try {
+        const res = DynamicResource.createWithBuffer(bytes)
+        this.remoteMedia.loadResourceAsGaussianSplattingAsset(
+          res,
+          (asset) => {
+            if (done) return
+            finish()
+            resolve({asset, ms: (getTime() - t0) * 1000})
+          },
+          (err) => {
+            if (done) return
+            finish()
+            reject(new Error("Splat decode failed: " + err))
+          }
+        )
+      } catch (e) {
+        finish()
+        reject(new Error("Splat decode threw: " + e))
+      }
+    })
+  }
+
+  /**
+   * Places a loaded splat at the capture pose.
+   * @param kx,ky lateral rescale = (fx_splat/W_splat)/(fx_cam/W_cam); 1 when the server used our focal length.
+   * @param depthCm approximate depth of the patch centre in front of the camera (reveal pivot).
+   */
+  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number): void {
+    // Enforce the cap (remove oldest live patches first).
+    while (this.count >= this.maxPatches) {
+      const oldest = this.patches.find((p) => !p.removing)
+      if (!oldest) break
+      this.beginRemove(oldest)
+    }
+
+    const id = ++this.counter
+    const holder = global.scene.createSceneObject("Patch" + id)
+    holder.setParent(this.sceneObject)
+    const ht = holder.getTransform()
+    ht.setWorldPosition(pose.position)
+    ht.setWorldRotation(pose.rotation)
+    ht.setWorldScale(vec3.one())
+
+    const pivot = global.scene.createSceneObject("Bloom")
+    pivot.setParent(holder)
+    pivot.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
+    pivot.getTransform().setLocalScale(new vec3(0.001, 0.001, 0.001))
+
+    const splatObj = global.scene.createSceneObject("Splat")
+    splatObj.setParent(pivot)
+    const st = splatObj.getTransform()
+    st.setLocalPosition(new vec3(0, 0, depthCm))
+    st.setLocalRotation(quat.fromEulerAngles(Math.PI, 0, 0))
+    st.setLocalScale(new vec3(100 * kx, 100 * ky, 100))
+    const vis = splatObj.createComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
+    vis.mainMaterial = SPLAT_MAT
+    vis.asset = asset
+
+    // Glow burst at the bloom centre (faces back toward the capture camera).
+    const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
+    burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
+
+    this.patches.push({holder, pivot, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false})
+    this.audio.play(1)
+  }
+
+  clearAll(): number {
+    let n = 0
+    for (const p of this.patches) {
+      if (!p.removing) {
+        this.beginRemove(p)
+        n++
+      }
+    }
+    return n
+  }
+
+  private beginRemove(p: Patch): void {
+    p.removing = true
+    p.removeT0 = getTime()
+  }
+
+  private onUpdate(): void {
+    if (this.patches.length === 0) return
+    const now = getTime()
+    for (let i = this.patches.length - 1; i >= 0; i--) {
+      const p = this.patches[i]
+      let s: number
+      if (p.removing) {
+        const k = Math.min(1, (now - p.removeT0) / REMOVE_S)
+        s = Math.max(0.001, 1 - k * k)
+        if (k >= 1) {
+          p.holder.destroy()
+          this.patches.splice(i, 1)
+          continue
+        }
+      } else {
+        if (p.settled) continue
+        const k = Math.min(1, (now - p.t0) / REVEAL_S)
+        // easeOutBack-ish bloom from a seed at the patch centre
+        const c1 = 1.4
+        const c3 = c1 + 1
+        s = Math.max(0.001, 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2))
+        // burst: grows to ~patch size, fades out
+        const b = Math.min(1, (now - p.t0) / 1.2)
+        if (b < 1) {
+          const size = p.depthCm * (0.2 + 1.4 * b)
+          this.tmpScale.x = size
+          this.tmpScale.y = size
+          this.tmpScale.z = 1
+          p.burst.so.getTransform().setLocalScale(this.tmpScale)
+          p.burst.setAlpha(0.9 * (1 - b) * (1 - b))
+        } else if (p.burst.so.enabled) {
+          p.burst.so.enabled = false
+        }
+        if (k >= 1 && !p.burst.so.enabled) {
+          // settled: exact final scale once, then skip further work
+          p.pivot.getTransform().setLocalScale(vec3.one())
+          p.settled = true
+          continue
+        }
+      }
+      this.tmpScale.x = s
+      this.tmpScale.y = s
+      this.tmpScale.z = s
+      p.pivot.getTransform().setLocalScale(this.tmpScale)
+    }
+  }
+}

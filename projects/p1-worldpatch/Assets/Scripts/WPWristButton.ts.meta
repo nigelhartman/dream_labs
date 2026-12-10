@@ -1,0 +1,57 @@
+- !<AssetImportMetadata/52c848d6-c7a2-4906-9304-9059443ccb8a>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 8970a9ed-ebb3-40c2-9882-0c27113ffeef
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 8970a9ed-ebb3-40c2-9882-0c27113ffeef
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> ee0efca3-5516-4781-b97b-bc09d0ea232c
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/ee0efca3-5516-4781-b97b-bc09d0ea232c>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 3d73dd6c-47a0-4985-b6b7-490505ad9fac
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    diameter: false
+    editorFallback: false
+    towardViewerCm: false
+    upCm: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - diameter: 4.200000
+      towardViewerCm: 2.500000
+      upCm: !<float> 3.000000
+      editorFallback: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @ui {"widget":"label", "label":"<span style=\"color:#7dd3fc\">WorldPatch wrist button</span>"}'
+    - '// @input float diameter = 4.2 {"hint":"Button diameter in cm"}'
+    - '// @input float towardViewerCm = 2.5 {"hint":"Offset from the wrist toward the viewer (cm)"}'
+    - '// @input float upCm = 3 {"hint":"Offset up along world Y from the wrist (cm)"}'
+    - '// @input bool editorFallback = true {"hint":"Show the button at a fixed spot in Preview when no left hand is tracked"}'

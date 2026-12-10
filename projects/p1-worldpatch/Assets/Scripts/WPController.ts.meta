@@ -1,0 +1,63 @@
+- !<AssetImportMetadata/13cead48-8e61-4491-9d01-2e9465bebcee>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 86f10fe3-35ad-4ccc-9205-2eba0263ff13
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 86f10fe3-35ad-4ccc-9205-2eba0263ff13
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 6a59c8d0-8a2f-4504-bd7b-c8a1f25201d1
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/6a59c8d0-8a2f-4504-bd7b-c8a1f25201d1>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 0fa4794c-5d20-4c4c-b138-7cc3c0298e1e
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    autoTestCycles: false
+    autoTestInEditor: false
+    cameraSmallerSide: false
+    card: false
+    patches: false
+    wrist: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - wrist: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      card: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      patches: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      cameraSmallerSide: !<float> 1024.000000
+      autoTestInEditor: false
+      autoTestCycles: !<float> 1.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @ui {"widget":"label", "label":"<span style=\"color:#7dd3fc\">WorldPatch v1 controller</span>"}'
+    - // @input AssignableType_1 wrist
+    - // @input AssignableType_2 card
+    - // @input AssignableType_3 patches
+    - '// @input float cameraSmallerSide = 1024 {"hint":"Smaller camera image side requested from CameraModule (px)"}'
+    - '// @input bool autoTestInEditor {"hint":"Editor-only test driver: auto-press Dream at 2 s and again at 5 s (same code path as a click). Keep OFF for device builds."}'
+    - '// @input float autoTestCycles = 1 {"hint":"Editor test driver: number of dream cycles to run back to back"}'

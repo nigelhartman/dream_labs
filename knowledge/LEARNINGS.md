@@ -250,3 +250,9 @@ Template:
   - `specs device reboot`
 - **Script:** `scripts/specs-logs.sh [ip:port] [--follow]`
 - On the event Wi-Fi, port 7777 is unreachable (client isolation). Use the hotspot.
+
+### 2026-12-10 12:20 [splats][perf][preview] WorldPatch v1 end-to-end timings (Preview → tunnel → GPU server)
+- Per dream (150k splats, 104 KB JPEG): capture 1.01–1.14 s after press #2 (target 1.0 s) | POST roundtrip 24–34 s = server 23–33 s (edit ~12 s, SHARP ~4.7 s, the rest queue/optimise) + upload ~0.5–0.8 s | .spz download 0.6–2.9 s (1.8 MB) | decode 41–286 ms | total 26–38 s.
+- JPEG encode (80 → 513 ms) and splat decode (41 → 286 ms) got slower with each live patch (1 → 3 × 150k, CPU sort): watch frame time on device with 3 patches.
+- Server timeouts: interrupted Lens runs (hot-reload) leave jobs queued on the server, and the next request then waited >90 s. Client timeout is now 120 s; don't spam requests while testing.
+- **Source:** p1-worldpatch

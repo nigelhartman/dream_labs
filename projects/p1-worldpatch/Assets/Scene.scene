@@ -5,6 +5,7 @@
     - !<own> 00000000-0000-0065-0000-000000000064
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
+    - !<own> 44f350d0-0716-41f6-a0a9-4b72851f4827
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -448,6 +449,39 @@
     []
   Components:
     []
+- !<SceneObject/1c05f2a1-2b68-4f40-85ac-4506e40ed50a>
+  PrefabRemaps:
+    []
+  Name: StatusCard
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: -5.000000, z: -90.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 1d59ba53-2af1-4c01-a9b3-2edd26ae746a
+- !<ScriptComponent/1d59ba53-2af1-4c01-a9b3-2edd26ae746a>
+  PrefabRemaps:
+    []
+  Name: WPStatusCard
+  Enabled: true
+  ScriptAsset: !<reference> a2553b53-e8be-4400-baf6-7ef638b4adda
+  ScriptInputsDefault:
+    distanceCm: true
+    belowEyeCm: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      distanceCm: !<float> 90.000000
+      belowEyeCm: !<float> 6.000000
+  ScriptTypes:
+    "":
+      {}
 - !<RenderMeshVisual/1f969daa-5809-4500-b314-98d91ccba131>
   PrefabRemaps:
     []
@@ -776,6 +810,21 @@
     - !<own> 988c408a-99dc-47e6-b7c4-efbf4bf8dc3c
   Components:
     []
+- !<SceneObject/3f866425-2b3b-4f8e-8fd2-259f3c6c520b>
+  PrefabRemaps:
+    []
+  Name: WristButton
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> a396cd23-f0ba-40d1-a1d8-0aab88200830
 - !<SceneObject/4051028a-c608-4a97-b3d5-1a3912a7c007>
   PrefabRemaps:
     []
@@ -819,6 +868,24 @@
     HasSegmentScaleCompensation: false
   Children:
     []
+  Components:
+    []
+- !<SceneObject/44f350d0-0716-41f6-a0a9-4b72851f4827>
+  PrefabRemaps:
+    []
+  Name: WorldPatch
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 918e459d-2825-45b7-a148-c51840245fea
+    - !<own> 3f866425-2b3b-4f8e-8fd2-259f3c6c520b
+    - !<own> 1c05f2a1-2b68-4f40-85ac-4506e40ed50a
+    - !<own> cffae765-d225-4460-aba7-bbd764de570f
   Components:
     []
 - !<SceneObject/46b79537-a269-46f1-9483-500d7a4170d6>
@@ -926,6 +993,29 @@
     - !<own> bf2095b6-c6f8-48c8-b840-e0a6cec0dc99
   Components:
     []
+- !<ScriptComponent/5ab76fc8-7759-4d6b-b036-293bb5f7f6f7>
+  PrefabRemaps:
+    []
+  Name: WPController
+  Enabled: true
+  ScriptAsset: !<reference> 86f10fe3-35ad-4ccc-9205-2eba0263ff13
+  ScriptInputsDefault:
+    cameraSmallerSide: true
+    autoTestInEditor: true
+    autoTestCycles: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      wrist: !<MappingBased.AssignableType_1> a396cd23-f0ba-40d1-a1d8-0aab88200830
+      card: !<MappingBased.AssignableType_2> 1d59ba53-2af1-4c01-a9b3-2edd26ae746a
+      patches: !<MappingBased.AssignableType_3> afe84866-c0d7-4483-b7dc-6e68cac9b687
+      cameraSmallerSide: !<float> 1024.000000
+      autoTestInEditor: false
+      autoTestCycles: !<float> 1.000000
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/5f153ad7-2baa-4fd9-a298-0dcfad86da3b>
   PrefabRemaps:
     []
@@ -1432,6 +1522,21 @@
     - !<own> 8cb3dd13-6ebf-41e6-9a23-94a69dd96f87
   Components:
     []
+- !<SceneObject/918e459d-2825-45b7-a148-c51840245fea>
+  PrefabRemaps:
+    []
+  Name: Patches
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> afe84866-c0d7-4483-b7dc-6e68cac9b687
 - !<SceneObject/9468c53c-f76f-49b7-8a49-b5ec6af1c5a3>
   PrefabRemaps:
     []
@@ -1524,6 +1629,28 @@
     - !<own> 46ea93d6-d161-4453-9064-6ac11e1d6523
   Components:
     []
+- !<ScriptComponent/a396cd23-f0ba-40d1-a1d8-0aab88200830>
+  PrefabRemaps:
+    []
+  Name: WPWristButton
+  Enabled: true
+  ScriptAsset: !<reference> 8970a9ed-ebb3-40c2-9882-0c27113ffeef
+  ScriptInputsDefault:
+    diameter: true
+    towardViewerCm: true
+    upCm: true
+    editorFallback: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      diameter: 4.200000
+      towardViewerCm: 2.500000
+      upCm: !<float> 3.000000
+      editorFallback: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/a4b1ce71-4840-4493-bc52-58f3c13933e1>
   PrefabRemaps:
     []
@@ -1663,6 +1790,22 @@
     - !<own> f6687ab7-52ac-408d-a892-8a9559125450
   Components:
     []
+- !<ScriptComponent/afe84866-c0d7-4483-b7dc-6e68cac9b687>
+  PrefabRemaps:
+    []
+  Name: WPSplatPatches
+  Enabled: true
+  ScriptAsset: !<reference> 3ae97da0-a0ce-42bb-8b8e-628b798e635e
+  ScriptInputsDefault:
+    maxPatches: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      maxPatches: !<float> 3.000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/b22d97e6-4c06-4135-af29-d26adb2b9d86>
   PrefabRemaps:
     []
@@ -1971,6 +2114,21 @@
     - !<own> 650dc0b4-8d22-4aab-87b4-d8e56fb59a67
   Components:
     - !<own> 0847d2bb-a13f-4c4a-a404-169f67308f6f
+- !<SceneObject/cffae765-d225-4460-aba7-bbd764de570f>
+  PrefabRemaps:
+    []
+  Name: Controller
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 5ab76fc8-7759-4d6b-b036-293bb5f7f6f7
 - !<SceneObject/d08269e3-acd4-4156-b5b9-477ca259611d>
   PrefabRemaps:
     []

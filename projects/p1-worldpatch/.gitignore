@@ -17,6 +17,10 @@ Workspaces/**
 *.lock
 
 # Shipped by Lens Studio
+# Team: never commit the API key
+Assets/Scripts/Secrets.ts
+Assets/Scripts/Secrets.ts.meta
+
 # BEGIN Lens Studio managed Agents-Docs block
 .mcp.json
 .cursor/mcp.json
