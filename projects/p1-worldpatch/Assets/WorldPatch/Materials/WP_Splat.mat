@@ -55,6 +55,9 @@
     []
   BlendMode: PremultipliedAlphaAuto
   Properties:
+    opacity:
+      typeIdx: 1
+      value: 1.000000
     texCenterXYZScaleX:
       typeIdx: 9
       value:

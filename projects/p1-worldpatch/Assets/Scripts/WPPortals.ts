@@ -125,10 +125,14 @@ export class Portals {
     this.list.length = 0
   }
 
+  /** Editor autotest only: pretend the viewer walked this far sideways (cm). */
+  debugWalkCm = 0
+
   update(cam: Transform): void {
     const now = getTime()
     const dt = getDeltaTime()
-    const camPos = cam.getWorldPosition()
+    let camPos = cam.getWorldPosition()
+    if (this.debugWalkCm !== 0) camPos = camPos.add(new vec3(this.debugWalkCm, 0, 0))
     const here = this.inside(camPos)
     for (const p of this.list) {
       const d = this.horiz(camPos, p.center)

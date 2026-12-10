@@ -37,7 +37,7 @@ Nodes:
     Node2:
       CommentSizeX: 0
       CommentSizeY: 0
-      DependencyIndex: 2
+      DependencyIndex: 4
       LevelID: 4
       NodeCount: 0
       NodeType: 1
@@ -53,8 +53,8 @@ Nodes:
         FinalColor:
           ClassType1: COLOR
           Connection0:
-            NodeLevelID: 0
-            PortID: Color
+            NodeLevelID: 6
+            PortID: Output
           Variable: [1.0, 1.0, 1.0, 1.0]
         FinalColor1:
           ClassType1: COLOR
@@ -95,6 +95,77 @@ Nodes:
       TemplateID: nodes_main_graph
       Title1: Shader
       Title2: Gaussian Splatting
+    Node3:
+      DependencyIndex: 2
+      LevelID: 5
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        EnableMax:
+          Variable: true
+        EnableMin:
+          Variable: true
+        Group:
+          String: Fade
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: opacity
+        SortIndex:
+          Variable: 0
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Opacity
+        Tooltip:
+          String: Fades the splats (premultiplied colour x opacity).
+      PositionX: -103
+      PositionY: -40
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Opacity
+    Node4:
+      DependencyIndex: 3
+      LevelID: 6
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Input0:
+          Connection0:
+            NodeLevelID: 0
+            PortID: Color
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        Input1:
+          Connection0:
+            NodeLevelID: 5
+            PortID: Output
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        Inputs:
+          ItemIndex: 0
+          ItemList: "2 : 3 : 4 : 5 : 6"
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Type0:
+          ItemIndex: 0
+          ItemList: "auto : xyzw : rgba : xyz : rgb : xy : x"
+        Type1:
+          ItemIndex: 0
+          ItemList: "auto : xyzw : rgba : xyz : rgb : xy : x"
+      PositionX: 30
+      PositionY: 0
+      TemplateID: nodes_math_multiply
+      Title1: Multiply
   IsSubGraph0: true
   IsSubGraph1: true
   IsSubGraph2: true

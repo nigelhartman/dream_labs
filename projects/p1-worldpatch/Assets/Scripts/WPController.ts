@@ -1159,7 +1159,12 @@ export class WPController extends BaseScriptComponent {
     this.card.setDockLabel("Dream")
     print(TAG + " live patches: " + this.patches.count)
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
-    else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles >= 2) {
+    else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles === 1) {
+      // fade test: walk out of the circle (vis -> ~0.4, then 0) and back in
+      this.after(4.0, () => { this.portals.debugWalkCm = 205; print(TAG + " AUTOTEST walk out 205 cm") })
+      this.after(12.0, () => { this.portals.debugWalkCm = 400; print(TAG + " AUTOTEST walk out 400 cm") })
+      this.after(22.0, () => { this.portals.debugWalkCm = 0; print(TAG + " AUTOTEST back inside") })
+    } else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles >= 2) {
       // Preview has no real hands: exercise the pinch-drag design flip through the same callback
       const p = this.portals.inside(this.camTr.getWorldPosition())
       print(TAG + " AUTOTEST swipe: portal=" + (p ? "#" + p.id + " designs=" + p.designs.length : "none"))
