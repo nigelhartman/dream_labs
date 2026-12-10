@@ -95,7 +95,7 @@ export class WPSplatPatches extends BaseScriptComponent {
    * @param kx,ky lateral rescale = (fx_splat/W_splat)/(fx_cam/W_cam); 1 when the server used our focal length.
    * @param depthCm approximate depth of the patch centre in front of the camera (reveal pivot).
    */
-  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number): void {
+  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number, instant: boolean = false): void {
     // Enforce the cap (remove oldest live patches first).
     while (this.count >= Math.min(this.maxPatches, 1)) { // v1: one dream at a time
       const oldest = this.patches.find((p) => !p.removing)
@@ -130,7 +130,14 @@ export class WPSplatPatches extends BaseScriptComponent {
     const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
     burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
 
-    this.patches.push({holder, pivot, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false})
+    const patch = {holder, pivot, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false}
+    if (instant) {
+      // the dream FX tiles already assembled it: appear at full size, no bloom
+      pivot.getTransform().setLocalScale(vec3.one())
+      burst.so.enabled = false
+      patch.settled = true
+    }
+    this.patches.push(patch)
     this.audio.play(1)
   }
 

@@ -3,6 +3,7 @@
 // POST it with the prompt to the WorldPatch server, download the .spz and anchor it at the captured pose.
 
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
+import {DreamFx, FxIntrinsics} from "./WPDreamFx"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
 import {PatchClient, PatchResponse} from "./WPPatchClient"
 import {CapturePose, WPSplatPatches} from "./WPSplatPatches"
@@ -15,7 +16,7 @@ const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wa
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
-const CAPTURE_DELAY_S = 1.0
+const CAPTURE_DELAY_S = 3.0 // countdown ring: time to look at the spot
 const SERVER_TIMEOUT_S = 120
 const MAX_SPLATS = 500000 // device perf; server keeps only changed pixels (change mask)
 
@@ -140,6 +141,8 @@ export class WPController extends BaseScriptComponent {
   private micBuf: Float32Array = null
   private pendingAudio: Uint8Array = null
 
+  private fx: DreamFx
+
   // Audio
   private sfx: {[k: string]: AudioComponent} = {}
 
@@ -193,7 +196,9 @@ export class WPController extends BaseScriptComponent {
         this.switchCamera()
       }
     })
+    this.fx = new DreamFx(this.sceneObject)
     this.createEvent("UpdateEvent").bind(() => {
+      this.fx.update()
       this.updateDebug()
       this.pumpMic()
     })
@@ -242,6 +247,7 @@ export class WPController extends BaseScriptComponent {
 
   private clearAll(): void {
     const n = this.patches.clearAll()
+    if (this.fx) this.fx.clear()
     print(TAG + " clear all (" + n + " patches)")
     this.play("stop")
     if (this.phase === Phase.Idle || this.phase === Phase.Done || this.phase === Phase.Error) {
@@ -263,6 +269,7 @@ export class WPController extends BaseScriptComponent {
     this.ensureCamera() // warm the camera so a frame is ready 1 s after press #2
     this.capPath = ""
     this.framesAtPress1 = this.frameCount
+    if (this.fx) this.fx.clear()
     this.freezePreCapture() // BEFORE ASR starts: on SPECS, ASR can cut camera frame access
     this.startMic()
     this.startAsr()
@@ -424,7 +431,7 @@ export class WPController extends BaseScriptComponent {
    */
   private async runCapture(flow: number, asrStopped: Promise<void>): Promise<void> {
     await Promise.all([
-      this.delay(CAPTURE_DELAY_S),
+      this.fx.countdown(this.camTr, CAPTURE_DELAY_S),
       this.withTimeout(asrStopped, 2.0, "ASR stop timed out").catch((e) => {
         this.lastCamError = this.errText(e)
       })
@@ -722,7 +729,10 @@ export class WPController extends BaseScriptComponent {
     cleanup?: () => void
   ): void {
     const myFlow = this.flowId
-    if (snap) this.card.setThumbnail(snap)
+    if (snap) {
+      this.card.setThumbnail(snap)
+      this.fx.showPhoto(snap, pose, h / Math.max(1, w))
+    }
     this.card.setStage("Capturing")
     if (note) this.card.appendBody(note)
     print(
@@ -816,6 +826,7 @@ export class WPController extends BaseScriptComponent {
     this.phase = Phase.Loading
     this.card.setStage("Downloading")
     const tDl = getTime()
+    const editedTexP: Promise<Texture> = json.edited_jpg_url ? this.loadRemoteTexture(json.edited_jpg_url) : Promise.resolve(null)
     let bytes: Uint8Array
     try {
       bytes = await this.withTimeout(this.client.downloadBytes(json.spz_url), 45, "Splat download timed out.")
@@ -851,7 +862,25 @@ export class WPController extends BaseScriptComponent {
     if (json.bounds_m && json.bounds_m.min && json.bounds_m.max) {
       depthCm = Math.max(50, Math.min(800, ((json.bounds_m.min[2] + json.bounds_m.max[2]) / 2) * 100))
     }
-    this.patches.addPatch(asset, cap.pose, kx, ky, depthCm)
+    // Dream FX: photo tiles turn into the dreamed image and fly to their 3D spots, then the splat appears.
+    let instant = false
+    const grid = json.depth_grid
+    if (grid && grid.n > 0 && grid.z && intr && this.fx.busy) {
+      try {
+        const tex = await this.withTimeout(editedTexP, 4, "edited image timeout")
+        if (tex) this.fx.setTexture(tex)
+      } catch (e) {
+        print(TAG + " edited image for FX unavailable: " + this.errText(e))
+      }
+      if (myFlow !== this.flowId) return
+      const fi: FxIntrinsics = {width: intr.width, height: intr.height, fx: intr.fx, fy: intr.fy, cx: intr.cx, cy: intr.cy}
+      await this.fx.fly(fi, grid.z, grid.n, kx, ky)
+      if (myFlow !== this.flowId) return
+      instant = true
+    } else {
+      this.fx.clear()
+    }
+    this.patches.addPatch(asset, cap.pose, kx, ky, depthCm, instant)
     if (json.prompt && json.prompt !== cap.prompt) {
       print(TAG + " server heard (en): \"" + json.prompt + "\" (device: \"" + cap.prompt + "\")")
       cap.prompt = json.prompt
@@ -882,7 +911,19 @@ export class WPController extends BaseScriptComponent {
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
   }
 
+  /** Downloads an image with the API key header and decodes it to a texture. */
+  private async loadRemoteTexture(url: string): Promise<Texture> {
+    const bytes = await this.client.downloadBytes(url)
+    return new Promise<Texture>((resolve, reject) => {
+      Base64.decodeTextureAsync(Base64.encode(bytes), (t) => resolve(t), () => reject(new Error("texture decode failed")))
+    })
+  }
+
   private fail(msg: string): void {
+    if (this.fx) {
+      this.fx.cancelCountdown()
+      this.fx.clear()
+    }
     print(TAG + " ERROR " + msg)
     this.phase = Phase.Error
     this.stopAsr()
