@@ -1159,6 +1159,15 @@ export class WPController extends BaseScriptComponent {
     this.card.setDockLabel("Dream")
     print(TAG + " live patches: " + this.patches.count)
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
+    else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles >= 2) {
+      // Preview has no real hands: exercise the pinch-drag design flip through the same callback
+      const p = this.portals.inside(this.camTr.getWorldPosition())
+      print(TAG + " AUTOTEST swipe: portal=" + (p ? "#" + p.id + " designs=" + p.designs.length : "none"))
+      if (p) {
+        this.after(3.0, () => this.portals.onSwipe(p, -1))
+        this.after(6.0, () => this.portals.onSwipe(p, 1))
+      }
+    }
   }
 
   /** Downloads an image with the API key header and decodes it to a texture. */
