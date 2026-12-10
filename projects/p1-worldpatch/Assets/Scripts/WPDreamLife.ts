@@ -1,4 +1,5 @@
-// WorldPatch "dream life": small living extras around a dream once it has landed
+// WorldPatch "dream life": a short burst of living extras (~9 s) when a dream's picture appears. They fly out of
+// the picture, avoid the space between the viewer and the dream, then fade away so the dream itself stays clean
 // (birds circling overhead, drifting clouds, fireflies, butterflies, snow, petals, bubbles, embers,
 // twinkling stars, falling leaves, rain, rising hearts, jellyfish, floating lanterns).
 // The prompt picks up to 3 kinds by keyword (default: birds + clouds + sparkles).
@@ -20,8 +21,17 @@ const TEX_HEART: Texture = requireAsset("../Icons/life_heart.png") as Texture
 const TEX_JELLY: Texture = requireAsset("../Icons/life_jelly.png") as Texture
 const TEX_LANTERN: Texture = requireAsset("../Icons/life_lantern.png") as Texture
 const FLOATS = 5 // position3 uv2
-const FADE_IN_S = 2.5
+const FADE_IN_S = 0.6 // per particle (staggered), visible while it flies out of the picture
 const MAX_KINDS = 3
+// Life is a short moment, not a permanent decoration: the dream itself must stay clean (to look at / save).
+const LIFE_S = 9 // whole moment, then removed
+const FADE_OUT_S = 2.5
+const EMERGE_S = 1.6 // particles fly out of the dream picture to their spots
+const PICTURE_CM = 75 // the dream picture hangs this far in front of the capture pose (WPDreamFx PHOTO_D)
+// Keep-clear window between the viewer and the dream centre (half sizes, cm) + comfort distance to the eyes.
+const CLEAR_W = 110
+const CLEAR_H = 70
+const MIN_EYE_CM = 60
 
 /** Where a dream was captured from (CapturePose fits). */
 type Pose = {position: vec3; rotation: quat}
@@ -158,10 +168,9 @@ function getPetalTex(): Texture {
   return petalTex
 }
 
-// Team palette (portal design): deep indigo night, violet, hot pink-magenta glow, lavender-white stars.
+// Team palette (portal design): violet, hot pink-magenta glow, lavender-white stars.
+// Its deep indigo is left out on purpose: dark colours are invisible on the Specs display.
 const PAL = {
-  indigo: [0.12, 0.08, 0.36],
-  violet: [0.55, 0.38, 0.95],
   lavender: [0.9, 0.84, 1.0],
   pink: [1.0, 0.42, 0.86],
   magenta: [1.0, 0.3, 0.7]
@@ -169,14 +178,15 @@ const PAL = {
 const tint = (c: number[], a: number): number[] => [c[0], c[1], c[2], a]
 
 const DEFS: {[k: number]: KindDef} = {
-  [K.Birds]: {count: 7, frames: 4, aspect: 64 / 48, color: tint(PAL.indigo, 0.95), tex: getBirdTex},
-  [K.Clouds]: {count: 5, frames: 1, aspect: 2, color: [0.6, 0.5, 0.88, 0.75], tex: getCloudTex},
+  // Specs' display only adds light: dark = invisible, so everything solid is light (no indigo silhouettes).
+  [K.Birds]: {count: 7, frames: 4, aspect: 64 / 48, color: tint(PAL.lavender, 0.95), tex: getBirdTex},
+  [K.Clouds]: {count: 5, frames: 1, aspect: 2, color: [0.78, 0.7, 0.98, 0.75], tex: getCloudTex},
   [K.Fireflies]: {count: 28, frames: 1, aspect: 1, color: tint(PAL.pink, 0.2), tex: () => SpriteTextures.glow},
   [K.Sparkles]: {count: 26, frames: 1, aspect: 1, color: tint(PAL.lavender, 0.15), tex: () => SpriteTextures.glow},
   [K.Butterflies]: {count: 8, frames: 1, aspect: 1, color: [0.85, 0.42, 1.0, 1.0], tex: () => TEX_BUTTERFLY},
   [K.Snow]: {count: 70, frames: 1, aspect: 1, color: tint(PAL.lavender, 0.92), tex: () => SpriteTextures.disc},
   [K.Petals]: {count: 40, frames: 1, aspect: 32 / 48, color: tint(PAL.pink, 0.95), tex: getPetalTex},
-  [K.Bubbles]: {count: 30, frames: 1, aspect: 1, color: tint(PAL.violet, 0.55), tex: () => SpriteTextures.ring},
+  [K.Bubbles]: {count: 30, frames: 1, aspect: 1, color: [0.72, 0.62, 1.0, 0.6], tex: () => SpriteTextures.ring},
   [K.Embers]: {count: 35, frames: 1, aspect: 1, color: tint(PAL.magenta, 0.25), tex: () => SpriteTextures.glow},
   [K.Stars]: {count: 30, frames: 1, aspect: 1, color: tint(PAL.lavender, 0.9), tex: () => TEX_STAR},
   [K.Leaves]: {count: 26, frames: 1, aspect: 64 / 96, color: [0.85, 0.45, 0.75, 0.95], tex: () => TEX_LEAF},
@@ -269,6 +279,8 @@ export interface Life {
   fade: number
   dir: number // flock direction +1/-1
   moveTo: vec3 | null // glide target (world) after adopt(), or null
+  origin: vec3 // local: the dream picture, where particles emerge from
+  eye: vec3 // local: the viewer at capture (for the keep-clear window)
 }
 
 const TWO_PI = Math.PI * 2
@@ -314,23 +326,40 @@ export class DreamLife {
     const so = global.scene.createSceneObject("Life")
     so.setParent(patch && !isNull(patch.holder) ? patch.holder : this.root)
     const t = so.getTransform()
-    t.setWorldPosition(DreamLife.centreOf(pose, depthCm))
+    const centre = DreamLife.centreOf(pose, depthCm)
+    t.setWorldPosition(centre)
     t.setWorldRotation(rot)
     t.setWorldScale(vec3.one())
     const layers = kinds.map((k) => new Layer(so, k))
+    const invRot = rot.invert()
+    const fwd = pose.rotation.multiplyVec3(new vec3(0, 0, -1))
+    const picture = pose.position.add(fwd.uniformScale(PICTURE_CM))
     const life: Life = {
       root: so,
       patch,
       layers,
       kinds: kinds.map((k) => K[k]).join("+"),
       t0: getTime(),
-      invRot: rot.invert(),
+      invRot,
       fade: 0,
       dir: Math.random() < 0.5 ? -1 : 1,
-      moveTo: null
+      moveTo: null,
+      origin: invRot.multiplyVec3(picture.sub(centre)),
+      eye: invRot.multiplyVec3(pose.position.sub(centre))
     }
     this.lives.push(life)
     return life
+  }
+
+  /** Sound for a kinds string ("Lanterns+Hearts+Stars"): picked by the first (most specific) kind. */
+  static soundFor(kinds: string): string {
+    const first = (kinds || "").split("+")[0]
+    if (first === "Birds" || first === "Clouds") return "birds"
+    if (first === "Rain") return "rain"
+    if (first === "Leaves") return "wind"
+    if (first === "Bubbles" || first === "Jellyfish") return "bubbles"
+    if (first === "Embers") return "crackle"
+    return "chime"
   }
 
   /** The kinds string a prompt would get (to compare with an early life's kinds). */
@@ -355,6 +384,12 @@ export class DreamLife {
     t.setWorldScale(vec3.one())
     life.patch = patch
     life.moveTo = DreamLife.centreOf(pose, depthCm)
+    life.eye = life.invRot.multiplyVec3(pose.position.sub(life.moveTo))
+  }
+
+  /** False once a life has played out (or was removed with its dream). */
+  isAlive(life: Life): boolean {
+    return !!life && this.lives.indexOf(life) >= 0 && !isNull(life.root)
   }
 
   /** Removes one life (e.g. its dream failed before landing). */
@@ -405,16 +440,59 @@ export class DreamLife {
         }
       }
       const age = now - life.t0
-      const show = life.fade > 0.01
+      if (age >= LIFE_S) {
+        life.root.destroy() // played out: the dream stays clean
+        this.lives.splice(i, 1)
+        continue
+      }
+      const vis = life.fade * (1 - smooth(LIFE_S - FADE_OUT_S, LIFE_S, age))
+      const show = vis > 0.01
       for (const layer of life.layers) layer.so.enabled = show
       if (!show) continue
       this.camR = life.invRot.multiplyVec3(cam.right)
       this.camU = life.invRot.multiplyVec3(cam.up)
-      for (const layer of life.layers) this.animate(layer, age, life.fade, life.dir)
+      for (const layer of life.layers) this.animate(layer, age, vis, life)
     }
   }
 
-  private animate(L: Layer, t: number, vis: number, dir: number): void {
+  /**
+   * Final placement of one particle (local x,y,z -> this.out): pushed out of the window between the viewer and
+   * the dream, kept away from the eyes, and flown out of the dream picture during the first EMERGE_S.
+   */
+  private place(life: Life, x: number, y: number, z: number, t: number, i: number, side: number): vec3 {
+    const eye = life.eye
+    if (eye.z > 1) {
+      if (z > 0) {
+        // on the line dream centre -> eye at this depth
+        const k = Math.min(1, z / eye.z)
+        const dx = x - eye.x * k
+        const dy = y - eye.y * k
+        const e2 = (dx / CLEAR_W) * (dx / CLEAR_W) + (dy / CLEAR_H) * (dy / CLEAR_H)
+        if (e2 < 1) {
+          if (e2 < 0.0001) {
+            x = eye.x * k + side * CLEAR_W
+          } else {
+            const s = 1 / Math.sqrt(e2)
+            x = eye.x * k + dx * s
+            y = eye.y * k + dy * s
+          }
+        }
+      }
+      z = Math.min(z, eye.z - MIN_EYE_CM)
+    }
+    const k = smooth(0, EMERGE_S, t - i * 0.03)
+    const e = 1 - (1 - k) * (1 - k)
+    const o = life.origin
+    this.out.x = o.x + (x - o.x) * e
+    this.out.y = o.y + (y - o.y) * e
+    this.out.z = o.z + (z - o.z) * e
+    return this.out
+  }
+
+  private out = new vec3(0, 0, 0)
+
+  private animate(L: Layer, t: number, vis: number, life: Life): void {
+    const dir = life.dir
     const n = L.def.count
     const R = this.camR
     const U = this.camU
@@ -428,7 +506,7 @@ export class DreamLife {
       const r3 = rnd[o + 3]
       const r4 = rnd[o + 4]
       const r5 = rnd[o + 5]
-      const f = smooth(0, FADE_IN_S, t - i * 0.06) * vis
+      const f = smooth(0, FADE_IN_S, t - i * 0.03) * vis
       let x = 0
       let y = 0
       let z = 0
@@ -560,7 +638,8 @@ export class DreamLife {
         }
       }
       s *= f
-      L.setQuad(i, x, y, z, s * w * 0.5, s * 0.5, frame, R, U)
+      const p = this.place(life, x, y, z, t, i, r0 < 0.5 ? -1 : 1)
+      L.setQuad(i, p.x, p.y, p.z, s * w * 0.5, s * 0.5, frame, R, U)
     }
     L.flush()
   }

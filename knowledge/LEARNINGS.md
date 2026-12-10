@@ -355,3 +355,9 @@ Template:
   - Warm: ~30–70 ms per chunk on the server, but ~600–900 ms during the first minute after a restart, while the other models load.
   - Mac → cloudflared tunnel round trip ~650 ms median. The lens should pipeline: send the next chunk (with everything collected meanwhile) when the response arrives.
 - **Locking:** its own lock. `/patch` holds `_lock` for ~30 s, so live ASR must not share it.
+
+### InternetModule.fetch rejects `body: undefined`; WorldPatch UI is watch + captions only (2026-12-11, p1)
+- **Problem:** a GET built as `fetch(url, {method, headers, body: undefined})` threw "Exception in HostFunction: Incorrect argument type" before any request was sent.
+- **Fix:** leave the `body` key out entirely unless there is a body (`WPPatchClient.json()`).
+- **Also:** `WPController` hides the status card on purpose (`card.getSceneObject().enabled = false`), so buttons added to the card never show. New actions go through `fx.caption(...)` + a quick watch tap (`runTapAction`).
+- **Dream map (GPS):** Preview's location is a fixed London stub, and without the server's `/dreams` routes the editor shows 2 sample pins, so markers and captions can be checked. Server spec: `projects/p1-worldpatch/DREAM-MAP-API.md`.

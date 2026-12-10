@@ -31,6 +31,27 @@ export interface PatchRequest {
 }
 
 /** UTF-8 encode (no TextEncoder in the Lens runtime). */
+/** What the lens sends to POST /dreams (the files stay where /patch put them). */
+export interface SavedDreamIn {
+  job_id: string
+  lat: number
+  lon: number
+  accuracy_m: number
+  prompt: string
+  spz_url: string
+  image_url: string // the dreamed picture
+  kx: number // splat placement (same as when it landed)
+  ky: number
+  depth_cm: number
+}
+
+/** A saved dream as GET /dreams/near returns it. */
+export interface SavedDream extends SavedDreamIn {
+  id: string
+  created_at: string // ISO time
+  distance_m: number // from the query point
+}
+
 export function utf8(str: string): Uint8Array {
   const out: number[] = []
   for (let i = 0; i < str.length; i++) {
@@ -149,6 +170,41 @@ export class PatchClient {
     }
     if (!json.spz_url) throw new Error("Server response has no spz_url")
     return {json, uploadBytes: mp.body.length}
+  }
+
+  /** POST /dreams: pins a finished dream at a GPS spot so others nearby can find it (see DREAM-MAP-API.md). */
+  async saveDream(d: SavedDreamIn): Promise<SavedDream> {
+    return (await this.json("POST", "/dreams", d)) as SavedDream
+  }
+
+  /** GET /dreams/near: saved dreams within radiusM metres of a GPS spot, nearest first. */
+  async nearbyDreams(lat: number, lon: number, radiusM: number): Promise<SavedDream[]> {
+    const q = "?lat=" + lat.toFixed(6) + "&lon=" + lon.toFixed(6) + "&radius_m=" + Math.round(radiusM)
+    const j = (await this.json("GET", "/dreams/near" + q, null)) as {dreams: SavedDream[]}
+    return j && j.dreams ? j.dreams : []
+  }
+
+  private async json(method: string, path: string, body: object | null): Promise<object> {
+    const headers: {[k: string]: string} = {"X-API-Key": this.apiKey, Accept: "application/json"}
+    // the Lens fetch rejects body: undefined ("Incorrect argument type"): only set it when there is one
+    const init: {method: string; headers: {[k: string]: string}; body?: string} = {method, headers}
+    if (body) {
+      headers["Content-Type"] = "application/json"
+      init.body = JSON.stringify(body)
+    }
+    let resp: Response
+    try {
+      resp = await this.internet.fetch(this.resolve(path), init)
+    } catch (e) {
+      throw new Error("Network error: " + e)
+    }
+    const text = await resp.text()
+    if (resp.status !== 200) throw new Error(method + " " + path.split("?")[0] + ": HTTP " + resp.status + " " + text.substring(0, 100))
+    try {
+      return JSON.parse(text)
+    } catch (e) {
+      throw new Error("Bad JSON from " + path.split("?")[0])
+    }
   }
 
   /** GET a server file (e.g. the .spz) with the API key header; returns raw bytes. */
