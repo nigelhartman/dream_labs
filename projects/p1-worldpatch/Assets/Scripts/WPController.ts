@@ -4,7 +4,7 @@
 
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
-import {DreamLife} from "./WPDreamLife"
+import {DreamLife, Life} from "./WPDreamLife"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
 import {PatchClient, PatchResponse, buildMultipart} from "./WPPatchClient"
 import {CapturePose, Patch, WPSplatPatches} from "./WPSplatPatches"
@@ -169,6 +169,7 @@ export class WPController extends BaseScriptComponent {
 
   private fx: DreamFx
   private life: DreamLife
+  private earlyLife: Life = null // started when the dreamed picture appears; adopted by the splat when it lands
 
   // Audio
   private sfx: {[k: string]: AudioComponent} = {}
@@ -354,6 +355,7 @@ export class WPController extends BaseScriptComponent {
       print(TAG + " live: wake")
       this.liveWakeT = getTime()
       this.flowId++
+      this.dropEarlyLife()
       this.phase = Phase.Listening
       this.committed = ""
       this.partial = ""
@@ -487,6 +489,7 @@ export class WPController extends BaseScriptComponent {
     const n = this.patches.clearAll()
     if (this.fx) this.fx.clear()
     if (this.life) this.life.clear()
+    this.earlyLife = null
     if (this.portals) this.portals.clear()
     print(TAG + " clear all (" + n + " patches)")
     this.play("stop")
@@ -499,6 +502,7 @@ export class WPController extends BaseScriptComponent {
 
   private startListening(): void {
     this.flowId++
+    this.dropEarlyLife()
     this.phase = Phase.Listening
     this.committed = ""
     this.partial = ""
@@ -1219,6 +1223,7 @@ export class WPController extends BaseScriptComponent {
       return
     }
     this.flowId++
+    this.dropEarlyLife()
     print(TAG + " retry with the same capture")
     this.play("press")
     this.wrist.setState(WristState.Busy)
@@ -1247,6 +1252,7 @@ export class WPController extends BaseScriptComponent {
           const tex = await this.loadRemoteTexture("/files/" + jobId + "_edited.jpg")
           if (tex && myFlow === this.flowId && this.fx.busy) {
             this.fx.setTexture(tex)
+            this.startEarlyLife(cap.pose, cap.prompt)
             gotEarly = true
             this.play("press")
             print(TAG + " edited image shown early after " + (getTime() - tPost).toFixed(1) + " s")
@@ -1319,7 +1325,10 @@ export class WPController extends BaseScriptComponent {
     if (grid && grid.n > 0 && grid.z && intr && this.fx.busy) {
       try {
         const tex = await this.withTimeout(editedTexP, 4, "edited image timeout")
-        if (tex) this.fx.setTexture(tex)
+        if (tex) {
+          this.fx.setTexture(tex)
+          this.startEarlyLife(cap.pose, json.prompt || cap.prompt)
+        }
       } catch (e) {
         print(TAG + " edited image for FX unavailable: " + this.errText(e))
       }
@@ -1386,8 +1395,34 @@ export class WPController extends BaseScriptComponent {
   }
 
   /** Living extras (birds, clouds, ...) around a fresh dream; parented under the patch so they leave with it. */
+  /** Dream life starts as soon as the dreamed picture is shown (around where the dream will land). */
+  private startEarlyLife(pose: CapturePose, prompt: string): void {
+    if (!this.dreamLife || !this.life || this.earlyLife) return
+    try {
+      this.earlyLife = this.life.begin(pose, 250, prompt)
+      print(TAG + " life (with picture): " + this.earlyLife.kinds + " for \"" + prompt + "\"")
+    } catch (e) {
+      print(TAG + " early life failed: " + this.errText(e))
+    }
+  }
+
+  /** The dream never landed (failed / cancelled / new dream): remove its early life. */
+  private dropEarlyLife(): void {
+    if (this.earlyLife && this.life) this.life.discard(this.earlyLife)
+    this.earlyLife = null
+  }
+
   private spawnLife(patch: Patch, pose: CapturePose, depthCm: number, prompt: string): void {
     if (!this.dreamLife || !this.life || !patch) return
+    const early = this.earlyLife
+    this.earlyLife = null
+    // keep the life that started with the picture if the final prompt asks for the same kinds
+    if (early && early.kinds === DreamLife.kindsLabel(prompt)) {
+      this.life.adopt(early, patch, pose, depthCm)
+      print(TAG + " life: " + early.kinds + " now follows the dream")
+      return
+    }
+    if (early) this.life.discard(early)
     try {
       const kinds = this.life.spawn(pose, depthCm, prompt, patch)
       print(TAG + " life: " + kinds + " for \"" + prompt + "\"")
@@ -1405,6 +1440,7 @@ export class WPController extends BaseScriptComponent {
   }
 
   private fail(msg: string): void {
+    this.dropEarlyLife()
     if (/no speech understood|HTTP 422/i.test(msg)) {
       // server Whisper heard nothing either: same friendly "try again", keep the current dream
       if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) this.portals.remove(this.flowPortal)

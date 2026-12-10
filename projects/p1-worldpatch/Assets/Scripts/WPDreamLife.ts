@@ -1,18 +1,30 @@
 // WorldPatch "dream life": small living extras around a dream once it has landed
-// (birds circling overhead, drifting clouds, fireflies, butterflies, snow, petals, bubbles, embers).
+// (birds circling overhead, drifting clouds, fireflies, butterflies, snow, petals, bubbles, embers,
+// twinkling stars, falling leaves, rain, rising hearts, jellyfish, floating lanterns).
 // The prompt picks up to 3 kinds by keyword (default: birds + clouds + sparkles).
 // Each kind is ONE MeshBuilder of camera-facing quads (one draw call), rewritten per frame:
 // ~150 quads in total, far below the 2500-tile FX budget (see LEARNINGS: MeshBuilder is ~9x slower on SPECS).
 // A life is parented under its splat patch, so it disappears with it; it fades with the portal visibility.
-// All textures are procedural (no assets).
+// Textures: birds/clouds/petals/glows are procedural; the others are tiny white PNGs in Icons/life_*.png
+// (2-9 KB, tinted by the palette below; regenerate with scripts/gen-life-sprites.js).
 
 import {SpriteTextures} from "./WPSpriteKit"
 import {Patch} from "./WPSplatPatches"
 
 const SPRITE_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
+const TEX_BUTTERFLY: Texture = requireAsset("../Icons/life_butterfly.png") as Texture
+const TEX_STAR: Texture = requireAsset("../Icons/life_star.png") as Texture
+const TEX_LEAF: Texture = requireAsset("../Icons/life_leaf.png") as Texture
+const TEX_RAIN: Texture = requireAsset("../Icons/life_rain.png") as Texture
+const TEX_HEART: Texture = requireAsset("../Icons/life_heart.png") as Texture
+const TEX_JELLY: Texture = requireAsset("../Icons/life_jelly.png") as Texture
+const TEX_LANTERN: Texture = requireAsset("../Icons/life_lantern.png") as Texture
 const FLOATS = 5 // position3 uv2
 const FADE_IN_S = 2.5
 const MAX_KINDS = 3
+
+/** Where a dream was captured from (CapturePose fits). */
+type Pose = {position: vec3; rotation: quat}
 
 enum K {
   Birds,
@@ -23,20 +35,32 @@ enum K {
   Snow,
   Petals,
   Bubbles,
-  Embers
+  Embers,
+  Stars,
+  Leaves,
+  Rain,
+  Hearts,
+  Jellyfish,
+  Lanterns
 }
 
-// Priority order: the first matches win (max 3).
+// Priority order: the first matches win (max 3). Most specific themes first, generic sky/sparkle last.
 const RULES: [K, RegExp][] = [
-  [K.Snow, /snow|winter|christmas|xmas|\bice\b|frozen|arctic|frost/],
-  [K.Embers, /fire|lava|volcan|hell|dragon|ember|flame|inferno|burn/],
-  [K.Bubbles, /underwater|ocean|\bsea\b|aquarium|fish|bubble|coral|reef|mermaid|submarine/],
-  [K.Petals, /cherry|sakura|blossom|petal|\brose|romantic|love|wedding|japan/],
-  [K.Butterflies, /butterfl|garden|flower|spring|meadow|bloom|field|fairy/],
-  [K.Fireflies, /night|firefl|glow|enchant|mystic|moon|neon|forest|jungle|cave|swamp/],
-  [K.Birds, /bird|sky|forest|jungle|beach|island|tropic|park|nature|mountain|tree|lake|river|summer|sunset|coast|safari|savanna/],
-  [K.Clouds, /cloud|sky|heaven|dream|float|castle|mountain|beach|island|sunset|fantasy|\bfly|\bair/],
-  [K.Sparkles, /magic|sparkl|dream|disco|party|crystal|diamond|gold|galaxy|space|wizard|unicorn|star/]
+  [K.Snow, /snow|winter|christmas|xmas|\bice\b|icy|frozen|arctic|antarctic|polar|frost|penguin|igloo|\bski|blizzard|cold/],
+  [K.Rain, /\brain|storm|thunder|monsoon|drizzle|umbrella|puddle|\bwet\b|melanchol|\bsad\b|cyberpunk|blade runner/],
+  [K.Embers, /fire|lava|volcan|hell|dragon|ember|flame|inferno|burn|campfire|bonfire|candle|phoenix|torch|forge|furnace/],
+  [K.Jellyfish, /jellyfish|underwater|deep sea|\babyss|biolumin|aquarium|ocean floor|seabed|atlantis/],
+  [K.Bubbles, /underwater|ocean|\bsea\b|aquarium|fish|bubble|coral|reef|mermaid|submarine|dolphin|whale|turtle|\bpool\b|bath|soap/],
+  [K.Lanterns, /lantern|festival|lunar|chinese|temple|shrine|new year|celebrat|\bwish|lamp|diwali|night market/],
+  [K.Hearts, /\blove|heart|valentin|romantic|romance|wedding|kiss|couple|date night|honeymoon|cupid|crush/],
+  [K.Petals, /cherry|sakura|blossom|petal|\brose|japan|kyoto|zen|tea garden/],
+  [K.Leaves, /autumn|\bfall\b|leaf|leaves|maple|october|november|harvest|pumpkin|halloween|woods|woodland|cozy|cabin|vineyard/],
+  [K.Butterflies, /butterfl|garden|flower|spring|meadow|bloom|field|fairy|botanical|greenhouse|tulip|lavender|sunflower|picnic|wonderland/],
+  [K.Stars, /\bstar|night sky|starry|galaxy|space|cosmic|cosmos|universe|constellation|nebula|astronaut|planet|moon|observatory|celestial|milky way/],
+  [K.Fireflies, /night|firefl|glow|enchant|mystic|neon|forest|jungle|cave|swamp|twilight|dusk|bayou|elf|elven/],
+  [K.Birds, /bird|sky|forest|jungle|beach|island|tropic|park|nature|mountain|tree|lake|river|summer|sunset|coast|safari|savanna|seagull|harbou?r|countryside|farm|cliff|canyon|valley/],
+  [K.Clouds, /cloud|sky|heaven|dream|float|castle|mountain|beach|island|sunset|fantasy|\bfly|\bair|angel|rainbow|balloon|pastel|kingdom|palace/],
+  [K.Sparkles, /magic|sparkl|dream|disco|party|crystal|diamond|gold|wizard|unicorn|princess|fairy ?tale|candy|glitter|treasure|witch|spell/]
 ]
 const DEFAULT_KINDS = [K.Birds, K.Clouds, K.Sparkles]
 
@@ -73,10 +97,9 @@ function makeTexture(w: number, h: number, fn: (u: number, v: number) => number)
 }
 
 const BIRD_FLAP = [0.95, 0.4, -0.15, -0.55] // wing-tip height per atlas frame (up -> down)
-let birdTex: Texture = null
-let cloudTex: Texture = null
-let butterflyTex: Texture = null
-let petalTex: Texture = null
+let birdTex: Texture | null = null
+let cloudTex: Texture | null = null
+let petalTex: Texture | null = null
 
 /** 4-frame gull silhouette atlas (256x48): wings flap from up to down. */
 function getBirdTex(): Texture {
@@ -124,25 +147,6 @@ function getCloudTex(): Texture {
   return cloudTex
 }
 
-/** Butterfly: two big upper wings, two small lower wings, thin body (64x64). */
-function getButterflyTex(): Texture {
-  if (butterflyTex) return butterflyTex
-  const ell = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) => {
-    const a = (x - cx) / rx
-    const b = (y - cy) / ry
-    return 1 - smooth(0.75, 1, a * a + b * b)
-  }
-  butterflyTex = makeTexture(64, 64, (u, v) => {
-    const x = Math.abs(u * 2 - 1)
-    const y = v * 2 - 1
-    const upper = ell(x, y, 0.45, 0.28, 0.42, 0.5)
-    const lower = ell(x, y, 0.32, -0.42, 0.28, 0.36)
-    const body = ell(x, y, 0, 0, 0.06, 0.6)
-    return Math.max(upper * 0.95, lower * 0.85, body)
-  })
-  return butterflyTex
-}
-
 function getPetalTex(): Texture {
   if (petalTex) return petalTex
   petalTex = makeTexture(32, 48, (u, v) => {
@@ -154,16 +158,32 @@ function getPetalTex(): Texture {
   return petalTex
 }
 
+// Team palette (portal design): deep indigo night, violet, hot pink-magenta glow, lavender-white stars.
+const PAL = {
+  indigo: [0.12, 0.08, 0.36],
+  violet: [0.55, 0.38, 0.95],
+  lavender: [0.9, 0.84, 1.0],
+  pink: [1.0, 0.42, 0.86],
+  magenta: [1.0, 0.3, 0.7]
+}
+const tint = (c: number[], a: number): number[] => [c[0], c[1], c[2], a]
+
 const DEFS: {[k: number]: KindDef} = {
-  [K.Birds]: {count: 7, frames: 4, aspect: 64 / 48, color: [0.08, 0.08, 0.12, 0.95], tex: getBirdTex},
-  [K.Clouds]: {count: 5, frames: 1, aspect: 2, color: [0.8, 0.82, 0.88, 0.8], tex: getCloudTex},
-  [K.Fireflies]: {count: 28, frames: 1, aspect: 1, color: [1.0, 0.88, 0.35, 0.2], tex: () => SpriteTextures.glow},
-  [K.Sparkles]: {count: 26, frames: 1, aspect: 1, color: [0.7, 0.85, 1.0, 0.15], tex: () => SpriteTextures.glow},
-  [K.Butterflies]: {count: 8, frames: 1, aspect: 1, color: [1.0, 0.55, 0.15, 1.0], tex: getButterflyTex},
-  [K.Snow]: {count: 70, frames: 1, aspect: 1, color: [0.92, 0.94, 1.0, 0.92], tex: () => SpriteTextures.disc},
-  [K.Petals]: {count: 40, frames: 1, aspect: 32 / 48, color: [0.95, 0.6, 0.74, 0.95], tex: getPetalTex},
-  [K.Bubbles]: {count: 30, frames: 1, aspect: 1, color: [0.6, 0.85, 0.95, 0.55], tex: () => SpriteTextures.ring},
-  [K.Embers]: {count: 35, frames: 1, aspect: 1, color: [1.0, 0.42, 0.08, 0.25], tex: () => SpriteTextures.glow}
+  [K.Birds]: {count: 7, frames: 4, aspect: 64 / 48, color: tint(PAL.indigo, 0.95), tex: getBirdTex},
+  [K.Clouds]: {count: 5, frames: 1, aspect: 2, color: [0.6, 0.5, 0.88, 0.75], tex: getCloudTex},
+  [K.Fireflies]: {count: 28, frames: 1, aspect: 1, color: tint(PAL.pink, 0.2), tex: () => SpriteTextures.glow},
+  [K.Sparkles]: {count: 26, frames: 1, aspect: 1, color: tint(PAL.lavender, 0.15), tex: () => SpriteTextures.glow},
+  [K.Butterflies]: {count: 8, frames: 1, aspect: 1, color: [0.85, 0.42, 1.0, 1.0], tex: () => TEX_BUTTERFLY},
+  [K.Snow]: {count: 70, frames: 1, aspect: 1, color: tint(PAL.lavender, 0.92), tex: () => SpriteTextures.disc},
+  [K.Petals]: {count: 40, frames: 1, aspect: 32 / 48, color: tint(PAL.pink, 0.95), tex: getPetalTex},
+  [K.Bubbles]: {count: 30, frames: 1, aspect: 1, color: tint(PAL.violet, 0.55), tex: () => SpriteTextures.ring},
+  [K.Embers]: {count: 35, frames: 1, aspect: 1, color: tint(PAL.magenta, 0.25), tex: () => SpriteTextures.glow},
+  [K.Stars]: {count: 30, frames: 1, aspect: 1, color: tint(PAL.lavender, 0.9), tex: () => TEX_STAR},
+  [K.Leaves]: {count: 26, frames: 1, aspect: 64 / 96, color: [0.85, 0.45, 0.75, 0.95], tex: () => TEX_LEAF},
+  [K.Rain]: {count: 70, frames: 1, aspect: 16 / 128, color: [0.75, 0.7, 1.0, 0.45], tex: () => TEX_RAIN},
+  [K.Hearts]: {count: 16, frames: 1, aspect: 1, color: tint(PAL.pink, 0.9), tex: () => TEX_HEART},
+  [K.Jellyfish]: {count: 7, frames: 1, aspect: 96 / 128, color: [0.7, 0.5, 1.0, 0.75], tex: () => TEX_JELLY},
+  [K.Lanterns]: {count: 14, frames: 1, aspect: 64 / 96, color: [1.0, 0.6, 0.8, 0.95], tex: () => TEX_LANTERN}
 }
 
 class Layer {
@@ -238,14 +258,17 @@ class Layer {
   }
 }
 
-interface Life {
+/** One group of life around a dream. Opaque to callers: keep it to adopt() or discard() it. */
+export interface Life {
   root: SceneObject
-  patch: Patch // null for the editor demo
+  patch: Patch | null // null while the dream is still a picture, and for the editor demo
   layers: Layer[]
+  kinds: string // e.g. "Lanterns+Hearts+Stars"
   t0: number
   invRot: quat
   fade: number
   dir: number // flock direction +1/-1
+  moveTo: vec3 | null // glide target (world) after adopt(), or null
 }
 
 const TWO_PI = Math.PI * 2
@@ -268,7 +291,9 @@ export class DreamLife {
     for (const [k, re] of RULES) {
       if (out.length >= MAX_KINDS) break
       if (!re.test(p)) continue
-      if ((k === K.Birds || k === K.Clouds) && out.indexOf(K.Bubbles) >= 0) continue // underwater: no sky life
+      const underwater = out.indexOf(K.Bubbles) >= 0 || out.indexOf(K.Jellyfish) >= 0
+      if (underwater && (k === K.Birds || k === K.Clouds || k === K.Butterflies || k === K.Stars)) continue // no sky life underwater
+      if (k === K.Fireflies && out.indexOf(K.Stars) >= 0 && out.indexOf(K.Lanterns) >= 0) continue // enough glows
       out.push(k)
     }
     return out.length > 0 ? out : DEFAULT_KINDS.slice()
@@ -278,23 +303,77 @@ export class DreamLife {
    * Spawns life around a dream. pose = capture pose, depthCm = distance of the dream centre in front of it.
    * With a patch, the life is parented under it (dies with it, follows its portal visibility).
    */
-  spawn(pose: {position: vec3; rotation: quat}, depthCm: number, prompt: string, patch: Patch = null): string {
+  spawn(pose: Pose, depthCm: number, prompt: string, patch: Patch | null = null): string {
+    return this.begin(pose, depthCm, prompt, patch).kinds
+  }
+
+  /** Like spawn(), but returns the life so it can later be adopt()ed by its splat or discard()ed. */
+  begin(pose: Pose, depthCm: number, prompt: string, patch: Patch | null = null): Life {
     const kinds = DreamLife.kindsFor(prompt)
-    const fwd = pose.rotation.multiplyVec3(new vec3(0, 0, -1))
-    const d = Math.max(120, Math.min(400, depthCm))
-    const centre = pose.position.add(fwd.uniformScale(d))
-    // yaw-only frame: local y = world up, local -z = horizontal view direction at capture
-    const phi = Math.atan2(-fwd.x, -fwd.z)
-    const rot = quat.angleAxis(phi, vec3.up())
+    const rot = DreamLife.yawFrame(pose)
     const so = global.scene.createSceneObject("Life")
     so.setParent(patch && !isNull(patch.holder) ? patch.holder : this.root)
     const t = so.getTransform()
-    t.setWorldPosition(centre)
+    t.setWorldPosition(DreamLife.centreOf(pose, depthCm))
     t.setWorldRotation(rot)
     t.setWorldScale(vec3.one())
     const layers = kinds.map((k) => new Layer(so, k))
-    this.lives.push({root: so, patch, layers, t0: getTime(), invRot: rot.invert(), fade: 0, dir: Math.random() < 0.5 ? -1 : 1})
-    return kinds.map((k) => K[k]).join("+")
+    const life: Life = {
+      root: so,
+      patch,
+      layers,
+      kinds: kinds.map((k) => K[k]).join("+"),
+      t0: getTime(),
+      invRot: rot.invert(),
+      fade: 0,
+      dir: Math.random() < 0.5 ? -1 : 1,
+      moveTo: null
+    }
+    this.lives.push(life)
+    return life
+  }
+
+  /** The kinds string a prompt would get (to compare with an early life's kinds). */
+  static kindsLabel(prompt: string): string {
+    return DreamLife.kindsFor(prompt)
+      .map((k) => K[k])
+      .join("+")
+  }
+
+  /**
+   * Hands an early life (started when the dreamed picture appeared) to its landed splat:
+   * parented under the patch (dies with it, follows the portal fade) and glides to the real dream depth.
+   */
+  adopt(life: Life, patch: Patch, pose: Pose, depthCm: number): void {
+    if (!life || isNull(life.root) || !patch || isNull(patch.holder)) return
+    const t = life.root.getTransform()
+    const pos = t.getWorldPosition()
+    const rot = t.getWorldRotation()
+    life.root.setParent(patch.holder)
+    t.setWorldPosition(pos)
+    t.setWorldRotation(rot)
+    t.setWorldScale(vec3.one())
+    life.patch = patch
+    life.moveTo = DreamLife.centreOf(pose, depthCm)
+  }
+
+  /** Removes one life (e.g. its dream failed before landing). */
+  discard(life: Life): void {
+    if (!life) return
+    const i = this.lives.indexOf(life)
+    if (i >= 0) this.lives.splice(i, 1)
+    if (!isNull(life.root)) life.root.destroy()
+  }
+
+  private static centreOf(pose: Pose, depthCm: number): vec3 {
+    const fwd = pose.rotation.multiplyVec3(new vec3(0, 0, -1))
+    return pose.position.add(fwd.uniformScale(Math.max(120, Math.min(400, depthCm))))
+  }
+
+  /** Yaw-only frame: local y = world up, local -z = horizontal view direction at capture. */
+  private static yawFrame(pose: Pose): quat {
+    const fwd = pose.rotation.multiplyVec3(new vec3(0, 0, -1))
+    return quat.angleAxis(Math.atan2(-fwd.x, -fwd.z), vec3.up())
   }
 
   clear(): void {
@@ -314,6 +393,17 @@ export class DreamLife {
       let target = 1
       if (life.patch) target = life.patch.removing ? 0 : life.patch.vis
       life.fade += (target - life.fade) * 0.12
+      if (life.moveTo) {
+        // glide from the early (picture-time) guess to the landed dream's centre
+        const t = life.root.getTransform()
+        const p = t.getWorldPosition()
+        if (p.distance(life.moveTo) < 1) {
+          t.setWorldPosition(life.moveTo)
+          life.moveTo = null
+        } else {
+          t.setWorldPosition(vec3.lerp(p, life.moveTo, 0.04))
+        }
+      }
       const age = now - life.t0
       const show = life.fade > 0.01
       for (const layer of life.layers) layer.so.enabled = show
@@ -398,6 +488,62 @@ export class DreamLife {
           s = petal ? 3.5 + r5 * 2 : 2.5 + r5 * 2.5
           if (petal) w = asp * (0.35 + 0.65 * Math.abs(Math.cos(t * 1.8 + r5 * TWO_PI)))
           s *= smooth(0, 0.1, p / h) * smooth(0, 0.1, 1 - p / h)
+          break
+        }
+        case K.Stars: {
+          // a dome of slow-twinkling stars above and behind the dream
+          x = (r0 - 0.5) * 380 + 4 * Math.sin(t * 0.15 + r4 * TWO_PI)
+          y = 40 + r1 * 190
+          z = -30 - r2 * 260
+          const tw = 0.5 + 0.5 * Math.sin(t * (0.8 + r3 * 1.4) + r5 * TWO_PI)
+          s = (5 + r4 * 7) * (0.3 + 0.7 * tw * tw)
+          break
+        }
+        case K.Leaves: {
+          // tumbling fall with a wide side-to-side drift
+          const h = 320
+          const p = (r2 * h + t * (10 + r3 * 8)) % h
+          y = 160 - p
+          x = (r0 - 0.5) * 400 + 40 * Math.sin(t * (0.5 + r4 * 0.3) + r4 * TWO_PI)
+          z = (r1 - 0.5) * 300
+          s = 6 + r5 * 4
+          w = asp * (0.25 + 0.75 * Math.abs(Math.cos(t * (1.2 + r3) + r5 * TWO_PI)))
+          s *= smooth(0, 0.1, p / h) * smooth(0, 0.1, 1 - p / h)
+          break
+        }
+        case K.Rain: {
+          const h = 340
+          const p = (r2 * h + t * (240 + r3 * 80)) % h
+          y = 180 - p
+          x = (r0 - 0.5) * 420
+          z = (r1 - 0.5) * 320
+          s = (18 + r5 * 12) * smooth(0, 0.06, p / h) * smooth(0, 0.06, 1 - p / h)
+          break
+        }
+        case K.Hearts:
+        case K.Lanterns:
+        case K.Jellyfish: {
+          // slow risers: hearts wobble, lanterns sway and flicker, jellyfish pulse upward
+          const kind = L.kind
+          const h = kind === K.Hearts ? 260 : 320
+          const speed = kind === K.Hearts ? 8 + r3 * 6 : kind === K.Lanterns ? 5 + r3 * 4 : 4 + r3 * 3
+          const pulse = Math.sin(t * (1.8 + r4 * 0.6) + r5 * TWO_PI)
+          let p = (r2 * h + t * speed) % h
+          if (kind === K.Jellyfish) p = Math.max(0, Math.min(h, p + 5 * pulse))
+          y = (kind === K.Lanterns ? -60 : -90) + p
+          const sway = kind === K.Hearts ? 15 : kind === K.Lanterns ? 10 : 6
+          x = (r0 - 0.5) * (kind === K.Lanterns ? 360 : 260) + sway * Math.sin(t * (kind === K.Hearts ? 0.8 : 0.4) + r4 * TWO_PI)
+          z = kind === K.Lanterns ? -20 - r1 * 280 : (r1 - 0.5) * 220
+          if (kind === K.Hearts) {
+            s = 5 + r5 * 4
+            w = asp * (0.85 + 0.15 * pulse)
+          } else if (kind === K.Lanterns) {
+            s = (10 + r5 * 7) * (0.96 + 0.04 * Math.sin(t * 7 + r0 * 30))
+          } else {
+            s = (16 + r5 * 10) * (1 - 0.07 * pulse)
+            w = asp * (1 + 0.12 * pulse)
+          }
+          s *= smooth(0, 0.1, p / h) * smooth(0, 0.2, 1 - p / h)
           break
         }
         case K.Bubbles:
