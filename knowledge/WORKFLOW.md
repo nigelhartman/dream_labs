@@ -60,3 +60,9 @@ There is **no adb/CLI path**. Everything goes through Lens Studio over Wi-Fi.
 2. `scripts/wifi.sh hotspot`: the Mac joins "Waffle Vision". The glasses are always on it.
 3. Push: Lens Studio Preview Lens, or adb: `adb connect <glasses-ip>:7777` (IP shown in the SPECS dev options).
 4. `scripts/wifi.sh event`: back to "Specs Event". `scripts/wifi.sh status` shows the current IP.
+
+## Team git (from 2026-12-10)
+- **Remote:** `github.com/nigelhartman/dream_labs`, a private repo.
+- **Branches:** `main` is Nigel's. Teammates push `feature/<name>` branches. Nigel tests on the glasses and merges locally.
+- **Agents:** don't push to `main` unless Nigel asks. Use `scripts/checkpoint.sh` for local commits as before.
+- **Secrets:** server/device addresses and keys live in `.secrets/` and `Secrets.ts`, both gitignored. Never commit them.
