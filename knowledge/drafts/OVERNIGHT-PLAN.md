@@ -28,3 +28,15 @@ an alternate reality with the same room dimensions (World Labs from a room captu
 - [ ] Run 6 (LS, p0-knifelab): probes from the research: world mesh in Preview, blade tip contact → cut polyline, ribbon hole mesh growing,
       union of crossing cuts, second camera RT portal sampling, projective texture of an image from the stored camera VP onto the mesh, audio by hole area. Record a demo.
 - [ ] Proposal PDF gets a section "Project 2: Reality Knife" (feasibility + comparison with WorldPatch).
+
+Project #3 "Repulsor Room" (Nigel 02:30, inspired by First Encounters + Snap × RDJ; ORIGINAL design, no Marvel/Iron Man IP, names or likeness):
+the room's world mesh (walls/furniture) is pre-fractured into small Voronoi pieces. An intact piece = reality (invisible/transparent on the additive display). When a piece is destroyed
+(by the player's laser or by enemies), the VR world behind it shows at that spot → over the game the room turns into the VR world. Pieces with a center < ~40 cm above the floor
+are indestructible (the floor zone stays real). Hand: armored gauntlet visual. Palm facing AWAY (open hand, palm normal · view dir > threshold) → repulsor beam; fist/palm toward = idle.
+Enemies spawn from/through holes and attack walls (they also open holes).
+- [ ] Run 7 (LS, p0-repulsorlab) probes: R1 world mesh → Voronoi/cell partition of wall surfaces (or a planar wall fallback from World Query) with the height rule;
+      R2 per-piece destroy → reveal the VR world behind it (shared approach with Knife: projective/env material or a skybox-behind via stencil/occluder);
+      R3 palm-away gesture from HandInputData (palm normal + finger extension) with debounce; mouse/keyboard fallback in Preview;
+      R4 beam raycast vs. pieces + enemies, hit VFX + SFX; R5 enemy spawner (flying drones on spline/boids, hit points, attack nearest wall piece);
+      R6 perf: piece count budget (e.g. 300–800 pieces, instancing/merged mesh with per-piece visibility via a vertex attribute), frame time in Preview;
+      R7 demo mode (auto-shoot) + recording.
