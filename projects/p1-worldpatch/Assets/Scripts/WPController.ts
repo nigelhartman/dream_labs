@@ -4,10 +4,12 @@
 
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
+import {DreamLife, Life} from "./WPDreamLife"
 import {DreamIntro} from "./WPIntro"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
-import {PatchClient, PatchResponse, buildMultipart} from "./WPPatchClient"
-import {CapturePose, WPSplatPatches} from "./WPSplatPatches"
+import {DreamMap} from "./WPDreamMap"
+import {PatchClient, PatchResponse, SavedDream, SavedDreamIn, buildMultipart} from "./WPPatchClient"
+import {CapturePose, Patch, WPSplatPatches} from "./WPSplatPatches"
 import {Portal, Portals} from "./WPPortals"
 import {WPStatusCard} from "./WPStatusCard"
 import {WristState, WPWristButton} from "./WPWristButton"
@@ -24,6 +26,15 @@ const MUSIC_VOL_TUTORIAL = 0.32
 const MUSIC_VOL_BACKGROUND = 0.07
 const AMBIENT_VOL = 0.55 // dream soundscape when standing inside its portal
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
+// one soft 2.5 s sound per dream-life moment (scripts/gen-life-sounds.js), picked by DreamLife.soundFor
+const SFX_LIFE: {[key: string]: AudioTrackAsset} = {
+  chime: requireAsset("../GeneratedSFX/life_chime.wav") as AudioTrackAsset,
+  birds: requireAsset("../GeneratedSFX/life_birds.wav") as AudioTrackAsset,
+  rain: requireAsset("../GeneratedSFX/life_rain.wav") as AudioTrackAsset,
+  wind: requireAsset("../GeneratedSFX/life_wind.wav") as AudioTrackAsset,
+  bubbles: requireAsset("../GeneratedSFX/life_bubbles.wav") as AudioTrackAsset,
+  crackle: requireAsset("../GeneratedSFX/life_crackle.wav") as AudioTrackAsset
+}
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
 const LIVE_MODE = true
@@ -109,6 +120,22 @@ export class WPController extends BaseScriptComponent {
   @hint("Microphone Audio asset: records the spoken prompt so the server can transcribe it in English (Whisper)")
   micTrack: AudioTrackAsset
 
+  @input
+  @hint("Dream life: birds, clouds, fireflies... around each dream, picked from the prompt's keywords")
+  dreamLife: boolean = true
+
+  @input
+  @hint("Dream map: 'Save here' pins a dream to its GPS spot; anyone near a saved dream sees a marker and can open it")
+  dreamMapOn: boolean = true
+
+  @input
+  @hint("Editor-only: spawn dream life 2 m in front of the camera at start (no server needed) using the prompt below")
+  lifeDemoInEditor: boolean = false
+
+  @input
+  @hint("Editor demo prompt (keywords pick the kinds: sky, forest, night, garden, snow, underwater, fire, cherry...)")
+  lifeDemoPrompt: string = "a dreamy sky over a forest garden"
+
   private autoTestLeft = 0
 
   private asr: AsrModule = require("LensStudio:AsrModule")
@@ -144,6 +171,12 @@ export class WPController extends BaseScriptComponent {
   private capPath = ""
   private preCapture: PreCapture = null
   private portals: Portals
+  private dreamMap: DreamMap | null = null
+  private lastDream: Omit<SavedDreamIn, "lat" | "lon" | "accuracy_m"> | null = null // what "Save here" pins
+  // what a quick watch tap does right now (offered by a caption): save the last dream here / open the one pinned here
+  private tapAction: "" | "save" | "open" = ""
+  private tapUntil = 0 // "save" is only offered for a while after the dream lands
+  private ownSaved: {[jobId: string]: boolean} = {} // saved from these glasses this session: no "open" offer
   private flowPortal: Portal = null
   private stillToken = 0
   private asrState = "off"
@@ -163,6 +196,8 @@ export class WPController extends BaseScriptComponent {
   private pendingAudio: Uint8Array = null
 
   private fx: DreamFx
+  private life: DreamLife
+  private earlyLife: Life = null // started when the dreamed picture appears; adopted by the splat when it lands
 
   // Audio
   private sfx: {[k: string]: AudioComponent} = {}
@@ -176,6 +211,7 @@ export class WPController extends BaseScriptComponent {
     this.makeSfx("whoosh", SFX_WHOOSH, 1.0)
     this.makeSfx("error", SFX_ERROR, 0.6)
     this.makeSfx("tutorial", SFX_TUTORIAL, 1.0)
+    for (const k in SFX_LIFE) this.makeSfx("life-" + k, SFX_LIFE[k], 0.5)
     this.makeSfx("music", MUSIC, 0)
     this.createEvent("OnStartEvent").bind(() => this.onStart())
     this.createEvent("OnDestroyEvent").bind(() => this.stopAsr())
@@ -224,6 +260,14 @@ export class WPController extends BaseScriptComponent {
       }
     })
     this.fx = new DreamFx(this.sceneObject)
+    this.life = new DreamLife(this.sceneObject)
+    if (this.isEditor && this.lifeDemoInEditor) {
+      this.after(1.5, () => {
+        const kinds = this.life.spawn({position: this.camTr.getWorldPosition(), rotation: this.camTr.getWorldRotation()}, 200, this.lifeDemoPrompt)
+        this.announceLife(kinds)
+        print(TAG + " life demo: " + kinds + " for \"" + this.lifeDemoPrompt + "\"")
+      })
+    }
     if (this.camTex) this.fx.setCameraTexture(this.camTex)
     this.portals = new Portals(this.sceneObject)
     this.portals.applyVis = (p) => {
@@ -231,8 +275,14 @@ export class WPController extends BaseScriptComponent {
     }
     this.portals.onSwipe = (p, dir) => this.swipeDesign(p, dir)
     this.portals.blockSwipe = () => this.phase === Phase.Listening || this.wristHeld
+    if (this.dreamMapOn && this.client) {
+      this.dreamMap = new DreamMap(this.sceneObject, this.client, this.isEditor, this.camTr)
+      this.dreamMap.onNear = (d) => this.onNearDream(d)
+    }
     this.createEvent("UpdateEvent").bind(() => {
       this.guard("fx", () => this.fx.update())
+      if (this.dreamMap) this.guard("map", () => this.dreamMap.update())
+      this.guard("life", () => this.life.update(this.camTr))
       this.guard("portals", () => this.portals.update(this.camTr))
       this.guard("debug", () => this.updateDebug())
       this.guard("mic", () => this.pumpMic())
@@ -362,6 +412,7 @@ export class WPController extends BaseScriptComponent {
       print(TAG + " live: wake")
       this.liveWakeT = getTime()
       this.flowId++
+      this.dropEarlyLife()
       this.phase = Phase.Listening
       this.committed = ""
       this.partial = ""
@@ -549,6 +600,7 @@ export class WPController extends BaseScriptComponent {
       this.stopMic()
       this.phase = Phase.Idle
       this.wrist.setState(WristState.Idle)
+      if (this.runTapAction()) return // a caption offered "tap the watch to save / open"
       this.fx.caption(this.camTr, "Hold the watch and speak your dream", 2.5)
       return
     }
@@ -558,6 +610,8 @@ export class WPController extends BaseScriptComponent {
   private clearAll(): void {
     const n = this.patches.clearAll()
     if (this.fx) this.fx.clear()
+    if (this.life) this.life.clear()
+    this.earlyLife = null
     if (this.portals) this.portals.clear()
     print(TAG + " clear all (" + n + " patches)")
     this.play("stop")
@@ -570,6 +624,7 @@ export class WPController extends BaseScriptComponent {
 
   private startListening(): void {
     this.flowId++
+    this.dropEarlyLife()
     this.phase = Phase.Listening
     this.committed = ""
     this.partial = ""
@@ -838,6 +893,7 @@ export class WPController extends BaseScriptComponent {
     const d = p.designs[p.current]
     if (p.patch) this.patches.removePatch(p.patch)
     p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, false, false)
+    this.spawnLife(p.patch, p.photo.pose, d.depthCm, d.prompt)
     this.patches.setVisibility(p.patch, p.vis)
     this.play("whoosh")
     this.fx.caption(this.camTr, (p.current + 1) + "/" + p.designs.length + "  \u201c" + d.prompt + "\u201d", 2.5)
@@ -1295,6 +1351,7 @@ export class WPController extends BaseScriptComponent {
       return
     }
     this.flowId++
+    this.dropEarlyLife()
     print(TAG + " retry with the same capture")
     this.play("press")
     this.wrist.setState(WristState.Busy)
@@ -1323,6 +1380,7 @@ export class WPController extends BaseScriptComponent {
           const tex = await this.loadRemoteTexture("/files/" + jobId + "_edited.jpg")
           if (tex && myFlow === this.flowId && this.fx.busy) {
             this.fx.setTexture(tex)
+            this.startEarlyLife(cap.pose, cap.prompt)
             gotEarly = true
             this.play("press")
             print(TAG + " edited image shown early after " + (getTime() - tPost).toFixed(1) + " s")
@@ -1395,7 +1453,10 @@ export class WPController extends BaseScriptComponent {
     if (grid && grid.n > 0 && grid.z && intr && this.fx.busy) {
       try {
         const tex = await this.withTimeout(editedTexP, 4, "edited image timeout")
-        if (tex) this.fx.setTexture(tex)
+        if (tex) {
+          this.fx.setTexture(tex)
+          this.startEarlyLife(cap.pose, json.prompt || cap.prompt)
+        }
       } catch (e) {
         print(TAG + " edited image for FX unavailable: " + this.errText(e))
       }
@@ -1408,6 +1469,7 @@ export class WPController extends BaseScriptComponent {
       this.fx.clear()
     }
     const patch = this.patches.addPatch(asset, cap.pose, kx, ky, depthCm, instant)
+    this.spawnLife(patch, cap.pose, depthCm, json.prompt || cap.prompt)
     if (cap.portal) {
       const pt = cap.portal
       if (pt.patch) this.patches.removePatch(pt.patch)
@@ -1444,6 +1506,25 @@ export class WPController extends BaseScriptComponent {
       (cap.note ? cap.note + " · " : "") + "server " + serverS.toFixed(0) + " s · total " + total.toFixed(0) + " s · " + this.patches.count + "/3 patches"
     )
     this.card.setDockLabel("Dream")
+    this.lastDream = {
+      job_id: json.id || jobId,
+      prompt: json.prompt || cap.prompt,
+      spz_url: json.spz_url,
+      image_url: json.edited_jpg_url || "/files/" + jobId + "_edited.jpg",
+      kx,
+      ky,
+      depth_cm: depthCm
+    }
+    if (this.dreamMap) {
+      // offer "save here" once the life caption had its moment
+      const flow = this.flowId
+      this.after(3.5, () => {
+        if (flow !== this.flowId || this.phase !== Phase.Done) return
+        this.tapAction = "save"
+        this.tapUntil = getTime() + 12
+        this.fx.caption(this.camTr, "Tap the watch to save this dream here\nso others who come by can see it", 6)
+      })
+    }
     print(TAG + " live patches: " + this.patches.count)
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
     else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles === 1) {
@@ -1460,6 +1541,125 @@ export class WPController extends BaseScriptComponent {
         this.after(6.0, () => this.portals.onSwipe(p, 1))
       }
     }
+  }
+
+  /** Dream life starts as soon as the dreamed picture is shown (around where the dream will land). */
+  private startEarlyLife(pose: CapturePose, prompt: string): void {
+    if (!this.dreamLife || !this.life || this.earlyLife) return
+    try {
+      this.earlyLife = this.life.begin(pose, 250, prompt)
+      this.announceLife(this.earlyLife.kinds)
+      print(TAG + " life (with picture): " + this.earlyLife.kinds + " for \"" + prompt + "\"")
+    } catch (e) {
+      print(TAG + " early life failed: " + this.errText(e))
+    }
+  }
+
+  /** The dream never landed (failed / cancelled / new dream): remove its early life. */
+  private dropEarlyLife(): void {
+    if (this.earlyLife && this.life) this.life.discard(this.earlyLife)
+    this.earlyLife = null
+  }
+
+  /** Living extras (birds, clouds, ...) around a fresh dream; parented under the patch so they leave with it. */
+  private spawnLife(patch: Patch, pose: CapturePose, depthCm: number, prompt: string): void {
+    if (!this.dreamLife || !this.life || !patch) return
+    const early = this.earlyLife
+    this.earlyLife = null
+    if (early) {
+      // one short life moment per dream: it started with the picture
+      if (!this.life.isAlive(early)) return // already played out: the landed dream stays clean
+      if (early.kinds === DreamLife.kindsLabel(prompt)) {
+        this.life.adopt(early, patch, pose, depthCm)
+        print(TAG + " life: " + early.kinds + " now follows the dream")
+        return
+      }
+      this.life.discard(early) // the server's prompt asks for other kinds: restart with those
+    }
+    try {
+      const kinds = this.life.spawn(pose, depthCm, prompt, patch)
+      this.announceLife(kinds)
+      print(TAG + " life: " + kinds + " for \"" + prompt + "\"")
+    } catch (e) {
+      print(TAG + " life failed: " + this.errText(e))
+    }
+  }
+
+  // ---------------------------------------------------------------- dream map (GPS)
+  // UI = captions + a quick watch tap (the status card is hidden in this design).
+
+  /** A quick watch tap while a caption offers "save here" / "open it". Returns true if it did something. */
+  private runTapAction(): boolean {
+    const a = this.tapAction
+    if (a === "save" && getTime() <= this.tapUntil && this.lastDream) {
+      this.tapAction = ""
+      this.saveHere()
+      return true
+    }
+    if (a === "open" && this.dreamMap && this.dreamMap.nearDream) {
+      this.openSaved(this.dreamMap.nearDream)
+      return true
+    }
+    return false
+  }
+
+  /** Pins the last dream to the current GPS spot on the server. */
+  private async saveHere(): Promise<void> {
+    const d = this.lastDream
+    if (!d || !this.dreamMap) return
+    this.fx.caption(this.camTr, "Saving this dream here\u2026", 10)
+    try {
+      const fix = await this.dreamMap.locate()
+      const saved = await this.client.saveDream({...d, lat: fix.lat, lon: fix.lon, accuracy_m: fix.accuracyM})
+      this.ownSaved[d.job_id] = true
+      this.dreamMap.add(saved)
+      this.play("press")
+      const rough = fix.accuracyM > 30 ? "\n(GPS is rough here: \u00b1" + Math.round(fix.accuracyM) + " m)" : ""
+      this.fx.caption(this.camTr, "\u2728 Saved here! Anyone who comes by can open it" + rough, 4)
+      print(TAG + " saved " + d.job_id + " at " + fix.lat.toFixed(5) + "," + fix.lon.toFixed(5) + " \u00b1" + fix.accuracyM.toFixed(0) + " m")
+    } catch (e) {
+      this.play("error")
+      this.fx.caption(this.camTr, "Couldn\u2019t save: " + this.errText(e).substring(0, 80), 5)
+      print(TAG + " save failed: " + this.errText(e))
+    }
+  }
+
+  /** Someone's dream is pinned here (or we walked away from it). Not announced while a dream is being made. */
+  private onNearDream(d: SavedDream | null): void {
+    if (d && this.ownSaved[d.job_id]) d = null
+    print(TAG + " near dream: " + (d ? "\"" + d.prompt + "\"" : "none") + " (phase " + Phase[this.phase] + ")")
+    if (d) {
+      this.tapAction = "open"
+      const free = this.phase === Phase.Idle || this.phase === Phase.Done || this.phase === Phase.Error
+      if (free) this.fx.caption(this.camTr, "\u2728 A dream was made here: \u201c" + d.prompt + "\u201d\nTap the watch to open it", 6)
+    } else if (this.tapAction === "open") {
+      this.tapAction = ""
+    }
+  }
+
+  /** Opens a saved dream in front of the viewer (with its short life moment). */
+  private async openSaved(d: SavedDream): Promise<void> {
+    this.fx.caption(this.camTr, "Opening \u201c" + d.prompt + "\u201d\u2026", 20)
+    try {
+      const bytes = await this.withTimeout(this.client.downloadBytes(d.spz_url), 45, "Dream download timed out.")
+      const {asset} = await this.patches.decodeSplat(bytes)
+      const pose: CapturePose = {position: this.camTr.getWorldPosition(), rotation: this.camTr.getWorldRotation()}
+      const patch = this.patches.addPatch(asset, pose, d.kx || 1, d.ky || 1, d.depth_cm || 250)
+      this.fx.hideCaption()
+      this.spawnLife(patch, pose, d.depth_cm || 250, d.prompt) // its life moment + caption
+      print(TAG + " opened saved dream " + d.id + " (" + d.job_id + ")")
+    } catch (e) {
+      this.play("error")
+      this.fx.caption(this.camTr, "Couldn\u2019t open it: " + this.errText(e).substring(0, 80), 5)
+      print(TAG + " open failed: " + this.errText(e))
+    }
+  }
+
+  /** "✨ lanterns · hearts · stars": shows people that their words picked the life (and its sound). */
+  private announceLife(kinds: string): void {
+    if (!kinds) return
+    this.fx.caption(this.camTr, "✨ " + kinds.toLowerCase().split("+").join(" · "), 3)
+    this.play("life-" + DreamLife.soundFor(kinds))
   }
 
   // ---------------------------------------------------------------- per-dream ambient sound (server TangoFlux)
@@ -1532,6 +1732,7 @@ export class WPController extends BaseScriptComponent {
   }
 
   private fail(msg: string): void {
+    this.dropEarlyLife()
     if (/no speech understood|HTTP 422/i.test(msg)) {
       // server Whisper heard nothing either: same friendly "try again", keep the current dream
       if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) this.portals.remove(this.flowPortal)

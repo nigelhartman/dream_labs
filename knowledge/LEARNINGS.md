@@ -319,6 +319,10 @@ Template:
 - **Fix:** Set the draw order explicitly with `visual.setRenderOrder(n)`: dial, then decorations, then Text (`text.setRenderOrder`).
 - **Also:** `@input` defaults in TS don't change an existing scene. The scene keeps its saved value (diameter 4.2), so change it in the Inspector.
 
+### Type-check a Lens project without the Lens Studio MCP (p1-worldpatch, 2026-12-10)
+- **Problem:** no `lens-studio` MCP in the session, so no compile through Lens Studio.
+- **Fix:** run `npx -y -p typescript@5 tsc -p . --noEmit --experimentalDecorators` in the project folder, then drop the TS1238/TS1240 lines. Those decorator errors are noise outside LS; every other error is real. Then confirm in LS anyway.
+
 ### CaptureSession still photo crashes the lens on SPECS; device ASR returns empty (2026-12-10, p1)
 - **Problem:** v2.8 crashed natively right after the prompt caption, before the 2D photo. No JS exception, and the glasses then hang in the main menu.
   - Separately, the on-device ASR returned "" every time, so the new "nothing understood → try again" check blocked every dream.
@@ -351,6 +355,12 @@ Template:
   - Warm: ~30–70 ms per chunk on the server, but ~600–900 ms during the first minute after a restart, while the other models load.
   - Mac → cloudflared tunnel round trip ~650 ms median. The lens should pipeline: send the next chunk (with everything collected meanwhile) when the response arrives.
 - **Locking:** its own lock. `/patch` holds `_lock` for ~30 s, so live ASR must not share it.
+
+### InternetModule.fetch rejects `body: undefined`; WorldPatch UI is watch + captions only (2026-12-11, p1)
+- **Problem:** a GET built as `fetch(url, {method, headers, body: undefined})` threw "Exception in HostFunction: Incorrect argument type" before any request was sent.
+- **Fix:** leave the `body` key out entirely unless there is a body (`WPPatchClient.json()`).
+- **Also:** `WPController` hides the status card on purpose (`card.getSceneObject().enabled = false`), so buttons added to the card never show. New actions go through `fx.caption(...)` + a quick watch tap (`runTapAction`).
+- **Dream map (GPS):** Preview's location is a fixed London stub, and without the server's `/dreams` routes the editor shows 2 sample pins, so markers and captions can be checked. Server spec: `projects/p1-worldpatch/DREAM-MAP-API.md`.
 
 ### Type-check Lens TS without Lens Studio + one-material low-poly dioramas (p1, intro)
 - **Problem:** needed to compile-check a new script while Lens Studio MCP was off-limits; and wanted many pastel colours without many materials/draw calls.
