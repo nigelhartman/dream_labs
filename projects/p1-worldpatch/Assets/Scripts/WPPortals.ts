@@ -1,6 +1,6 @@
 // WorldPatch portals: every new dream spot gets a glowing blue 3 m circle on the floor.
 // Inside the circle its dream is visible; walking out shrinks it away, walking back in blooms it back.
-// Inside a portal, a new prompt re-dreams the portal's original photo, and a right-to-left hand swipe
+// Inside a portal, a new prompt re-dreams the portal's original photo, and a pinch-and-drag sideways
 // cycles through the portal's designs. Session-only (no persistence, no multiplayer).
 
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
@@ -72,17 +72,21 @@ export class Portal {
 
 export class Portals {
   readonly list: Portal[] = []
-  /** Fired on a right-to-left whole-hand swipe (payload = portal the user stands in). */
-  onSwipe: (p: Portal) => void = null
+  /** Pinch-and-drag inside a portal: dir -1 = dragged left (next design), +1 = dragged right (previous). */
+  onSwipe: (p: Portal, dir: number) => void = null
+  /** Return true while pinches belong to something else (e.g. the wrist watch is held). */
+  blockSwipe: () => boolean = null
   /** Applies a portal's visibility to its dream (set by the controller). */
   applyVis: (p: Portal) => void = null
 
   private parent: SceneObject
   private counter = 0
   private t0 = getTime()
-  private right = HandInputData.getInstance().getHand("right")
-  private hist: {t: number; x: number; y: number}[] = []
-  private swipeCooldown = 0
+  private hands = [HandInputData.getInstance().getHand("right"), HandInputData.getInstance().getHand("left")]
+  private drag: {active: boolean; ok: boolean; x0: number; y0: number}[] = [
+    {active: false, ok: false, x0: 0, y0: 0},
+    {active: false, ok: false, x0: 0, y0: 0}
+  ]
 
   constructor(parent: SceneObject) {
     this.parent = parent
@@ -140,28 +144,42 @@ export class Portals {
     this.detectSwipe(cam, now, dt, here)
   }
 
-  /** Right-to-left swipe of the open right hand: >= 22 cm sideways within 0.35 s, mostly horizontal. */
+  /**
+   * Pinch and drag sideways to flip designs: every DRAG_STEP_CM of horizontal travel (in view space) while
+   * pinching steps one design; keep dragging to step again. Pinches that start while the watch is held,
+   * outside a portal, or that move mostly vertically are ignored.
+   */
   private detectSwipe(cam: Transform, now: number, dt: number, here: Portal): void {
-    this.swipeCooldown = Math.max(0, this.swipeCooldown - dt)
-    const h = this.right
-    if (!h.isTracked() || h.isPinching()) {
-      this.hist.length = 0
-      return
-    }
-    const palm = h.middleKnuckle.position
-    const rel = palm.sub(cam.getWorldPosition())
-    this.hist.push({t: now, x: rel.dot(cam.right), y: rel.dot(cam.up)})
-    while (this.hist.length > 0 && now - this.hist[0].t > 0.35) this.hist.shift()
-    if (this.swipeCooldown > 0 || !here || this.hist.length < 3) return
-    const a = this.hist[0]
-    const b = this.hist[this.hist.length - 1]
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    if (dx < -22 && Math.abs(dy) < Math.abs(dx) * 0.6) {
-      this.swipeCooldown = 0.9
-      this.hist.length = 0
-      print("[WP] swipe right->left (" + dx.toFixed(0) + " cm) in portal #" + here.id)
-      if (this.onSwipe) this.onSwipe(here)
+    const DRAG_STEP_CM = 12
+    const blocked = this.blockSwipe ? this.blockSwipe() : false
+    for (let i = 0; i < this.hands.length; i++) {
+      const h = this.hands[i]
+      const st = this.drag[i]
+      if (!h.isTracked() || !h.isPinching()) {
+        st.active = false
+        continue
+      }
+      const rel = h.indexTip.position.sub(cam.getWorldPosition())
+      const x = rel.dot(cam.right)
+      const y = rel.dot(cam.up)
+      if (!st.active) {
+        // pinch just started: only counts as a design drag if nothing else owns it
+        st.active = true
+        st.ok = !blocked && !!here
+        st.x0 = x
+        st.y0 = y
+        continue
+      }
+      if (!st.ok || !here) continue
+      const dx = x - st.x0
+      const dy = y - st.y0
+      if (Math.abs(dx) >= DRAG_STEP_CM && Math.abs(dy) < Math.abs(dx) * 0.8) {
+        const dir = dx < 0 ? -1 : 1
+        st.x0 = x // re-anchor: keep dragging to flip further
+        st.y0 = y
+        print("[WP] pinch-drag " + (dir < 0 ? "left" : "right") + " in portal #" + here.id)
+        if (this.onSwipe) this.onSwipe(here, dir)
+      }
     }
   }
 

@@ -212,7 +212,8 @@ export class WPController extends BaseScriptComponent {
     this.portals.applyVis = (p) => {
       if (p.patch) this.patches.setVisibility(p.patch, p.vis)
     }
-    this.portals.onSwipe = (p) => this.swipeDesign(p)
+    this.portals.onSwipe = (p, dir) => this.swipeDesign(p, dir)
+    this.portals.blockSwipe = () => this.phase === Phase.Listening || this.wristHeld
     this.createEvent("UpdateEvent").bind(() => {
       this.guard("fx", () => this.fx.update())
       this.guard("portals", () => this.portals.update(this.camTr))
@@ -262,13 +263,17 @@ export class WPController extends BaseScriptComponent {
     }
   }
 
+  private wristHeld = false
+
   private onWristDown(src: string): void {
+    this.wristHeld = true
     print(TAG + " wrist down via " + src + " in phase " + Phase[this.phase])
     if (this.phase === Phase.Idle || this.phase === Phase.Done || this.phase === Phase.Error) this.startListening()
     else this.play("press") // busy
   }
 
   private onWristUp(held: number): void {
+    this.wristHeld = false
     print(TAG + " wrist up after " + held.toFixed(2) + " s in phase " + Phase[this.phase])
     if (this.phase !== Phase.Listening) return
     if (held < 0.35 && this.currentTranscript().length === 0) {
@@ -540,11 +545,12 @@ export class WPController extends BaseScriptComponent {
     this.upload(cap).catch((e) => this.showErr("dream", e))
   }
 
-  /** Right-to-left swipe inside a portal: show its next design. */
-  private swipeDesign(p: Portal): void {
+  /** Pinch-drag inside a portal: dir -1 (left) = next design, +1 (right) = previous. */
+  private swipeDesign(p: Portal, dir: number): void {
     const busy = this.phase === Phase.Listening || this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
     if (busy || p.designs.length < 2 || !p.photo) return
-    p.current = (p.current + 1) % p.designs.length
+    // drag left = next design (content slides in from the right), drag right = previous
+    p.current = (p.current + (dir < 0 ? 1 : -1) + p.designs.length) % p.designs.length
     const d = p.designs[p.current]
     if (p.patch) this.patches.removePatch(p.patch)
     p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, false, false)
