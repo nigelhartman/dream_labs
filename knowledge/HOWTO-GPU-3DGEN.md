@@ -383,3 +383,14 @@ Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`)
   - Projected splats sit exactly on the new mural.
   - Far walls beyond `max_depth_m=6` were dropped, so the lens now sends 10.
 - Backup of the pre-change server: `worldpatch/app/worldpatch_app.py.bak-1250`.
+
+## Thu 10 Dec 13:20: photoreal by default + colour-balanced change mask
+- **The "bright" suffix is now photoreal.** Nigel's feedback: the old "luminous, saturated, glowing" suffix made a requested tree come out as a rainbow neon tree; the team wants it to look real, and dark is OK.
+  - New suffix: "Photorealistic, natural true-to-life colors… Change only what was asked; keep everything else exactly the same…".
+  - `min_luminance` default is 0.03 (only near-black splats pruned).
+  - An ASR fix rewrites a leading "At the/a" to "Add the/a".
+- **Change mask v3:**
+  - Match the edit's global colour to the input with a per-channel median gain, because edits re-grade white balance.
+  - RGB distance > 0.15, opening 5, closing 25, `binary_fill_holes`, keep components ≥0.4% of the image.
+  - Tree and mural tests: the whole object, almost no background.
+- Backups: `worldpatch_app.py.bak-1250/-1305/-1315/-1320`.
