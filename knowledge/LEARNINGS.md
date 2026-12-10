@@ -313,3 +313,8 @@ Template:
 - **Problem:** A 100x100 tile animation (10k quads, 40k verts, eraseVertices + appendVerticesInterleaved + updateMesh every frame) ran at 11.9 ms/frame in Preview but **105 ms/frame on SPECS** (~10 fps).
 - **Fix:** Use a 50x50 grid for the flying tiles (3 ms in Preview), and a continuous (M+1)^2 surface (M=40) for the waiting waves. Budget roughly 9x the Preview cost on the device. For more pieces, move the animation into a vertex shader.
 - **Tip:** Copy device logs by selecting lines in the Logger, then cmd+A and cmd+C, then run `pbpaste` in Bash. The Logger truncates long lines on screen.
+
+### Layered sprites: set render order, or the base disc covers the icons (p1-worldpatch, 2026-12-10)
+- **Problem:** On the new watch face, the sparkle sprite and the title Text were invisible, while other sprites on the same face (pill, mic) showed. Transparent quads with depthWrite=false are sorted by distance, so the dial was sometimes drawn last, on top of them.
+- **Fix:** Set the draw order explicitly with `visual.setRenderOrder(n)`: dial, then decorations, then Text (`text.setRenderOrder`).
+- **Also:** `@input` defaults in TS don't change an existing scene. The scene keeps its saved value (diameter 4.2), so change it in the Inspector.

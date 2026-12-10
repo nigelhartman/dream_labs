@@ -51,7 +51,7 @@
       {}
   InputLines:
     - '// @ui {"widget":"label", "label":"<span style=\"color:#7dd3fc\">WorldPatch wrist button</span>"}'
-    - '// @input float diameter = 4.2 {"hint":"Button diameter in cm"}'
+    - '// @input float diameter = 7 {"hint":"Button diameter in cm"}'
     - '// @input float towardViewerCm = 2.5 {"hint":"Offset from the wrist toward the viewer (cm)"}'
     - '// @input float upCm = 3 {"hint":"Offset up along world Y from the wrist (cm)"}'
     - '// @input bool editorFallback = true {"hint":"Show the button at a fixed spot in Preview when no left hand is tracked"}'

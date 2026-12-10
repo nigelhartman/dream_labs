@@ -8,10 +8,16 @@ import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProv
 import Event from "InteractionKit.lspkg/Utils/Event"
 import {InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
-import {Sprite, SpriteTextures} from "./WPSpriteKit"
+import {Sprite, SpriteTextures, makeText} from "./WPSpriteKit"
 
-const ICON_MIC: Texture = requireAsset("../Icons/graphic_eq.png") as Texture
-const ICON_SPARK: Texture = requireAsset("../Icons/auto_awesome.png") as Texture
+const TEX_FACE: Texture = requireAsset("../Icons/watch_face.png") as Texture
+const TEX_CLOUDS: Texture = requireAsset("../Icons/watch_clouds.png") as Texture
+const TEX_SPARK: Texture = requireAsset("../Icons/watch_sparkle.png") as Texture
+const TEX_PILL: Texture = requireAsset("../Icons/watch_pill.png") as Texture
+const TEX_HBAR: Texture = requireAsset("../Icons/watch_hbar.png") as Texture
+const TEX_VBAR: Texture = requireAsset("../Icons/watch_vbar.png") as Texture
+const TEX_MIC: Texture = requireAsset("../Icons/watch_mic.png") as Texture
+const BARS = 23
 
 export enum WristState {
   Idle,
@@ -34,7 +40,7 @@ export class WPWristButton extends BaseScriptComponent {
   @ui.label('<span style="color:#7dd3fc">WorldPatch wrist button</span>')
   @input
   @hint("Button diameter in cm")
-  diameter: number = 4.2
+  diameter: number = 7.0
 
   @input
   @hint("Offset from the wrist toward the viewer (cm)")
@@ -60,11 +66,21 @@ export class WPWristButton extends BaseScriptComponent {
   private root: SceneObject
   private visualRoot: SceneObject
   private halo: Sprite
-  private core: Sprite
-  private ring: Sprite
-  private icon: Sprite
-  private micIcon: Sprite
-  private arc: Sprite
+  private face: Sprite
+  private clouds: Sprite
+  private spark: Sprite
+  private pill: Sprite
+  private mic: Sprite
+  private track: Sprite
+  private fill: Sprite
+  private bars: Sprite[] = []
+  private title: Text
+  private pillText: Text
+  private level = 0 // 0..1 voice level for the waveform (set by the controller)
+  private progress = 0
+  private barScale = new vec3(1, 1, 1)
+  private fillScale = new vec3(1, 1, 1)
+  private fillPos = new vec3(0, 0, 0)
   private interactable: Interactable
   private camTr: Transform
   private leftHand = HandInputData.getInstance().getHand("left")
@@ -81,6 +97,7 @@ export class WPWristButton extends BaseScriptComponent {
   // Reused math objects (no per-frame allocation where avoidable)
   private ringRot = new quat(1, 0, 0, 0)
   private scaleVec = new vec3(1, 1, 1)
+  private lvlSmooth = 0
 
   onAwake(): void {
     this.root = this.sceneObject
@@ -88,18 +105,39 @@ export class WPWristButton extends BaseScriptComponent {
     this.visualRoot.setParent(this.root)
 
     const d = this.diameter
-    this.halo = new Sprite(this.visualRoot, "Halo", SpriteTextures.glow, d * 2.4, new vec4(0.45, 0.75, 1, 0.55), -0.05)
-    this.core = new Sprite(this.visualRoot, "Core", SpriteTextures.disc, d, new vec4(0.35, 0.65, 1, 0.92), 0)
-    this.ring = new Sprite(this.visualRoot, "Ring", SpriteTextures.ring, d * 1.18, new vec4(1, 1, 1, 0.9), 0.05)
-    this.arc = new Sprite(this.visualRoot, "Arc", SpriteTextures.arc, d * 1.45, new vec4(1, 0.85, 0.4, 0), 0.07)
-    this.icon = new Sprite(this.visualRoot, "Icon", ICON_SPARK, d * 0.55, new vec4(1, 1, 1, 1), 0.1)
-    // Both icons always render (alpha-switched) so their textures are resident from the first frame.
-    this.micIcon = new Sprite(this.visualRoot, "MicIcon", ICON_MIC, d * 0.6, new vec4(1, 1, 1, 0), 0.11)
+    const L = (name: string, tex: Texture, size: number, x: number, y: number, z: number, sx = 1, sy = 1, a = 1) => {
+      const sp = new Sprite(this.visualRoot, name, tex, size, new vec4(1, 1, 1, a), z)
+      const tr = sp.so.getTransform()
+      tr.setLocalPosition(new vec3(x, y, z))
+      tr.setLocalScale(new vec3(size * sx, size * sy, 1))
+      return sp
+    }
+    this.halo = new Sprite(this.visualRoot, "Halo", SpriteTextures.glow, d * 1.7, new vec4(0.62, 0.5, 1, 0.25), -0.05)
+    this.face = L("Face", TEX_FACE, d, 0, 0, 0)
+    this.clouds = L("Clouds", TEX_CLOUDS, d, 0, 0, 0.02, 1, 1, 0)
+    this.spark = L("Sparkle", TEX_SPARK, d * 0.17, 0, d * 0.3, 0.05)
+    this.pill = L("Pill", TEX_PILL, d * 0.62, 0, -d * 0.06, 0.05, 1, 0.25)
+    this.mic = L("Mic", TEX_MIC, d * 0.16, 0, -d * 0.27, 0.05)
+    this.track = L("Track", TEX_HBAR, d * 0.56, 0, -d * 0.1, 0.05, 1, 0.07, 0)
+    this.fill = L("Fill", TEX_HBAR, d * 0.56, 0, -d * 0.1, 0.06, 1, 0.07, 0)
+    for (let b = 0; b < BARS; b++) {
+      const x = (b - (BARS - 1) / 2) * d * 0.026
+      this.bars.push(L("Bar" + b, TEX_VBAR, d * 0.012, x, -d * 0.08, 0.05, 1, 1, 0))
+    }
+    this.title = makeText(this.visualRoot, "Title", 26, new vec4(1, 0.97, 1, 1), Rect.create(-d * 0.4, d * 0.4, -d * 0.02, d * 0.24), 0.08)
+    this.pillText = makeText(this.visualRoot, "PillText", 17, new vec4(1, 0.93, 0.97, 1), Rect.create(-d * 0.29, d * 0.29, -d * 0.11, -d * 0.01), 0.08)
+    this.title.text = "Visualize a dream"
+    this.pillText.text = "Hold to describe"
+    // fixed draw order (dial first): transparent sprites are otherwise depth-sorted and the dial can cover them
+    let ro = 100
+    for (const sp of [this.halo, this.face, this.clouds, this.pill, this.mic, this.track, this.fill, this.spark, ...this.bars]) sp.visual.setRenderOrder(ro++)
+    this.title.setRenderOrder(ro++)
+    this.pillText.setRenderOrder(ro++)
 
     // Collider + Interactable (poke, pinch, ray, mouse)
     const col = this.visualRoot.createComponent("Physics.ColliderComponent") as ColliderComponent
     const sphere = Shape.createSphereShape()
-    sphere.radius = d * 0.65
+    sphere.radius = d * 0.5
     col.shape = sphere
     col.fitVisual = false
     this.interactable = this.visualRoot.createComponent(Interactable.getTypeName()) as Interactable
@@ -137,9 +175,28 @@ export class WPWristButton extends BaseScriptComponent {
   setState(s: WristState): void {
     this.state = s
     this.stateT0 = getTime()
+    const idle = s === WristState.Idle || s === WristState.Error
     const listening = s === WristState.Listening
-    this.icon.setAlpha(listening ? 0 : 1)
-    this.micIcon.setAlpha(listening ? 1 : 0)
+    const busy = s === WristState.Busy || s === WristState.Done
+    this.title.text =
+      s === WristState.Listening ? "Listening\u2026" : s === WristState.Busy ? "Visualizing\nyour dream\u2026" : s === WristState.Done ? "Your dream\nis here" : s === WristState.Error ? "Try again" : "Visualize a dream"
+    this.pill.setAlpha(idle ? 1 : 0)
+    this.pillText.textFill.color = new vec4(1, 0.93, 0.97, idle ? 1 : 0)
+    this.mic.setAlpha(idle ? 1 : 0)
+    this.track.setAlpha(busy ? 0.25 : 0)
+    this.fill.setAlpha(busy ? 1 : 0)
+    if (s === WristState.Busy) this.progress = 0
+    if (s === WristState.Done) this.progress = 1
+    for (const b of this.bars) b.setAlpha(listening ? 0.95 : 0)
+    this.titlePos.y = busy ? this.diameter * 0.06 : 0
+    this.title.getSceneObject().getTransform().setLocalPosition(this.titlePos)
+  }
+
+  private titlePos = new vec3(0, 0, 0.08)
+
+  /** Voice level 0..1 for the listening waveform. */
+  setLevel(v: number): void {
+    this.level = Math.max(0, Math.min(1, v))
   }
 
   /** World position of the button (for effects). */
@@ -203,57 +260,54 @@ export class WPWristButton extends BaseScriptComponent {
       this.popT = Math.max(0, this.popT - dt)
       scale *= 1 - 0.18 * Math.sin((this.popT / 0.18) * Math.PI)
     }
+    const d = this.diameter
+    // twinkling sparkle
+    const tw = 0.85 + 0.15 * Math.sin(now * 2.3)
+    this.spark.setColor(1, 0.97, 1, tw)
+    this.halo.setColor(0.62, 0.5, 1, 0.18 + 0.1 * Math.sin(now * 1.4))
     switch (this.state) {
-      case WristState.Idle: {
-        const b = 0.5 + 0.5 * Math.sin(now * 1.6)
-        this.core.setColor(0.35 + 0.25 * b, 0.6, 1.0, 0.92)
-        this.halo.setColor(0.5, 0.7, 1.0, 0.35 + 0.25 * b)
-        this.ring.setColor(1, 1, 1, 0.85)
-        break
-      }
       case WristState.Listening: {
-        const p = 0.5 + 0.5 * Math.sin(t * 7.0)
-        this.core.setColor(1.0, 0.25 + 0.15 * p, 0.35, 0.95)
-        this.halo.setColor(1.0, 0.3, 0.4, 0.45 + 0.45 * p)
-        this.ring.setColor(1, 0.85, 0.9, 0.9)
-        scale *= 1 + 0.1 * p
+        // waveform: centre-weighted bars driven by the voice level + gentle motion
+        this.lvlSmooth += (this.level - this.lvlSmooth) * Math.min(1, dt * 12)
+        for (let b = 0; b < BARS; b++) {
+          const c = 1 - Math.abs(b - (BARS - 1) / 2) / ((BARS - 1) / 2)
+          const wob = 0.5 + 0.5 * Math.sin(now * 9 + b * 1.7) * Math.sin(now * 5.3 + b * 0.9)
+          const h = d * (0.03 + c * (0.05 + 0.3 * this.lvlSmooth) * (0.35 + 0.65 * wob))
+          this.barScale.x = d * 0.012
+          this.barScale.y = h
+          this.bars[b].so.getTransform().setLocalScale(this.barScale)
+        }
         break
       }
       case WristState.Busy: {
-        const p = 0.5 + 0.5 * Math.sin(t * 3.0)
-        this.core.setColor(0.75, 0.45 + 0.2 * p, 1.0, 0.9)
-        this.halo.setColor(0.8, 0.5, 1.0, 0.3 + 0.3 * p)
-        this.ring.setColor(1, 0.9, 0.5, 0.95)
+        // eased progress towards ~95 % over a typical dream (~20 s), clouds drift in
+        this.progress = Math.min(0.95, 1 - Math.exp(-t / 8))
+        this.clouds.setAlpha(Math.min(1, t / 1.5))
         break
       }
       case WristState.Done: {
-        const k = Math.max(0, 1 - t / 1.5)
-        this.core.setColor(0.35 + 0.1 * k, 1.0, 0.6, 0.92)
-        this.halo.setColor(0.4, 1.0, 0.6, 0.35 + 0.5 * k)
-        this.ring.setColor(1, 1, 1, 0.9)
+        this.clouds.setAlpha(Math.max(0, 1 - t / 2.5))
         if (t > 2.5) this.setState(WristState.Idle)
         break
       }
-      case WristState.Error: {
-        this.core.setColor(1.0, 0.6, 0.2, 0.92)
-        this.halo.setColor(1.0, 0.55, 0.2, 0.45)
-        this.ring.setColor(1, 1, 1, 0.9)
-        break
-      }
+      default:
+        this.clouds.setAlpha(0)
+    }
+    if (this.state === WristState.Busy || this.state === WristState.Done) {
+      const w = d * 0.56
+      const p = Math.max(0.04, this.progress)
+      this.fillScale.x = w * p
+      this.fillScale.y = w * 0.07
+      this.fill.so.getTransform().setLocalScale(this.fillScale)
+      this.fillPos.x = -w / 2 + (w * p) / 2
+      this.fillPos.y = -d * 0.1
+      this.fillPos.z = 0.06
+      this.fill.so.getTransform().setLocalPosition(this.fillPos)
+      this.fill.setColor(1, 0.93, 0.85, 1)
     }
     this.scaleVec.x = scale
     this.scaleVec.y = scale
     this.scaleVec.z = scale
     this.visualRoot.getTransform().setLocalScale(this.scaleVec)
-
-    // Spinning comet arc while busy (quat updated in place: rotation about local Z, clockwise).
-    const busy = this.state === WristState.Busy
-    this.arc.setAlpha(busy ? 1 : 0)
-    if (busy) {
-      const ang = -t * 5.0
-      this.ringRot.w = Math.cos(ang * 0.5)
-      this.ringRot.z = Math.sin(ang * 0.5)
-      this.arc.so.getTransform().setLocalRotation(this.ringRot)
-    }
   }
 }

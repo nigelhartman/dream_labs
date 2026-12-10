@@ -12,6 +12,8 @@ import {WristState, WPWristButton} from "./WPWristButton"
 
 const SFX_PRESS: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_press.wav") as AudioTrackAsset
 const SFX_STOP: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_listen_stop.wav") as AudioTrackAsset
+const USE_STILL_FIRST = true
+const STILL_SMALLER_SIDE = 1512 // ~2016x1512: 4x the pixels of the 756 stream, still quick to encode/upload
 const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wav") as AudioTrackAsset
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
 
@@ -125,6 +127,7 @@ export class WPController extends BaseScriptComponent {
   private lastCamError = ""
   private capPath = ""
   private preCapture: PreCapture = null
+  private stillToken = 0
   private asrState = "off"
   private dbgNextT = 0
   private pendingPrompt = ""
@@ -379,6 +382,9 @@ export class WPController extends BaseScriptComponent {
     if (got <= 0 || this.micSamples > this.micRate * 30) return
     this.micChunks.push(this.micBuf.slice(0, got))
     this.micSamples += got
+    let sq = 0
+    for (let i = 0; i < got; i++) sq += this.micBuf[i] * this.micBuf[i]
+    this.wrist.setLevel(Math.min(1, Math.sqrt(sq / got) * 12)) // speech rms ~0.02-0.08 -> 0.25-1
   }
 
   /** Stops recording and returns a 16-bit mono WAV, or null if nothing usable was recorded. */
@@ -466,6 +472,19 @@ export class WPController extends BaseScriptComponent {
     ])
     if (!this.stillWaiting(flow)) return
     const tried: string[] = []
+
+    // 0) Device: sharp still photo first (CaptureSession, ~2016x1512 vs 1008x756 stream); falls back below.
+    if (!this.isEditor && USE_STILL_FIRST) {
+      tried.push("still")
+      this.capPath = "still…"
+      const token = ++this.stillToken
+      const ok = await this.withTimeout(this.tryCaptureSession(flow, STILL_SMALLER_SIDE, true, token), 4.5, "still timed out").catch((e) => {
+        print(TAG + " still path: " + e)
+        this.stillToken++ // abandon: a late still must not upload too
+        return false
+      })
+      if (ok || !this.stillWaiting(flow)) return
+    }
 
     // 1) Fresh streaming frame (arrived after press #2); wait up to 1 s more for one.
     tried.push("stream")
@@ -618,7 +637,7 @@ export class WPController extends BaseScriptComponent {
   }
 
   /** Device-only fallback: one still from a CaptureSession on a world-facing RGB camera. */
-  private async tryCaptureSession(flow: number): Promise<boolean> {
+  private async tryCaptureSession(flow: number, smallerSide: number = 0, checkAspect: boolean = false, token: number = -1): Promise<boolean> {
     let session: CameraModule.CaptureSession = null
     const stop = () => {
       if (!session) return
@@ -646,7 +665,7 @@ export class WPController extends BaseScriptComponent {
       if (!pick) throw new Error("no RGB capture stream (" + cams.length + " cams)")
       const cfg = new CameraModule.StreamConfig()
       cfg.stream = pick
-      const k = this.cameraSmallerSide / Math.max(1, Math.min(pick.width, pick.height))
+      const k = (smallerSide > 0 ? smallerSide : this.cameraSmallerSide) / Math.max(1, Math.min(pick.width, pick.height))
       if (k < 1) {
         cfg.outputWidth = Math.max(2, 2 * Math.round((pick.width * k) / 2))
         cfg.outputHeight = Math.max(2, 2 * Math.round((pick.height * k) / 2))
@@ -668,7 +687,18 @@ export class WPController extends BaseScriptComponent {
       let jpeg: Uint8Array = null
       if (pick.imageFormat === CameraModule.ImageFormat.Jpeg && frame.imageData) jpeg = new Uint8Array(frame.imageData)
       print(TAG + " capSession frame " + frame.width + "x" + frame.height + " tex=" + (tex ? "yes" : "no") + " jpeg=" + (jpeg ? jpeg.length + " B" : "no"))
+      if (token >= 0 && token !== this.stillToken) {
+        stop()
+        return false
+      }
       if (!tex && !jpeg) throw new Error("frame has no image data")
+      if (checkAspect) {
+        // intrinsics are scaled from the stream camera: only valid if the still has the same aspect (same FOV)
+        const dc = global.deviceInfoSystem.getTrackingCameraForId(this.camId)
+        const want = dc.resolution.x / Math.max(1, dc.resolution.y)
+        const got = frame.width / Math.max(1, frame.height)
+        if (Math.abs(got / want - 1) > 0.03) throw new Error("still aspect " + got.toFixed(3) + " != stream " + want.toFixed(3))
+      }
       this.capPath = "captureSession"
       this.encodeAndUpload(tex, frame.width, frame.height, pose, source, tShutter, 0, jpeg, "captureSession", "(still capture)", stop)
       return true
