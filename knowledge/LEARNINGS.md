@@ -357,3 +357,16 @@ Template:
 - **Fix:** temp tsconfig with `files:[Assets/Scripts/X.ts]`, `include: Cache/TypeScript/lib/LensifyTS/Declarations/**/*.d.ts`, `types:[]`, `lib:[es2021]`, then `npx -y -p typescript@5 tsc -p <cfg>` → real type errors, no LS needed.
   Colours: one procedural palette texture (column = colour*4 + shade) on a clone of `WP_Sprite.mat`; MeshBuilder uv.x picks colour+fake light shade per face → whole diorama shares 1 material (see `WPIntro.ts` `Geo`).
 - **ElevenLabs beats:** `/v1/text-to-speech/<voice>/with-timestamps` returns per-character start times → exact animation beat constants (`scripts/gen-intro-voice.sh`).
+
+### Live ASR: more wake phrases, tutorial skip mode, background ambient (2026-12-10, p1, server)
+- **Wake phrases** (Parakeet gives lowercase text with no punctuation):
+  - Added: i have/had/i'm having a dream (of|about|that), my dream is, i dreamed/dreamt, i'm imagining, i would love / i'd love to see, imagine if, what if, dream of/about, and the mishearing "dream off".
+  - Gotcha: in the trailing-preposition alternation, `off` must come before `of` and end with `\b`, otherwise "dream off a park" → "f a park".
+- **`mode=tutorial`** on live `/transcribe`:
+  - Never wakes or dreams. Event `skip` fires when the last 3 s contain skip / skip it / skip tutorial / skip intro / let's go / I'm ready / get started.
+  - The tutorial voice ("…say i dream of… now it is your turn") gives no false skip. `busy=1` still wins.
+- **Ambient:**
+  - TangoFlux `/ambient`: 10 s loop in 5–6 s warm (first load +9 s, kept on CPU and moved to the GPU per request); GPU ~14.7/24 GB.
+  - `/patch` + `ambient_bg=1`: the response includes `ambient_wav_url` (`/files/{job}_ambient.wav`, 16-bit PCM mono 44.1 kHz) and `ambient_pending:true`. The file returns 404 until ready, 7–12 s after the response; poll it. Loop length = min(12, `ambient_seconds`).
+  - It takes `_lock` for ~5 s, so a /patch right after can be delayed that much.
+- **Gotcha:** a `str.replace(..., 1)` patch on `(OUT / f"{job}.json").write_text` hit `/image-to-splat` first (it would have thrown a NameError). Anchor patches on route-unique lines.
