@@ -37,7 +37,7 @@ const END_HOLD = 0.9 // keep the instruction a moment after the voice ends
 const SKIP_FADE = 0.5
 
 const DIST_CM = 165 // diorama distance in front of the user
-const DROP_CM = 15 // island top surface below eye level (spires reach ~eye +15: fits the SPECS FOV)
+const DROP_CM = 37 // island top below eye level (Nigel 12-11: intro was too high -> lowered 22 cm, whole diorama incl. title)
 const TILT = 0.14 // rad: island tipped toward the viewer so the plaza reads
 const IRX = 46 // island radius (x), cm
 const IRZ = 30 // island radius (depth), cm

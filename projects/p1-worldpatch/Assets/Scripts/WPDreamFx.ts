@@ -28,6 +28,42 @@ const TEX_STAR: Texture = requireAsset("../Icons/portal_spark.png") as Texture
 const GHOST_INSET = 0.9 // blur copies at 90 % size: max drift (~2 cm) stays inside the 46 cm photo
 const M = 40 // continuous photo surface while waiting: (M+1)^2 = 1681 verts, no visible cuts
 const CORNER_R = 3.2 // cm, rounded photo corners
+const GLOW_CM = 4.5 // halo width around the photo edge
+
+const glowTexCache: {[k: string]: Texture} = {}
+/** Soft halo hugging a rounded rect of the photo's aspect: transparent inside, fading out over GLOW_CM. */
+function photoGlowTex(aspect: number): Texture {
+  const key = aspect.toFixed(2)
+  if (glowTexCache[key]) return glowTexCache[key]
+  const qw = PHOTO_W + 2 * GLOW_CM
+  const qh = PHOTO_W * aspect + 2 * GLOW_CM
+  const W = 128
+  const H = Math.max(16, Math.round((W * qh) / qw))
+  const tex = ProceduralTextureProvider.createWithFormat(W, H, TextureFormat.RGBA8Unorm)
+  const px = new Uint8Array(W * H * 4)
+  const hx = PHOTO_W / 2 - CORNER_R
+  const hy = (PHOTO_W * aspect) / 2 - CORNER_R
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const cx = ((x + 0.5) / W - 0.5) * qw
+      const cy = ((y + 0.5) / H - 0.5) * qh
+      const dx = Math.max(Math.abs(cx) - hx, 0)
+      const dy = Math.max(Math.abs(cy) - hy, 0)
+      const d = Math.sqrt(dx * dx + dy * dy) - CORNER_R // signed distance to the photo edge (cm)
+      let a = d < 0 ? 0.25 : Math.pow(Math.max(0, 1 - d / GLOW_CM), 2)
+      a = Math.max(0, Math.min(1, a))
+      const v = Math.round(a * 255)
+      const i = (y * W + x) * 4
+      px[i] = v
+      px[i + 1] = v
+      px[i + 2] = v
+      px[i + 3] = v
+    }
+  }
+  ;(tex.control as ProceduralTextureProvider).setPixels(0, 0, W, H, px)
+  glowTexCache[key] = tex
+  return tex
+}
 const COUNT_R_OUT = 6.3 // progress ring (cm at 55 cm)
 const COUNT_R_IN = 5.6
 const CAM_R = 5.2 // live camera cutout radius
@@ -547,9 +583,10 @@ export class DreamFx {
     // dreamy blur/glow: faint blue copies of the same mesh, slightly offset (no extra CPU: the mesh is shared)
     this.ghosts = []
     // soft violet glow behind the photo (one extra draw call), pulses with the waves
-    this.photoGlow = new Sprite(this.holder, "PhotoGlow", SpriteTextures.softRect, 1, new vec4(0.6, 0.42, 1, 0), 0)
-    this.glowScale.x = PHOTO_W * 1.45
-    this.glowScale.y = PHOTO_W * this.aspect * 1.6
+    // halo has the photo's own rounded-rect shape (was a round blob), only GLOW_CM wide around the edges
+    this.photoGlow = new Sprite(this.holder, "PhotoGlow", photoGlowTex(this.aspect), 1, new vec4(0.6, 0.42, 1, 0), 0)
+    this.glowScale.x = PHOTO_W + 2 * GLOW_CM
+    this.glowScale.y = PHOTO_W * this.aspect + 2 * GLOW_CM
     this.glowScale.z = 1
     const gt = this.photoGlow.so.getTransform()
     gt.setLocalScale(this.glowScale)
@@ -599,7 +636,7 @@ export class DreamFx {
     this.tint.z = 1 + (b - 1) * k
     this.tint.w = 1
     this.mat.mainPass.baseColor = this.tint
-    if (this.photoGlow) this.photoGlow.setColor(0.55 + 0.4 * hue, 0.4 + 0.1 * hue, 1 - 0.1 * hue, 0.55 * ghost * k)
+    if (this.photoGlow) this.photoGlow.setColor(0.55 + 0.4 * hue, 0.4 + 0.1 * hue, 1 - 0.1 * hue, 0.6 * ghost * Math.min(1, k * 2))
     for (const g of this.ghosts) {
       const c = g.mat.mainPass.baseColor
       c.w = 0.36 * ghost
