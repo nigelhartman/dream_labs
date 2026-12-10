@@ -38,6 +38,7 @@ interface Capture {
   texH: number
   fxCam: number // focal length in px at texW (0 = unknown)
   prompt: string
+  audio: Uint8Array // WAV of the spoken prompt (null = none); server transcribes it in English
   tPress2: number
   tShutter: number
   snapMs: number
@@ -87,6 +88,11 @@ export class WPController extends BaseScriptComponent {
   @hint("Editor test: ignore fresh stream frames after press #2 so the photo-from-start fallback runs. Keep OFF.")
   testPreCaptureInEditor: boolean = false
 
+  @input
+  @allowUndefined
+  @hint("Microphone Audio asset: records the spoken prompt so the server can transcribe it in English (Whisper)")
+  micTrack: AudioTrackAsset
+
   private autoTestLeft = 0
 
   private asr: AsrModule = require("LensStudio:AsrModule")
@@ -124,6 +130,15 @@ export class WPController extends BaseScriptComponent {
   private pendingDefault = false
   private tPress2 = 0
   private lastCapture: Capture = null
+
+  // Microphone recording (server-side English ASR)
+  private mic: MicrophoneAudioProvider = null
+  private micOn = false
+  private micChunks: Float32Array[] = []
+  private micSamples = 0
+  private micRate = 16000
+  private micBuf: Float32Array = null
+  private pendingAudio: Uint8Array = null
 
   // Audio
   private sfx: {[k: string]: AudioComponent} = {}
@@ -178,7 +193,21 @@ export class WPController extends BaseScriptComponent {
         this.switchCamera()
       }
     })
-    this.createEvent("UpdateEvent").bind(() => this.updateDebug())
+    this.createEvent("UpdateEvent").bind(() => {
+      this.updateDebug()
+      this.pumpMic()
+    })
+    if (this.micTrack) {
+      try {
+        this.mic = this.micTrack.control as MicrophoneAudioProvider
+        this.mic.sampleRate = 16000
+        this.micRate = this.mic.sampleRate
+        print(TAG + " mic ready @" + this.micRate + " Hz")
+      } catch (e) {
+        this.mic = null
+        print(TAG + " mic unavailable: " + e)
+      }
+    }
     print(TAG + " ready (editor=" + this.isEditor + ", server configured=" + (WORLDPATCH_URL.length > 8) + ")")
   }
 
@@ -235,6 +264,7 @@ export class WPController extends BaseScriptComponent {
     this.capPath = ""
     this.framesAtPress1 = this.frameCount
     this.freezePreCapture() // BEFORE ASR starts: on SPECS, ASR can cut camera frame access
+    this.startMic()
     this.startAsr()
   }
 
@@ -291,6 +321,78 @@ export class WPController extends BaseScriptComponent {
     }
   }
 
+  // ---------------------------------------------------------------- microphone
+
+  private startMic(): void {
+    this.micChunks = []
+    this.micSamples = 0
+    if (!this.mic) return
+    try {
+      this.mic.start()
+      this.micOn = true
+    } catch (e) {
+      this.micOn = false
+      print(TAG + " mic start failed: " + e)
+    }
+  }
+
+  private pumpMic(): void {
+    if (!this.micOn || !this.mic) return
+    const n = this.mic.maxFrameSize
+    if (!this.micBuf || this.micBuf.length !== n) this.micBuf = new Float32Array(n)
+    const shape = this.mic.getAudioFrame(this.micBuf)
+    const got = Math.floor(shape.x)
+    if (got <= 0 || this.micSamples > this.micRate * 30) return
+    this.micChunks.push(this.micBuf.slice(0, got))
+    this.micSamples += got
+  }
+
+  /** Stops recording and returns a 16-bit mono WAV, or null if nothing usable was recorded. */
+  private stopMic(): Uint8Array {
+    if (!this.micOn || !this.mic) return null
+    this.pumpMic()
+    try {
+      this.mic.stop()
+    } catch (e) {
+      print(TAG + " mic stop failed: " + e)
+    }
+    this.micOn = false
+    const n = this.micSamples
+    let sumSq = 0
+    for (const c of this.micChunks) for (let i = 0; i < c.length; i++) sumSq += c[i] * c[i]
+    const rms = n > 0 ? Math.sqrt(sumSq / n) : 0
+    print(TAG + " mic recorded " + (n / this.micRate).toFixed(1) + " s, rms " + rms.toFixed(4))
+    if (n < this.micRate * 0.3 || rms < 1e-4) return null
+    const wav = new Uint8Array(44 + n * 2)
+    const dv = new DataView(wav.buffer)
+    const str = (o: number, t: string) => {
+      for (let i = 0; i < t.length; i++) wav[o + i] = t.charCodeAt(i)
+    }
+    str(0, "RIFF")
+    dv.setUint32(4, 36 + n * 2, true)
+    str(8, "WAVE")
+    str(12, "fmt ")
+    dv.setUint32(16, 16, true)
+    dv.setUint16(20, 1, true)
+    dv.setUint16(22, 1, true)
+    dv.setUint32(24, this.micRate, true)
+    dv.setUint32(28, this.micRate * 2, true)
+    dv.setUint16(32, 2, true)
+    dv.setUint16(34, 16, true)
+    str(36, "data")
+    dv.setUint32(40, n * 2, true)
+    let o = 44
+    for (const c of this.micChunks) {
+      for (let i = 0; i < c.length; i++) {
+        const v = Math.max(-1, Math.min(1, c[i]))
+        dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+        o += 2
+      }
+    }
+    this.micChunks = []
+    return wav
+  }
+
   private currentTranscript(): string {
     return (this.committed + " " + this.partial).trim()
   }
@@ -300,6 +402,7 @@ export class WPController extends BaseScriptComponent {
     this.framesAtPress2 = this.frameCount
     const transcript = this.currentTranscript()
     const asrStopped = this.stopAsr()
+    this.pendingAudio = this.stopMic()
     this.play("stop")
     this.pendingDefault = transcript.length === 0
     this.pendingPrompt = this.pendingDefault ? DEFAULT_PROMPT : transcript
@@ -639,6 +742,7 @@ export class WPController extends BaseScriptComponent {
         texH: h,
         fxCam: this.estimateFocalPx(w, h),
         prompt: this.pendingPrompt,
+        audio: this.pendingAudio,
         tPress2: this.tPress2,
         tShutter,
         snapMs,
@@ -694,7 +798,7 @@ export class WPController extends BaseScriptComponent {
     let uploadBytes = 0
     try {
       const r = await this.withTimeout(
-        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, maxSplats: MAX_SPLATS, focalPx: cap.fxCam}),
+        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, focalPx: cap.fxCam}),
         SERVER_TIMEOUT_S,
         "The dream server did not answer within " + SERVER_TIMEOUT_S + " s."
       )
@@ -748,6 +852,10 @@ export class WPController extends BaseScriptComponent {
       depthCm = Math.max(50, Math.min(800, ((json.bounds_m.min[2] + json.bounds_m.max[2]) / 2) * 100))
     }
     this.patches.addPatch(asset, cap.pose, kx, ky, depthCm)
+    if (json.prompt && json.prompt !== cap.prompt) {
+      print(TAG + " server heard (en): \"" + json.prompt + "\" (device: \"" + cap.prompt + "\")")
+      cap.prompt = json.prompt
+    }
 
     const total = getTime() - cap.tPress2
     const t = json.timings_s || {}

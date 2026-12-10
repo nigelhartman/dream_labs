@@ -1017,6 +1017,7 @@
       autoTestCycles: !<float> 1.000000
       showDebug: true
       testPreCaptureInEditor: false
+      micTrack: !<reference.AudioTrackAsset> e3654a9b-4bda-4fbe-a915-9435041142c8
   ScriptTypes:
     "":
       {}

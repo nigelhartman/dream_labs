@@ -33,6 +33,7 @@
     autoTestInEditor: false
     cameraSmallerSide: false
     card: false
+    micTrack: false
     patches: false
     showDebug: false
     testPreCaptureInEditor: false
@@ -54,6 +55,7 @@
       autoTestCycles: !<float> 1.000000
       showDebug: true
       testPreCaptureInEditor: false
+      micTrack: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
@@ -67,3 +69,4 @@
     - '// @input float autoTestCycles = 1 {"hint":"Editor test driver: number of dream cycles to run back to back"}'
     - '// @input bool showDebug = true {"hint":"Show the camera/ASR diagnostics line above the status card"}'
     - '// @input bool testPreCaptureInEditor {"hint":"Editor test: ignore fresh stream frames after press #2 so the photo-from-start fallback runs. Keep OFF."}'
+    - '// @input Asset.AudioTrackAsset micTrack {"hint":"Microphone Audio asset: records the spoken prompt so the server can transcribe it in English (Whisper)"}'

@@ -24,6 +24,7 @@ export interface PatchResponse {
 export interface PatchRequest {
   jpeg: Uint8Array
   prompt: string
+  audio?: Uint8Array // WAV; when present the server transcribes it (language below) and prefers that text
   maxSplats: number
   focalPx: number // 0 = let the server decide
 }
@@ -105,7 +106,12 @@ export class PatchClient {
       {name: "max_depth_m", value: "10"}
     ]
     if (req.focalPx > 0) fields.push({name: "focal_px", value: req.focalPx.toFixed(2)})
-    const mp = buildMultipart(fields, [{name: "image", filename: "capture.jpg", contentType: "image/jpeg", data: req.jpeg}])
+    const files = [{name: "image", filename: "capture.jpg", contentType: "image/jpeg", data: req.jpeg}]
+    if (req.audio && req.audio.length > 0) {
+      files.push({name: "audio", filename: "prompt.wav", contentType: "audio/wav", data: req.audio})
+      fields.push({name: "language", value: "en"})
+    }
+    const mp = buildMultipart(fields, files)
 
     let resp: Response
     try {
