@@ -13,7 +13,7 @@ import {WristState, WPWristButton} from "./WPWristButton"
 
 const SFX_PRESS: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_press.wav") as AudioTrackAsset
 const SFX_STOP: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_listen_stop.wav") as AudioTrackAsset
-const USE_STILL_FIRST = true
+const USE_STILL_FIRST = false // v2.9.1: the CaptureSession still crashed the lens natively on device (12-10); stream frame path is proven
 const STILL_SMALLER_SIDE = 1512 // ~2016x1512: 4x the pixels of the 756 stream, still quick to encode/upload
 const SFX_WHOOSH: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_whoosh.wav") as AudioTrackAsset
 const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wav") as AudioTrackAsset
