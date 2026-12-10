@@ -287,3 +287,15 @@ Template:
   - Limit: one streaming session plus one capture session per lens. `getCameras()` returns `[]` in Preview.
 - **Editor test switch:** `testPreCaptureInEditor` ignores fresh frames so fallback (3) runs in Preview. Verified end-to-end (patch placed).
 - **Caveat:** two Previews plus the glasses posting at the same time → Cloudflare 502 and splat download timeouts. Run one client at a time.
+
+### WorldPatch device quality (Thu 10 Dec ~13:10)
+- **Reported on glasses:** lag, holes, blurry, doesn't match reality.
+- **Measured:**
+  - The edit (Qwen) is geometrically faithful: ORB homography between input and edit shifts only 2–11 px of 1184. The edit isn't the mismatch cause.
+  - Holes came from importance top-k after the change mask.
+  - Blur: the SPECS colour camera is max 756 px and very wide (fx≈570 px @1008 ≈ 83° hfov).
+- **Server fixes:**
+  - Change mask: thr 0.15, blur 4, open 7 / close 35/21, plus `binary_fill_holes`.
+  - Even pixel-grid subsampling, keeping the highest-opacity splat per cell, with kept splats scaled up by ~cell px to close gaps.
+  - Device photo test: 27% changed → 58k splats, total ~19 s.
+- **Open suspect for the mismatch:** the lens uses head rotation + camera position only, not the colour camera's extrinsic rotation. Next idea: a "projected image" mode (edited image projected from the capture pose) for sharpness.
