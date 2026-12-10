@@ -55,6 +55,13 @@ scripts/
    Preview, and what still has to be checked on the device.
 7. **The device is shared and scarce** (one pair of SPECS per team). Batch device tests. Write down
    exactly what to check on the device, so the human can do it in one go.
+   **How to push to the SPECS (team rule):**
+   - The glasses sit on the team phone hotspot **"Waffle Vision"**. Pushing only works there.
+   - Test thoroughly in the Lens Studio Preview first.
+   - Then run `scripts/wifi.sh hotspot` to switch the Mac to the hotspot (password in `.secrets/hotspot.env`; ask Nigel).
+   - Push with Preview Lens / Send to SPECS for Debugging, or adb, and check.
+   - Then run **`scripts/wifi.sh event`** right away, so the hotspot is only used for pushing.
+   - Never switch Wi-Fi while something is downloading or calling the GPU server: wait until it's finished.
 8. **Performance matters on glasses**: 90 Hz, mobile chips, thermal limits. Prefer few draw
    calls, low-poly meshes, small textures. Avoid per-frame allocations.
 9. **Lens size**: ≤ 25 MB to publish, ≤ 200 MB when sending for testing.

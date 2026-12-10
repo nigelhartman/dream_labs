@@ -54,3 +54,9 @@ There is **no adb/CLI path**. Everything goes through Lens Studio over Wi-Fi.
 - History of one project: `git log --oneline -- projects/p1-slug`
 - Roll one project back: `git restore --source=<sha> -- projects/p1-slug` (then checkpoint).
 - Lens Studio puts the MCP token files (`.mcp.json`, `.codex/config.toml`, …) in `.gitignore`. Never commit them.
+
+## Device push via the team hotspot (Thu 10 Dec)
+1. Verify in Preview first.
+2. `scripts/wifi.sh hotspot`: the Mac joins "Waffle Vision". The glasses are always on it.
+3. Push: Lens Studio Preview Lens, or adb: `adb connect <glasses-ip>:7777` (IP shown in the SPECS dev options).
+4. `scripts/wifi.sh event`: back to "Specs Event". `scripts/wifi.sh status` shows the current IP.
