@@ -1,0 +1,12 @@
+cyberpunk_bright_false.png minlum=0 1058474 dark_pruned 0 out 1058474 ply MB 72.0 spz MB 12.33 20261210-011903-ffa03c
+cyberpunk_bright_false.png minlum=0.05 1058474 dark_pruned 179969 out 878505 ply MB 59.7 spz MB 10.28 20261210-011911-83f245
+cyberpunk_bright_false.png minlum=0.1 1058474 dark_pruned 471182 out 587292 ply MB 39.9 spz MB 6.89 20261210-011918-a174c5
+cyberpunk_bright_false.png minlum=0.15 1058474 dark_pruned 644616 out 413858 ply MB 28.1 spz MB 4.83 20261210-011925-8f2da3
+cyberpunk_bright_true.png minlum=0 1093610 dark_pruned 0 out 1093610 ply MB 74.4 spz MB 12.08 20261210-011931-49f7fd
+cyberpunk_bright_true.png minlum=0.05 1093610 dark_pruned 0 out 1093610 ply MB 74.4 spz MB 12.08 20261210-011938-153eb2
+cyberpunk_bright_true.png minlum=0.1 1093610 dark_pruned 0 out 1093610 ply MB 74.4 spz MB 12.08 20261210-011945-066e7a
+cyberpunk_bright_true.png minlum=0.15 1093610 dark_pruned 68 out 1093542 ply MB 74.4 spz MB 12.08 20261210-011951-a18377
+room_jungle_edited.png minlum=0 1088394 dark_pruned 0 out 1088394 ply MB 74.0 spz MB 13.16 20261210-011959-76b543
+room_jungle_edited.png minlum=0.05 1088394 dark_pruned 131777 out 956617 ply MB 65.1 spz MB 11.55 20261210-012006-d8e33f
+room_jungle_edited.png minlum=0.1 1088394 dark_pruned 307315 out 781079 ply MB 53.1 spz MB 9.38 20261210-012014-a5939e
+room_jungle_edited.png minlum=0.15 1088394 dark_pruned 413109 out 675285 ply MB 45.9 spz MB 8.07 20261210-012021-288a63

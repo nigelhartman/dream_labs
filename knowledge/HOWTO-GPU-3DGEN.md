@@ -32,9 +32,10 @@ Both containers use `--rm`. **They don't come back after a server reboot.** Run 
 | Path | What |
 |---|---|
 | `Dockerfile`, image `specs-3dgen:latest` (30 GB) | CUDA 12.8.1 devel + Ubuntu 22.04 + Python 3.10 + torch 2.7.1 cu128. Hunyuan3D-2 (git clone in `Hunyuan3D-2/`) with `custom_rasterizer` + `differentiable_renderer` built for sm_120 |
-| `app/app.py` | FastAPI: `/text-to-3d`, `/image-to-3d`, `/text-to-image`, `/edit-image-fast` (InstructPix2Pix), `/result/{id}`, `/jobs`, `/health` + proxies `/patch`, `/edit-image`, `/image-to-splat`, `/transcribe`, `/files/*`, `/worldpatch/health` |
-| `worldpatch/Dockerfile`, image `specs-worldpatch:latest` | built FROM `specs-sharp` (Python 3.13, torch 2.8 cu128, apple/ml-sharp in `sharp/ml-sharp/`) + diffusers **0.36.0** (pinned, 0.39 breaks nunchaku) + nunchaku 1.3.0dev (cu12.8/torch2.8 wheel) + faster-whisper |
-| `worldpatch/app/worldpatch_app.py` | FastAPI: `/edit-image`, `/image-to-splat`, `/patch`, `/transcribe`, `/files/{name}`, `/health` |
+| `app/app.py` | FastAPI: `/text-to-3d`, `/image-to-3d`, `/text-to-image`, `/scene-agent`, `/edit-image-fast` (InstructPix2Pix), `/result/{id}`, `/jobs`, `/health` + proxies `/patch`, `/edit-image`, `/image-to-splat`, `/transcribe`, `/files/*`, `/worldpatch/health` |
+| `worldpatch/Dockerfile`, image `specs-worldpatch:latest` | built FROM `specs-sharp` (Python 3.13, torch 2.8 cu128, apple/ml-sharp in `sharp/ml-sharp/`) + diffusers **0.36.0** (pinned, 0.39 breaks nunchaku) + nunchaku 1.3.0dev (cu12.8/torch2.8 wheel) + faster-whisper + TangoFlux (`--no-deps`, torchaudio 2.8, datasets<4, hub<1.0) |
+| `kcurl.sh` | `curl` against :8188 with the API key read from the running container's env (`./kcurl.sh -X POST 127.0.0.1:8188/…`). Never prints or stores it |
+| `worldpatch/app/worldpatch_app.py` | FastAPI: `/edit-image`, `/image-to-splat`, `/patch`, `/transcribe`, `/ambient`, `/scene-plan`, `/files/{name}`, `/health` (:8188 proxies all of them, with the API key) |
 | `hf_cache/` (~60 GB) | HF models: tencent/Hunyuan3D-2mini (dit-v2-mini-turbo + vae), tencent/Hunyuan3D-2 (paint-v2-0-turbo + delight), stabilityai/sdxl-turbo (fp16), timbrooks/instruct-pix2pix, Qwen/Qwen-Image-Edit-2509 (no transformer), nunchaku-ai/nunchaku-qwen-image-edit-2509 (fp4 r32 lightning 4-step), faster-whisper large-v3-turbo |
 | `sharp/torch_cache/sharp_2572gikvuh.pt` | SHARP checkpoint (2.8 GB, from Apple's CDN) |
 | `outputs/`, `worldpatch/outputs/` | every generated file (GLB, t2i PNG, edited PNG, PLY/SPZ, JSON). **Not cleaned automatically.** |
@@ -117,6 +118,8 @@ In this order (`worldpatch_app.py: optimize()`):
 `POST /patch` (multipart) → edit → SHARP → optimise → JSON. Fields: `image` (required), `prompt` **or** `audio` (spoken prompt,
 transcribed with Whisper. `prompt` wins if both are given), `max_splats`=150000, `focal_px` (0 = EXIF 35 mm-equiv. focal or 30 mm default),
 `max_depth_m`=6, `min_opacity`=0.05, `frame`=`opencv`|`opengl`, `normals`=true, `seed`=0, `steps`=4, `language` (ASR hint). An empty prompt skips the edit.
+New (round 2): `bright`=true (see **Bright**), `edit_provider`=`qwen`|`openrouter`|`none`, `min_luminance`=0.1, `brightness`=1, `gamma`=1
+(see **Dark-splat pruning**), `ambient`=false, `ambient_seconds`=15 (see **Ambient**). The response also contains `effective_prompt`, `ambient_url`, `ambient`.
 
 ```bash
 curl -X POST localhost:8188/patch -F image=@capture.jpg -F "prompt=flood the street with water like Venice" -F max_depth_m=20 -F focal_px=<fx of the capture>
@@ -161,6 +164,72 @@ The glasses can't use an SSH tunnel. Options, best first:
 3. **Caddy reverse proxy with HTTPS + token** on a real domain (the server already has a `caddy:2-alpine` image). That opens a public port, so only with the owner's OK.
 
 Whatever you choose: always set `API_TOKEN`. Without a token, anyone with the URL can use the GPU. And `/files/` would serve everyone's captures.
+
+
+## Bright (prompting for an additive display)
+
+SPECS can't draw black: black = transparent, dark = faint. So `/edit-image` and `/patch` default to **`bright=true`**.
+The server rewrites the prompt (`worldpatch_app.py: brighten_prompt`) before the edit:
+- dark words are rewritten: `dark/darkness` → "brightly lit". `spooky/creepy/scary/horror/haunted` → "whimsical-mysterious (pastel, glowing, not scary)".
+  `gloomy/shadowy/moody/noir` → "airy, luminous". `night/at night/midnight` → "glowing golden-hour". `black` → "white". `dim/unlit` → "brightly lit".
+- `cyberpunk` → "bright daytime cyberpunk (white and pastel walls, sunlit)". `neon (lights)` → "pastel neon accents on light surfaces". We added this
+  because the plain suffix was *not* enough here: "neon" pulls Qwen into night scenes. The first A/B run even came out darker with bright=true.
+- then this is appended: *"Style for an additive AR display: bright high-key lighting, luminous, light and saturated colors, glowing elements, no dark areas,
+  no black, no night, daylight ambience. Keep the original room/street geometry, camera viewpoint and framing unchanged."*
+- The prompt that was actually used is returned (`effective_prompt` in /patch, header `X-Effective-Prompt` in /edit-image). `bright=false` disables all of this.
+Bonus: the "keep geometry/framing" sentence visibly reduced re-framing (the sci-fi corridor keeps the sofa, plant and window in place).
+
+## Dark-splat pruning
+
+In `optimize()`, **after** the depth/opacity/scale filters and **before** the importance cap:
+drop Gaussians whose DC colour luminance (Rec.709 on the sRGB DC colour, 0..1) is `< min_luminance` (**default 0.1** for `/patch` and `/image-to-splat`. `0` = off).
+Optional colour lift on the survivors: `rgb' = clip(brightness · rgb^(1/gamma))` (`brightness`=1, `gamma`=1 by default. E.g. `gamma=1.3` lifts the shadows).
+Stats are returned in `prune_stats` (`dark_pruned`, `after_dark_prune`).
+Because the cap runs after pruning, a 150 k budget is spent on visible splats. In the jungle room this made the 150 k result look *better*
+(the foliage detail shows instead of dark filler, see `recordings/worldpatch/darkprune/jungle_darkprune_compare.png`, rendered on black like the display).
+
+## Ambient (loopable background sound)
+
+`POST /ambient` (multipart: `prompt` = scene/edit prompt, or `audio_prompt` = a literal text-to-audio prompt, `duration`=15 (5–28), `steps`=25, `seed`)
+→ `{"ambient_url": "/files/<id>_ambient.ogg", "ambient_wav_url": …wav, "audio_prompt", "loop_seconds", "seconds", …}`.
+- Model: **TangoFlux** (`declare-lab/TangoFlux`, 515 M + flan-t5-large, 44.1 kHz stereo, not gated. Stability AI *community* licence for the VAE weights: fine for a hackathon).
+  It's kept in CPU RAM and moved to the GPU per call (~3 GB peak).
+- Loop: we generate duration + 1.5 s and crossfade the last 1.5 s into the start (equal-power), then normalise to −1 dBFS. Measured seam jump ≈ the typical
+  sample-to-sample step (0.0–2.0×), so no click.
+- Audio prompt: a template from the scene prompt ("Ambient background soundscape of <scene>: continuous natural environmental sounds, steady, immersive, no music, no speech …").
+  The scene agent also returns an LLM-written `ambient_prompt` that you can pass as `audio_prompt` (more specific: "lush jungle sounds, rustling leaves, chirping birds, distant waterfall").
+  The `image` field is accepted but **not used yet**: no captioner is installed. MMAudio could condition on the image, but it's CC-BY-NC and wasn't tried.
+- `/patch` with **`ambient=true`** (+ `ambient_seconds`) adds `ambient_url` to the response (+5–6 s). It uses the *original* prompt, so "spooky" audio stays spooky even when the image is brightened.
+- Lens Studio: import the `.ogg`/`.wav` as an Audio asset → AudioComponent with loops = −1 (`play(-1)`). Download it at runtime via `RemoteMediaModule` / `InternetModule` (`?key=` auth).
+
+## Scene agent (animated creatures)
+
+`POST /scene-agent` (:8188, JSON) `{"prompt": "turn this wall into a jungle", "generate_meshes": true, "faces": 3000, "texture": true, "llm_provider": "local"}` →
+```json
+{"creatures":[{"name":"parrot","count":2,"mesh_prompt":"a small colorful parrot, … low poly game asset","behavior":"flutter_wander",
+  "behavior_llm":"flutter_wander","speed":0.8,"height_range":[1.5,2.0],"radius":0.5,"color":"#FFA07A","scale":0.2,
+  "glb_url":"/result/creature-7aabeda1c919","cached":false,"faces":2968,"glb_bytes":1100232}, …],
+ "ambient_prompt":"…","llm_provider":"local","llm_model":"Qwen/Qwen2.5-3B-Instruct","llm_seconds":11.7,"attempts":1,
+ "timings_s":{"plan":11.7,"meshes":{"monkey":24.6,"parrot":15.4,"frog":14.8},"total":66.5},
+ "behaviors":{"flutter_wander":"…how to animate…", …}}
+```
+- The LLM is **Qwen2.5-3B-Instruct** (bf16, not gated, in CPU RAM, moved to the GPU per call, ~6 GB peak) with a strict schema prompt + one example. The server **validates**
+  it: 1–3 creatures, count 1–12, speed 0.05–2 m/s, height 0–3 m, radius 0.2–5 m, scale 0.03–1 m, `#RRGGBB`, behaviour from the fixed list. Up to 3 retries on bad JSON.
+- Fixed behaviours: `flutter_wander`, `swim_school`, `orbit`, `hover_bob`, `drift_float`, `hop` (meaning: see `behaviors` in the response). The 3B model sometimes picks
+  odd pairs ("monkey → swim_school", "canal → flutter_wander"), so a **keyword sanity map** overrides obvious mismatches (fish/duck/swan/mermaid → swim_school,
+  bird/butterfly → flutter_wander, frog/rabbit/monkey → hop, bubble/leaf/lantern/lily → drift_float, drone/orb/firefly → hover_bob, planet/fairy → orbit).
+  `behavior_llm` keeps what the LLM said.
+- Meshes: each `mesh_prompt` (+ ", one single creature/object only") goes through the normal text→3D pipeline at `faces` (default 3000) and is **cached**
+  as `outputs/creature-<sha1(mesh_prompt|faces|texture)>.glb`. Repeated prompts cost only the LLM call. Fetch with `GET /result/creature-…` (key needed).
+- Positions/units: metres, relative to the patch anchor (camera pose). `height_range` is above the floor, `radius` is the wander/orbit radius. Spawn `count` instances.
+
+### Pluggable providers (OpenRouter ready, untested)
+- `edit_provider`: `qwen` (default, local) | `openrouter` (Gemini image edit, model `OPENROUTER_EDIT_MODEL`, default `google/gemini-2.5-flash-image`) | `none` (skip the edit).
+  It works on `/edit-image` and `/patch`.
+- `llm_provider`: `local` (Qwen2.5-3B) | `openrouter` (`OPENROUTER_LLM_MODEL`, default `google/gemini-2.5-flash`, `response_format=json_object`). It works on `/scene-agent` and `/scene-plan`.
+- The key comes **only from the environment**: `export OPENROUTER_API_KEY=… ; /root/experiments/specs-3dgen/worldpatch/start_worldpatch.sh`
+  (it's passed to tmux/docker via env, never written to a file). Without the key, openrouter requests return HTTP 400 "OPENROUTER_API_KEY is not set".
+  Neither OpenRouter path has run yet: no key was available tonight. Check the response parsing (`message.images[0].image_url.url`) tomorrow.
 
 ---
 
@@ -231,6 +300,52 @@ VRAM ~1.6 GB resident. Load 1.2 s (cached). VAD filter on (prevents "Thank you."
 Peak VRAM (edit + SHARP) 7.5 GB. Outputs in `recordings/worldpatch/` (`*_input.jpg`, `*_edited.png`, `*_150k.ply/.spz`, `patch_*.json`, `street_venice_150k_depth25.*`).
 The input "photos" (`room.png`, `street.png`) were generated with SDXL-Turbo. Real glasses captures still need testing.
 
+
+### Bright A/B (Qwen edit, same seed; `recordings/worldpatch/bright/*_side_by_side.png`, `luminance.json`)
+Mean luminance (Rec.709, 0..1) / share of dark pixels (lum < 0.15). Input photo for comparison: room 0.748 / 0.5 %, street 0.418 / 11 %.
+| prompt | bright=false | bright=true | notes |
+|---|---|---|---|
+| "turn this room into a dark spooky sci-fi corridor" | 0.106 / 89 % | **0.749 / 0 %** | white/pastel neon corridor, sofa + plant kept in place |
+| "turn this street into a night forest" | 0.050 / 96 % | **0.580 / 2 %** | golden glowing forest, houses kept. Off = black forest (invisible on SPECS) |
+| "make this room cyberpunk with neon lights" | 0.193 / 56 % | **0.779 / 0 %** (v1 suffix only: 0.094 / 82 %) | needed the explicit cyberpunk/neon rewrite |
+Edit time is unchanged (11–12 s warm. One 17–23 s outlier after restarts).
+
+### Dark-splat pruning (`recordings/worldpatch/darkprune/`, no cap, to show the raw savings)
+| image | after depth/opacity/scale | min_lum 0.05 | **0.1** | 0.15 |
+|---|---|---|---|---|
+| jungle room (Qwen, bright=false era) | 1 088 394 (74.0 MB PLY / 13.2 MB SPZ) | −12 % | **−28 % (53.1 / 9.4 MB)** | −38 % (45.9 / 8.1 MB) |
+| cyberpunk, bright=false (dark) | 1 058 474 (72.0 / 12.3 MB) | −17 % | **−45 % (39.9 / 6.9 MB)** | −61 % (28.1 / 4.8 MB) |
+| cyberpunk, bright=true | 1 093 610 (74.4 / 12.1 MB) | 0 % | **0 %** | 0.006 % |
+| night forest, bright=true (/patch v2) | 1 044 855 | | **−0.09 %** | |
+With the 150 k cap the file size stays the same (10.2 MB PLY / ~1.8 MB SPZ), but the budget goes to visible splats (clearly better in the black-background render).
+Without a cap you save 28–45 % on dark scenes. With `bright=true` there is almost nothing left to prune: the two features overlap, and bright prompting does most of the work.
+
+### Ambient (TangoFlux, 25 steps, 15 s loop, `recordings/worldpatch/ambient/`)
+| scene | gen (server) | first call incl. load | file | loudness | notes |
+|---|---|---|---|---|---|
+| jungle (template prompt) | 5.5 s | 19.6 s rt (load 13.9 s) | 126 KB ogg / 2.6 MB wav | −16.5 dBFS | |
+| jungle (LLM ambient_prompt) | 5.1 s | | 148 KB ogg | −19.2 dBFS | brighter spectrum (centroid 2.8 kHz: birds) |
+| cyberpunk | 5.0 s | | 147 KB ogg | −13.1 dBFS | |
+| Venice | 5.0 s | | 126 KB ogg | −16.3 dBFS | |
+Seam check: jump at the wrap = 0.0–2.0× the typical adjacent-sample step (no click). Peak VRAM in /patch with ambient: 10.25 GB.
+**Not judged by ear tonight**: please listen to the `*_loop.ogg` files before the demo. TangoFlux is trained on short effects, so expect "busy" textures rather than calm beds.
+
+### Scene agent (Qwen2.5-3B plan + 3 × 3k-face textured GLBs, `recordings/worldpatch/creatures/`)
+| prompt | creatures (count, behaviour) | plan | meshes | total |
+|---|---|---|---|---|
+| jungle | monkey (4, hop), parrot (2, flutter_wander), frog (3, hop) | 11.7 s | 24.6 / 15.4 / 14.8 s | 66.5 s |
+| cyberpunk | neonbug (6, flutter_wander), cyberwing (2, flutter_wander), neonspark (4, hover_bob) | 10.7 s | 15.0 / 14.7 / 15.3 s | 55.7 s |
+| Venice (3rd run) | mermaids (2, swim_school), flying lanterns (5, drift_float), water lilies (10, drift_float) | 15.4 s | 17.5 / 15.9 / 17.0 s | 65.8 s |
+GLBs: 2 934–3 000 faces, 0.5–1.6 MB (1024² textures dominate. A 512² option would quarter that). Cached prompts: total ≈ plan time (10–15 s).
+Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`) are clean, cute low-poly props. The LLM picks are OK but sometimes odd
+(first Venice run: "gondolier", "vaporetto", "canal"; that's why the "small animals or floating objects only" rule and the keyword map exist).
+
+### /patch v2 (bright + min_lum 0.1 + ambient, 150 k, `recordings/worldpatch/v2/`)
+| prompt | edit | SHARP | ambient | optimise | total | dark_pruned |
+|---|---|---|---|---|---|---|
+| "turn this street into a night forest" (depth 20 m) | 21.3 s (first after restart) | 4.8 | 5.8 | 0.4 | 39.3 s | 919 |
+| "turn this room into a dark spooky sci-fi corridor" | 12.7 | 4.4 | 5.1 | 0.3 | **22.8 s** | 32 |
+
 ## Known issues / gotchas
 - **VRAM is shared by both services plus qemu** (idle ≈ 1.6 + 5 + 4.4 GB. Peaks of 11.6 GB (3D) + 7.5 GB (patch)). Don't run a 3D job and a patch at the same time. Each service serialises its own jobs but they don't know about each other.
 - **RAM:** 62 GB, and the offloaded weights live in RAM. After idle periods the kernel swaps them out, so the first request can take 60 s instead of 17 s. Send a warm-up request before a demo.
@@ -241,6 +356,11 @@ The input "photos" (`room.png`, `street.png`) were generated with SDXL-Turbo. Re
 - diffusers must stay at **0.36.0** in the WorldPatch image (0.39 → `QwenEmbedRope.forward() got multiple values for argument 'device'`).
 - PyAV 19 + faster-whisper's own decoder are incompatible (`metadata_errors`). We decode audio ourselves.
 - `/files/` and `outputs/` keep every capture. Clear them after the event (privacy).
+- **RAM:** WorldPatch now also holds TangoFlux (~3 GB) and Qwen2.5-3B (~6 GB) in CPU RAM (lazy-loaded on first use). With 62 GB total and other projects
+  on the box, swap gets used. The first call after a pause is slow (edit 21 s instead of 12 s, 3D up to 60 s). Warm up before the demo.
+- Disk: ~17 GB free. The new models take ~12 GB in `hf_cache/` (TangoFlux, flan-t5-large, Qwen2.5-3B).
+- The scene-agent LLM (3B) is small. If plans look silly, set `llm_provider=openrouter` once a key exists, or retry (sampling temperature 0.4).
+- `/ambient` ignores `image` for now.
 
 ## Public HTTPS tunnel for the glasses (set up 10 Dec ~02:05)
 - Cloudflare **quick tunnel** on the GPU server: tmux `wp-tunnel`, `bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8188`,

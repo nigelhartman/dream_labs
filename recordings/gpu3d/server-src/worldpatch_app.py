@@ -170,6 +170,82 @@ def read_image(data: bytes):
     return img, f_px
 
 
+import base64
+import re
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_EDIT_MODEL = os.environ.get("OPENROUTER_EDIT_MODEL", "google/gemini-2.5-flash-image")
+OPENROUTER_LLM_MODEL = os.environ.get("OPENROUTER_LLM_MODEL", "google/gemini-2.5-flash")
+
+# ---- Bright-for-glasses prompting (SPECS display is additive: black = transparent, dark = faint)
+BRIGHT_SUFFIX = (" Style for an additive AR display: bright high-key lighting, luminous, light and saturated colors, "
+                 "glowing elements, no dark areas, no black, no night, daylight ambience. "
+                 "Keep the original room/street geometry, camera viewpoint and framing unchanged.")
+_DARK_RULES = [  # (regex, replacement) applied case-insensitively, in order
+    (r"\b(pitch[- ])?dark(ness|ened)?\b", "brightly lit"),
+    (r"\b(spooky|creepy|scary|horror|haunted|sinister|menacing)\b", "whimsical-mysterious (pastel, glowing, not scary)"),
+    (r"\b(gloomy|grim|bleak|shadowy|murky|moody|noir)\b", "airy, luminous"),
+    (r"\bmidnight\b|\bnight[- ]?time\b|\bat night\b|\bnight\b", "glowing golden-hour"),
+    (r"\bblack\b", "white"),
+    (r"\bunlit\b|\bpoorly lit\b|\bdim(ly lit)?\b", "brightly lit"),
+]
+
+
+def brighten_prompt(prompt: str) -> str:
+    p = prompt
+    for pat, rpl in _DARK_RULES:
+        p = re.sub(pat, rpl, p, flags=re.IGNORECASE)
+    # neon/cyberpunk prompts pull the model towards night scenes: spell out the bright variant explicitly
+    p = re.sub(r"\bcyberpunk\b", "bright daytime cyberpunk (white and pastel walls, sunlit)", p, flags=re.IGNORECASE)
+    p = re.sub(r"\bneon( lights?)?\b", "pastel neon accents on light surfaces", p, flags=re.IGNORECASE)
+    p = p.strip()
+    if p and p[-1] not in ".!?":
+        p += "."
+    if re.search(r"sci-?fi|cyber|neon|space", p, re.IGNORECASE):
+        p += " Bright sci-fi: neon on white/pastel surfaces, well lit, not dark."
+    return p + BRIGHT_SUFFIX
+
+
+def _openrouter_key():
+    k = os.environ.get("OPENROUTER_API_KEY", "")
+    if not k:
+        raise HTTPException(400, "provider openrouter requested but OPENROUTER_API_KEY is not set on the server")
+    return k
+
+
+def edit_openrouter(img: Image.Image, prompt: str):
+    """Gemini image edit through OpenRouter (code path ready; needs OPENROUTER_API_KEY in the env)."""
+    import requests
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=92)
+    data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    r = requests.post(OPENROUTER_URL, timeout=180, headers={"Authorization": f"Bearer {_openrouter_key()}"}, json={
+        "model": OPENROUTER_EDIT_MODEL, "modalities": ["image", "text"],
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": f"Edit this photo: {prompt}. Return the edited image only."},
+            {"type": "image_url", "image_url": {"url": data_url}}]}]})
+    if r.status_code != 200:
+        raise HTTPException(502, f"openrouter edit failed: {r.status_code} {r.text[:300]}")
+    msg = r.json()["choices"][0]["message"]
+    imgs = msg.get("images") or []
+    if not imgs:
+        raise HTTPException(502, f"openrouter returned no image: {str(msg.get('content'))[:300]}")
+    url = imgs[0]["image_url"]["url"]
+    return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
+
+
+def edit_any(img, prompt, seed=0, steps=EDIT_STEPS, provider="qwen", bright=True):
+    """Returns (edited image, effective prompt). provider: qwen | openrouter | none."""
+    eff = brighten_prompt(prompt) if bright else prompt
+    if provider == "none" or not prompt.strip():
+        return img, None
+    if provider == "openrouter":
+        return edit_openrouter(img, eff), eff
+    if provider != "qwen":
+        raise HTTPException(400, "edit_provider must be qwen | openrouter | none")
+    return edit(img, eff, seed, steps), eff
+
+
 def edit(img: Image.Image, prompt: str, seed=0, steps=EDIT_STEPS):
     if "edit" not in M:
         raise HTTPException(503, f"edit model not loaded: {S.get('edit_error') or 'still loading'}")
@@ -199,7 +275,20 @@ def sharp_arrays(img: Image.Image, f_px: float):
     return d
 
 
-def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale_m=1e-4, max_scale_m=0.5):
+SH_C0 = 0.28209479177387814
+
+
+def dc_to_rgb(f_dc):
+    return np.clip(0.5 + SH_C0 * f_dc, 0.0, 1.0)
+
+
+def luminance(f_dc):
+    rgb = dc_to_rgb(f_dc)
+    return rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+
+def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale_m=1e-4, max_scale_m=0.5,
+             min_luminance=0.0, brightness=1.0, gamma=1.0):
     n0 = len(d["opacity"])
     z = d["xyz"][:, 2]
     alpha = 1 / (1 + np.exp(-d["opacity"]))
@@ -209,8 +298,13 @@ def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale
     if max_depth_m and max_depth_m > 0:
         keep &= z <= max_depth_m
     keep &= np.isfinite(d["xyz"]).all(1)
+    n_geo = int(keep.sum())
+    if min_luminance and min_luminance > 0:
+        # additive display: near-black splats are invisible but still cost bandwidth/fill-rate
+        keep &= luminance(d["f_dc"]) >= min_luminance
     idx = np.nonzero(keep)[0]
-    stats = {"input": n0, "after_depth_opacity_scale_filter": int(len(idx))}
+    stats = {"input": n0, "after_depth_opacity_scale_filter": n_geo,
+             "dark_pruned": n_geo - int(len(idx)), "after_dark_prune": int(len(idx))}
     if max_splats and len(idx) > max_splats:
         # importance = opacity x scale volume (the requested heuristic); volume^(2/3) ~ projected area,
         # which keeps large background splats from crowding out fine foreground detail.
@@ -219,7 +313,11 @@ def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale
         top = np.argpartition(-imp, max_splats - 1)[:max_splats]
         idx = np.sort(idx[top])
     stats["output"] = int(len(idx))
-    return {k: v[idx] for k, v in d.items()}, stats
+    out = {k: v[idx] for k, v in d.items()}
+    if brightness != 1.0 or gamma != 1.0:  # optional lift: rgb' = clip(brightness * rgb^(1/gamma))
+        rgb = np.clip(brightness * np.power(dc_to_rgb(out["f_dc"]), 1.0 / gamma), 0, 1)
+        out["f_dc"] = ((rgb - 0.5) / SH_C0).astype(np.float32)
+    return out, stats
 
 
 def to_frame(d, frame):
@@ -274,7 +372,8 @@ def write_spz(d, path):
 def splat_outputs(job, d, opts, timings):
     t = time.time()
     od, stats = optimize(d, opts["max_splats"], opts["max_depth_m"], opts["min_opacity"],
-                         opts["min_scale_m"], opts["max_scale_m"])
+                         opts["min_scale_m"], opts["max_scale_m"], opts.get("min_luminance", 0.0),
+                         opts.get("brightness", 1.0), opts.get("gamma", 1.0))
     od = to_frame(od, opts["frame"])
     ply, spz = OUT / f"{job}.ply", OUT / f"{job}.spz"
     write_ply(od, ply, normals=opts["normals"])
@@ -287,11 +386,13 @@ def splat_outputs(job, d, opts, timings):
             "splat_count": stats["output"], "prune_stats": stats, "bounds_m": bounds}
 
 
-def splat_opts(max_splats, max_depth_m, min_opacity, frame, normals, min_scale_m=1e-4, max_scale_m=0.5):
+def splat_opts(max_splats, max_depth_m, min_opacity, frame, normals, min_scale_m=1e-4, max_scale_m=0.5,
+               min_luminance=0.0, brightness=1.0, gamma=1.0):
     if frame not in ("opencv", "opengl"):
         raise HTTPException(400, "frame must be opencv or opengl")
     return dict(max_splats=max_splats, max_depth_m=max_depth_m, min_opacity=min_opacity, frame=frame,
-                normals=normals, min_scale_m=min_scale_m, max_scale_m=max_scale_m)
+                normals=normals, min_scale_m=min_scale_m, max_scale_m=max_scale_m,
+                min_luminance=min_luminance, brightness=max(0.1, brightness), gamma=max(0.1, gamma))
 
 
 def intrinsics(img, f_px):
@@ -325,24 +426,218 @@ def files(name: str):
     return FileResponse(p, filename=p.name)
 
 
+# ---------------------------------------------------------------- ambient audio (TangoFlux)
+AMBIENT_SR = 44100
+
+
+def load_ambient():
+    """TangoFlux (declare-lab/TangoFlux, 515M + flan-t5-large) kept in CPU RAM, moved to the GPU per request."""
+    if "ambient" not in M:
+        from tangoflux import TangoFluxInference
+        M["ambient"] = TangoFluxInference(name="declare-lab/TangoFlux", device="cpu")
+    return M["ambient"]
+
+
+def ambient_prompt_from(scene_prompt: str) -> str:
+    base = re.sub(r"^(please\s+)?(turn|make|transform|change|convert|flood|fill|cover)\s+(this|the)\s+\w+\s+"
+                  r"(into|to|with|look like)?\s*", "", scene_prompt.strip(), flags=re.IGNORECASE)
+    base = re.sub(r"^(an?|the)\s+", "", base, flags=re.IGNORECASE)
+    return (f"Ambient background soundscape of {base}: continuous natural environmental sounds, "
+            f"steady, immersive, no music, no speech, high quality field recording")
+
+
+def make_loop(wave: np.ndarray, sr: int, xfade_s: float = 1.5) -> np.ndarray:
+    """Equal-power crossfade of the tail into the head -> seamless loop of length N - L."""
+    L = int(xfade_s * sr)
+    n = wave.shape[-1]
+    if n < 3 * L:
+        return wave
+    t = np.linspace(0, np.pi / 2, L, dtype=np.float32)
+    fade_in, fade_out = np.sin(t), np.cos(t)
+    out = wave[..., : n - L].copy()
+    out[..., :L] = wave[..., :L] * fade_in + wave[..., n - L:] * fade_out
+    peak = np.abs(out).max()
+    if peak > 0:
+        out = out * (0.89 / peak)  # normalise to -1 dBFS
+    return out
+
+
+def generate_ambient(job: str, scene_prompt: str, duration: float = 15.0, steps: int = 25, seed: int = 0,
+                     audio_prompt: str = ""):
+    import soundfile as sf
+    t = time.time()
+    m = load_ambient()
+    t_load = time.time() - t
+    ap = audio_prompt.strip() or ambient_prompt_from(scene_prompt)
+    dur = float(max(5.0, min(28.0, duration)))
+    t1 = time.time()
+    m.model.to("cuda"); m.vae.to("cuda")
+    try:
+        torch.manual_seed(seed)
+        with torch.no_grad():
+            lat = m.model.inference_flow(ap, duration=dur + 1.5, num_inference_steps=steps, guidance_scale=4.5,
+                                         seed=seed, disable_progress=True)
+            wave = m.vae.decode(lat.transpose(2, 1)).sample.float().cpu()[0].numpy()
+    finally:
+        m.model.to("cpu"); m.vae.to("cpu")
+        torch.cuda.empty_cache()
+    wave = wave[:, : int((dur + 1.5) * AMBIENT_SR)]
+    loop = make_loop(wave, AMBIENT_SR)
+    wav, ogg = OUT / f"{job}_ambient.wav", OUT / f"{job}_ambient.ogg"
+    sf.write(wav, loop.T, AMBIENT_SR, subtype="PCM_16")
+    sf.write(ogg, loop.T, AMBIENT_SR, format="OGG", subtype="VORBIS")
+    return {"ambient_url": f"/files/{ogg.name}", "ambient_wav_url": f"/files/{wav.name}", "audio_prompt": ap,
+            "loop_seconds": round(loop.shape[-1] / AMBIENT_SR, 2), "ogg_bytes": ogg.stat().st_size,
+            "wav_bytes": wav.stat().st_size, "seconds": round(time.time() - t1, 2), "load_seconds": round(t_load, 2)}
+
+
+# ---------------------------------------------------------------- scene agent LLM
+BEHAVIORS = ["flutter_wander", "swim_school", "orbit", "hover_bob", "drift_float", "hop"]
+LLM_LOCAL = os.environ.get("LLM_LOCAL_MODEL", "Qwen/Qwen2.5-3B-Instruct")
+SCENE_SYSTEM = f"""You design small animated creatures/objects for an AR scene on bright, additive AR glasses.
+Return ONLY a JSON object, no prose, matching exactly:
+{{"creatures":[{{"name":str,"count":int 1-12,"mesh_prompt":str,"behavior":one of {BEHAVIORS},
+"speed":float m/s 0.05-2,"height_range":[min_m,max_m] each 0-3,"radius":float m 0.2-5,"color":"#RRGGBB","scale":float m 0.03-1}}],
+"ambient_prompt":str}}
+Rules: 1-3 creatures that fit the scene; small, cute, low-poly game-asset style; bright saturated colors (never black/dark);
+mesh_prompt describes ONE object, centered, e.g. "a small colorful butterfly, wings open, low poly game asset";
+behavior must be one of the list (fish->swim_school, birds/butterflies->flutter_wander, drones/lanterns->hover_bob,
+leaves/bubbles/petals->drift_float, frogs/rabbits->hop, planets/fairies->orbit);
+ambient_prompt = a text-to-audio prompt for a seamless background soundscape of the scene (no music, no speech).
+Creatures must be small living animals (fish, birds, butterflies, frogs, ducks, fireflies...) or small floating
+objects (lanterns, bubbles, petals, drones) - NEVER places, buildings, vehicles, people or the scenery itself.
+"name" is 1-2 lowercase words (e.g. "butterfly"). Choose creatures that can actually perform their behavior.
+Example for "turn this room into an underwater reef":
+{{"creatures":[{{"name":"clownfish","count":8,"mesh_prompt":"a small orange and white clownfish, side view, low poly game asset","behavior":"swim_school","speed":0.4,"height_range":[0.5,1.8],"radius":1.5,"color":"#FF8C2A","scale":0.12}},
+{{"name":"jellyfish","count":3,"mesh_prompt":"a glowing pink jellyfish with long tentacles, low poly game asset","behavior":"drift_float","speed":0.1,"height_range":[1.2,2.4],"radius":1.0,"color":"#FF7BD5","scale":0.25}}],
+"ambient_prompt":"underwater ambience, gentle bubbles, muffled water movement, soft distant whale calls"}}"""
+
+# keyword sanity check: obvious animal -> behavior mapping overrides an LLM mismatch
+BEHAVIOR_HINTS = [
+    (r"fish|shark|whale|dolphin|turtle|eel|ray\b|seahorse|duck|swan|goose|mermaid", "swim_school"),
+    (r"butterfl|bird|parrot|bat\b|moth|dragonfly|bee\b|hummingbird|toucan|seagull|pigeon", "flutter_wander"),
+    (r"frog|rabbit|bunny|kangaroo|grasshopper|cricket|toad", "hop"),
+    (r"jellyfish|bubble|leaf|leaves|petal|feather|lantern|balloon|snow|spore|dandelion|ember", "drift_float"),
+    (r"drone|ufo|robot|orb|wisp|firefl", "hover_bob"),
+    (r"planet|moon|satellite|fairy|fairies|comet|asteroid", "orbit"),
+    (r"monkey|squirrel|lizard|cat\b|dog\b|fox", "hop"),
+]
+
+
+def hint_behavior(name, mesh_prompt, beh):
+    for txt in (name.lower(), mesh_prompt.lower()):  # the name is the most reliable signal
+        for pat, b in BEHAVIOR_HINTS:
+            if re.search(pat, txt):
+                return b
+    return beh
+
+
+def load_llm():
+    if "llm" not in M:
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        tok = AutoTokenizer.from_pretrained(LLM_LOCAL)
+        mdl = AutoModelForCausalLM.from_pretrained(LLM_LOCAL, torch_dtype=torch.bfloat16)  # CPU; GPU per call
+        M["llm"] = (tok, mdl)
+    return M["llm"]
+
+
+def llm_local(system, user, max_new_tokens=600):
+    tok, mdl = load_llm()
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt")
+    mdl.to("cuda")
+    try:
+        with torch.no_grad():
+            out = mdl.generate(ids.to("cuda"), max_new_tokens=max_new_tokens, do_sample=True, temperature=0.4,
+                               top_p=0.9, pad_token_id=tok.eos_token_id)
+    finally:
+        mdl.to("cpu")
+        torch.cuda.empty_cache()
+    return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
+
+
+def llm_openrouter(system, user):
+    import requests
+    r = requests.post(OPENROUTER_URL, timeout=120, headers={"Authorization": f"Bearer {_openrouter_key()}"}, json={
+        "model": OPENROUTER_LLM_MODEL, "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+    if r.status_code != 200:
+        raise HTTPException(502, f"openrouter llm failed: {r.status_code} {r.text[:300]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def _hex(c):
+    c = str(c).strip()
+    return c if re.fullmatch(r"#[0-9a-fA-F]{6}", c) else "#FFD54F"
+
+
+def validate_plan(raw: str):
+    m = re.search(r"\{.*\}", raw, re.DOTALL)
+    if not m:
+        raise ValueError("no JSON object")
+    j = json.loads(m.group(0))
+    cs = []
+    for c in (j.get("creatures") or [])[:3]:
+        beh = str(c.get("behavior", "")).strip()
+        if beh not in BEHAVIORS:
+            raise ValueError(f"bad behavior {beh}")
+        hr = c.get("height_range") or [0.5, 1.5]
+        lo, hi = sorted([float(np.clip(float(hr[0]), 0, 3)), float(np.clip(float(hr[-1]), 0, 3))])
+        name = " ".join(str(c.get("name", "creature")).split()[:3])[:30]
+        mp = str(c.get("mesh_prompt") or name)[:200]
+        cs.append({"name": name,
+                   "count": int(np.clip(int(c.get("count", 3)), 1, 12)),
+                   "mesh_prompt": mp,
+                   "behavior": hint_behavior(name, mp, beh),
+                   "behavior_llm": beh,
+                   "speed": round(float(np.clip(float(c.get("speed", 0.3)), 0.05, 2.0)), 3),
+                   "height_range": [round(lo, 2), round(hi, 2)],
+                   "radius": round(float(np.clip(float(c.get("radius", 1.5)), 0.2, 5.0)), 2),
+                   "color": _hex(c.get("color", "#FFD54F")),
+                   "scale": round(float(np.clip(float(c.get("scale", 0.15)), 0.03, 1.0)), 3)})
+    if not cs:
+        raise ValueError("no creatures")
+    return {"creatures": cs, "ambient_prompt": str(j.get("ambient_prompt") or "")[:300]}
+
+
+def scene_plan(prompt: str, provider="local"):
+    user = f"Scene: {prompt}"
+    errs = []
+    for attempt in range(3):
+        t = time.time()
+        raw = llm_openrouter(SCENE_SYSTEM, user) if provider == "openrouter" else llm_local(SCENE_SYSTEM, user)
+        try:
+            plan = validate_plan(raw)
+            plan.update({"llm_provider": provider, "llm_model": OPENROUTER_LLM_MODEL if provider == "openrouter" else LLM_LOCAL,
+                         "llm_seconds": round(time.time() - t, 2), "attempts": attempt + 1})
+            return plan
+        except Exception as e:  # invalid JSON / schema -> retry
+            errs.append(f"{type(e).__name__}: {e}")
+    raise HTTPException(502, f"LLM did not return a valid plan: {errs}")
+
+
+# ---------------------------------------------------------------- API (edit / splat / patch / asr / ambient / plan)
 @app.post("/edit-image")
 def edit_image(image: UploadFile = File(...), prompt: str = Form(...), seed: int = Form(0),
-               steps: int = Form(EDIT_STEPS)):
+               steps: int = Form(EDIT_STEPS), bright: bool = Form(True), edit_provider: str = Form("qwen")):
     img, _ = read_image(image.file.read())
     t = time.time()
     with _lock:
-        out = edit(img, prompt, seed, steps)
+        out, eff = edit_any(img, prompt, seed, steps, edit_provider, bright)
     buf = io.BytesIO()
     out.save(buf, format="PNG")
-    return Response(buf.getvalue(), media_type="image/png", headers={"X-Edit-Seconds": f"{time.time() - t:.2f}"})
+    return Response(buf.getvalue(), media_type="image/png",
+                    headers={"X-Edit-Seconds": f"{time.time() - t:.2f}",
+                             "X-Effective-Prompt": (eff or "").encode("ascii", "ignore").decode()[:900]})
 
 
 @app.post("/image-to-splat")
 def image_to_splat(image: UploadFile = File(...), focal_px: float = Form(0.0), fmt: str = Form("json"),
                    optimize_splats: bool = Form(True, alias="optimize"), max_splats: int = Form(150000),
                    max_depth_m: float = Form(6.0), min_opacity: float = Form(0.05), frame: str = Form("opencv"),
-                   normals: bool = Form(True)):
-    """fmt: json (urls + stats) | ply | spz. optimize=false returns all ~1.2M splats (no depth/opacity/cap)."""
+                   normals: bool = Form(True), min_luminance: float = Form(0.1), brightness: float = Form(1.0),
+                   gamma: float = Form(1.0)):
+    """fmt: json (urls + stats) | ply | spz. optimize=false returns all ~1.2M splats (no filters/cap)."""
     if not S["sharp_loaded"]:
         raise HTTPException(503, "SHARP still loading")
     job = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
@@ -353,9 +648,11 @@ def image_to_splat(image: UploadFile = File(...), focal_px: float = Form(0.0), f
     with _lock:
         d = sharp_arrays(img, f)
     timings["sharp"] = round(time.time() - t, 2)
-    opts = splat_opts(max_splats if optimize_splats else 0, max_depth_m if optimize_splats else 0,
-                      min_opacity if optimize_splats else 0, frame, normals,
-                      *(() if optimize_splats else (0.0, 1e9)))
+    if optimize_splats:
+        opts = splat_opts(max_splats, max_depth_m, min_opacity, frame, normals, min_luminance=min_luminance,
+                          brightness=brightness, gamma=gamma)
+    else:
+        opts = splat_opts(0, 0, 0, frame, normals, 0.0, 1e9)
     res = splat_outputs(job, d, opts, timings)
     info = {"id": job, **res, "timings_s": timings, "intrinsics": intrinsics(img, f), "coordinates": COORDS,
             "frame": frame}
@@ -379,13 +676,37 @@ def transcribe(audio: UploadFile = File(...), language: str = Form("")):
         return transcribe_bytes(data, language)
 
 
+@app.post("/ambient")
+def ambient(prompt: str = Form(""), audio_prompt: str = Form(""), duration: float = Form(15.0),
+            steps: int = Form(25), seed: int = Form(0), image: UploadFile | None = File(None)):
+    """Scene prompt -> seamlessly loopable ambient audio (ogg + wav). image is accepted but not used yet."""
+    if not (prompt.strip() or audio_prompt.strip()):
+        raise HTTPException(400, "prompt or audio_prompt required")
+    job = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    with _lock:
+        res = generate_ambient(job, prompt, duration, steps, seed, audio_prompt)
+    print("AMBIENT", res, flush=True)
+    return {"id": job, **res}
+
+
+@app.post("/scene-plan")
+def scene_plan_ep(prompt: str = Form(...), llm_provider: str = Form("local")):
+    """Scene prompt -> JSON plan of 1-3 animated creatures (+ ambient prompt). Meshes are made by :8188 /scene-agent."""
+    if llm_provider not in ("local", "openrouter"):
+        raise HTTPException(400, "llm_provider must be local | openrouter")
+    with _lock:
+        return scene_plan(prompt, llm_provider)
+
+
 @app.post("/patch")
 def patch(image: UploadFile = File(...), prompt: str = Form(""), audio: UploadFile | None = File(None),
           language: str = Form(""), max_splats: int = Form(150000),
           focal_px: float = Form(0.0), max_depth_m: float = Form(6.0), min_opacity: float = Form(0.05),
           frame: str = Form("opencv"), normals: bool = Form(True), seed: int = Form(0),
-          steps: int = Form(EDIT_STEPS)):
-    """photo + prompt -> edit -> SHARP -> optimise. Empty prompt skips the edit."""
+          steps: int = Form(EDIT_STEPS), bright: bool = Form(True), edit_provider: str = Form("qwen"),
+          min_luminance: float = Form(0.1), brightness: float = Form(1.0), gamma: float = Form(1.0),
+          ambient: bool = Form(False), ambient_seconds: float = Form(15.0)):
+    """photo + prompt (or spoken audio) -> [bright] edit -> SHARP -> optimise [-> ambient loop]. Empty prompt skips the edit."""
     if not S["sharp_loaded"]:
         raise HTTPException(503, "SHARP still loading")
     job = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
@@ -395,28 +716,33 @@ def patch(image: UploadFile = File(...), prompt: str = Form(""), audio: UploadFi
     timings = {}
     t_all = time.time()
     asr = None
+    amb = None
     with _lock:
         torch.cuda.reset_peak_memory_stats()
         if audio is not None and not prompt.strip():  # spoken prompt
             asr = transcribe_bytes(audio.file.read(), language)
             prompt = asr["text"]
             timings["transcribe"] = asr["seconds"]
-        if prompt.strip():
-            t = time.time()
-            ed = edit(img, prompt, seed, steps)
+        t = time.time()
+        ed, eff = edit_any(img, prompt, seed, steps, edit_provider, bright)
+        if eff is not None:
             timings["edit"] = round(time.time() - t, 2)
             f = f * ed.size[0] / img.size[0]  # keep the same field of view after the edit's resize
-        else:
-            ed = img
         ed.save(OUT / f"{job}_edited.png")
         t = time.time()
         d = sharp_arrays(ed, f)
         timings["sharp"] = round(time.time() - t, 2)
+        if ambient and prompt.strip():
+            amb = generate_ambient(job, prompt, ambient_seconds)
+            timings["ambient"] = amb["seconds"]
         peak = round(torch.cuda.max_memory_allocated() / 2**30, 2)
-    res = splat_outputs(job, d, splat_opts(max_splats, max_depth_m, min_opacity, frame, normals), timings)
+    res = splat_outputs(job, d, splat_opts(max_splats, max_depth_m, min_opacity, frame, normals,
+                                           min_luminance=min_luminance, brightness=brightness, gamma=gamma), timings)
     timings["total"] = round(time.time() - t_all, 2)
-    info = {"id": job, "prompt": prompt, "transcription": asr, "input_image_url": f"/files/{job}_input.jpg",
-            "edited_image_url": f"/files/{job}_edited.png", **res, "timings_s": timings,
+    info = {"id": job, "prompt": prompt, "effective_prompt": eff, "edit_provider": edit_provider, "bright": bright,
+            "transcription": asr, "input_image_url": f"/files/{job}_input.jpg",
+            "edited_image_url": f"/files/{job}_edited.png", **res,
+            "ambient_url": amb["ambient_url"] if amb else None, "ambient": amb, "timings_s": timings,
             "intrinsics": intrinsics(ed, f), "frame": frame, "coordinates": COORDS, "torch_peak_vram_gb": peak}
     (OUT / f"{job}.json").write_text(json.dumps(info, indent=1))
     S["jobs"] += 1

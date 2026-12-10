@@ -1,0 +1,44 @@
+{
+ "scifi_corridor": {
+  "input": {
+   "mean_luminance": 0.748,
+   "dark_px_frac_lt_0.15": 0.005
+  },
+  "bright=false": {
+   "mean_luminance": 0.106,
+   "dark_px_frac_lt_0.15": 0.891
+  },
+  "bright=true": {
+   "mean_luminance": 0.749,
+   "dark_px_frac_lt_0.15": 0.0
+  }
+ },
+ "night_forest": {
+  "input": {
+   "mean_luminance": 0.418,
+   "dark_px_frac_lt_0.15": 0.111
+  },
+  "bright=false": {
+   "mean_luminance": 0.05,
+   "dark_px_frac_lt_0.15": 0.958
+  },
+  "bright=true": {
+   "mean_luminance": 0.58,
+   "dark_px_frac_lt_0.15": 0.02
+  }
+ },
+ "cyberpunk": {
+  "input": {
+   "mean_luminance": 0.748,
+   "dark_px_frac_lt_0.15": 0.005
+  },
+  "bright=false": {
+   "mean_luminance": 0.193,
+   "dark_px_frac_lt_0.15": 0.556
+  },
+  "bright=true": {
+   "mean_luminance": 0.779,
+   "dark_px_frac_lt_0.15": 0.0
+  }
+ }
+}

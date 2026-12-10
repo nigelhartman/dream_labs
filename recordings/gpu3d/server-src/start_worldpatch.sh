@@ -6,7 +6,11 @@ docker network inspect specs-net >/dev/null 2>&1 || docker network create specs-
 docker rm -f specs-worldpatch specs-sharp >/dev/null 2>&1
 tmux kill-session -t worldpatch 2>/dev/null; tmux kill-session -t specs-sharp 2>/dev/null
 mkdir -p $D/worldpatch/outputs
-tmux new-session -d -s worldpatch "docker run --rm --name specs-worldpatch --network specs-net --network-alias specs-sharp \
+# Optional OpenRouter key (edit_provider/llm_provider=openrouter): export OPENROUTER_API_KEY before running this script.
+# It is handed to tmux/docker through the environment only (never written to a file).
+OR_TMUX=(); OR_DOCKER=""
+if [ -n "$OPENROUTER_API_KEY" ]; then OR_TMUX=(-e "OPENROUTER_API_KEY=$OPENROUTER_API_KEY"); OR_DOCKER="-e OPENROUTER_API_KEY"; fi
+tmux new-session -d -s worldpatch "${OR_TMUX[@]}" "docker run $OR_DOCKER --rm --name specs-worldpatch --network specs-net --network-alias specs-sharp \
   --gpus all --shm-size 8g -p 127.0.0.1:8189:8189 \
   -e HF_HOME=/hf_cache -e OUT_DIR=/outputs -e EDIT_BLOCKS_ON_GPU=${EDIT_BLOCKS_ON_GPU:-1} \
   -v $D/hf_cache:/hf_cache -v $D/sharp/torch_cache:/torch_cache -v $D/worldpatch/outputs:/outputs -v $D/worldpatch/app:/app \

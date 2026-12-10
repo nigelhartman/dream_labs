@@ -299,6 +299,16 @@ async def transcribe(request: Request):
     return await _forward(request, "/transcribe")
 
 
+@app.post("/ambient")
+async def ambient(request: Request):
+    return await _forward(request, "/ambient")
+
+
+@app.post("/scene-plan")
+async def scene_plan(request: Request):
+    return await _forward(request, "/scene-plan")
+
+
 @app.get("/worldpatch/health")
 async def wp_health(request: Request):
     return await _forward(request, "/health", method="GET")
@@ -330,3 +340,63 @@ def edit_image(image: UploadFile = File(...), prompt: str = Form(...), steps: in
     buf = io.BytesIO()
     out.save(buf, format="PNG")
     return Response(buf.getvalue(), media_type="image/png")
+
+
+# ---- Scene agent: LLM plan (WorldPatch /scene-plan) + low-poly creature GLBs from this service, cached by mesh_prompt
+class SceneAgentReq(BaseModel):
+    prompt: str
+    generate_meshes: bool = True
+    faces: int = 3000
+    texture: bool = True
+    llm_provider: str = "local"   # local | openrouter
+
+
+@app.post("/scene-agent")
+def scene_agent(req: SceneAgentReq):
+    import hashlib
+    import shutil
+    import requests
+    _check()
+    t0 = time.time()
+    try:
+        r = requests.post(f"{SHARP_URL}/scene-plan", data={"prompt": req.prompt, "llm_provider": req.llm_provider},
+                          timeout=600)
+    except requests.RequestException as e:
+        raise HTTPException(502, f"worldpatch service unreachable ({e})")
+    if r.status_code != 200:
+        raise HTTPException(r.status_code, r.text[:500])
+    plan = r.json()
+    timings = {"plan": round(time.time() - t0, 2), "meshes": {}}
+    faces = max(500, min(20000, req.faces))
+    for c in plan["creatures"]:
+        key = "creature-" + hashlib.sha1(f"{c['mesh_prompt']}|{faces}|{req.texture}".encode()).hexdigest()[:12]
+        path = os.path.join(OUT_DIR, f"{key}.glb")
+        c["glb_url"] = f"/result/{key}" if req.generate_meshes or os.path.exists(path) else None
+        c["cached"] = os.path.exists(path)
+        if req.generate_meshes and not c["cached"]:
+            t = time.time()
+            for seed in (1234, 7, 42):  # an empty/failed shape (e.g. rembg removed everything) -> retry another seed
+                try:
+                    src, info = run_job(prompt=c["mesh_prompt"] + ", one single creature/object only", faces=faces, texture=req.texture, seed=seed)
+                    shutil.copyfile(src, path)
+                    c["faces"] = info["faces"]
+                    c.pop("error", None)
+                    break
+                except Exception as e:
+                    torch.cuda.empty_cache()
+                    c["error"] = f"{type(e).__name__}: {e}"[:200]
+            if not os.path.exists(path):
+                c["glb_url"] = None
+            timings["meshes"][c["name"]] = round(time.time() - t, 2)
+        if os.path.exists(path):
+            c["glb_bytes"] = os.path.getsize(path)
+    timings["total"] = round(time.time() - t0, 2)
+    plan["timings_s"] = timings
+    plan["behaviors"] = {
+        "flutter_wander": "random 3D wander inside radius around the anchor, sinusoidal vertical flutter, face velocity",
+        "swim_school": "boids-like school: follow a slow circle of `radius`, small per-member offsets, face velocity",
+        "orbit": "circle the anchor at `radius`, height in height_range, constant angular speed = speed/radius",
+        "hover_bob": "hold position near anchor, bob up/down (amplitude ~0.1 m), slow yaw",
+        "drift_float": "slow drift with noise + gentle sink/rise, respawn at top when below height_range[0]",
+        "hop": "ground-bound (y=height_range[0]) parabolic hops of ~0.3 m toward random targets inside radius"}
+    return plan
