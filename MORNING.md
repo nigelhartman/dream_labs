@@ -17,7 +17,9 @@ _(filled in at the end of the night, see below)_
 2. ~10:30: open ChatGPT/Codex in `projects/_template` → `/plugins` (ls-clad) and `/mcp` (lens-studio). Takes 2 min.
 3. ~11:00 device: SPECS app → Developer Mode → Lens Studio "Connect SPECS". Check: **"Connected via WiFi" (not Cloud)**.
    Then do the device checklist in `knowledge/CAPTEST-REPORT.md` (~15 min, open `projects/p0-captest`).
-4. Ask a mentor: (a) adb access? (b) Snap Cloud on the new SPECS account? (c) Is the venue network OK for direct Wi-Fi?
+4. Ask the organizers: (0) **Can I work alone (team of 1)?** If yes, do I get my own SPECS? ("one pair per team") (0b) **Can a team submit more than one project?**
+   (0c) Is pre-built tooling (GPU service, scripts) OK, given "built from scratch at the event"?
+   Ask a mentor: (a) adb access? (b) Snap Cloud on the new SPECS account? (c) Is the venue network OK for direct Wi-Fi?
 5. In Lens Studio: **Preferences → Plugins**. Allow `RemoteServiceGatewayToken` (Snap's AI gateway) if you want AI.
    I blocked it tonight: I wasn't allowed to grant it permissions myself.
 6. **GPU server works** (after you unlocked the key): `ssh gpu` = RTX PRO 4000 Blackwell, 24 GB. Overnight: open text/image→3D service, see `knowledge/HOWTO-GPU-3DGEN.md`.
