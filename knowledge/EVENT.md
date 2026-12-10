@@ -36,3 +36,25 @@ Podium prizes are judged on overall quality.
 Laptop + charger, phone with the SPECS app, registration QR code, ID (if you check out the device), lots of free disk space.
 Wi-Fi details are posted at the venue. **No personal hotspots.**
 Hashtag #SPECSHackBrussels, @specsdevs. Contact devrel@specs.com.
+
+## Opening talk notes (Thu 10 Dec, verified on site)
+- **Teams of 5, no solo projects** (not enough devices). One project per team. **Everything built from scratch at the event.**
+- **Device:** pair it to one SPECS account (one account per device), then **install the day-one update right away**, or dev features are blocked.
+  The person who checks it out leaves an ID. The device goes home overnight; bring it back Fri.
+- **Pushing builds:** the paired person pushes from Lens Studio. The others collaborate via the CLAD collab/cloud tool, or everyone signs into the paired account in Lens Studio.
+- **Install the newest Lens Studio** (re-released Wed).
+- **Venue:** open until 21:00. Devices go home with us.
+- **Schedule:** working lunch, then workshops 13:30 (CLAD + AI skills, collab), 14:30 (SIK + UIKit), 15:30 (Snap Cloud), 16:30 (dev tools + **how to capture demo video**). Mentor check-in ~18:00. Product feedback session 19:30.
+- **Fri:** submit on Devpost by **13:00, no extensions**.
+  - Include a description, Google Slides (embedded video must be public), and a repo link (private OK) or zip.
+  - Pick an optional category.
+  - 13:45: 3-min stage talk, slides/video only. Then judges come to the tables for live demos.
+- **Judging:** built for SPECS (best on glasses) · execution (works on device, stable, polished, technical) · creativity (original; no sign-language translators) · experience (compelling, memorable).
+- **Prizes (USD):** 35k / 22k / 13k, plus one category prize per team:
+  - Most Convincing
+  - Most Impossible
+  - Most Grounded (tied to the real room)
+  - Hands-On
+  - Brussels Bend
+  - People's Choice (Devpost vote)
+- **Wi-Fi:** 800 Mbit.
