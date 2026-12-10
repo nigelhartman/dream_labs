@@ -506,7 +506,12 @@ export class WPController extends BaseScriptComponent {
     const ph = p.photo
     this.fx.hideCaption()
     this.play("shutter")
-    if (ph.snapshot) this.fx.showPhoto(ph.snapshot, ph.pose, ph.texH / Math.max(1, ph.texW))
+    try {
+      if (ph.snapshot) this.fx.showPhoto(ph.snapshot, ph.pose, ph.texH / Math.max(1, ph.texW))
+    } catch (e) {
+      print(TAG + " portal photo unavailable, dreaming without the photo animation: " + e)
+      this.fx.clear()
+    }
     const now = getTime()
     const cap: Capture = {
       jpeg: ph.jpeg,
@@ -877,6 +882,15 @@ export class WPController extends BaseScriptComponent {
   ): void {
     const myFlow = this.flowId
     this.fx.hideCaption()
+    // Own copy right away: a capture-session texture is released when the session stops (cleanup),
+    // and the photo animation + the portal keep using it long after that.
+    if (snap && path === "captureSession") {
+      try {
+        snap = ProceduralTextureProvider.createFromTexture(snap)
+      } catch (e) {
+        print(TAG + " still copy failed: " + e)
+      }
+    }
     if (snap) {
       this.card.setThumbnail(snap)
       this.fx.showPhoto(snap, pose, h / Math.max(1, w))
@@ -910,11 +924,7 @@ export class WPController extends BaseScriptComponent {
         portal: this.flowPortal
       }
       if (this.flowPortal && !this.flowPortal.photo) {
-        let keep = snap // own copy: the capture-session texture may be released later
-        try {
-          if (snap) keep = ProceduralTextureProvider.createFromTexture(snap)
-        } catch (e) {}
-        this.flowPortal.photo = {jpeg, snapshot: keep, pose, poseSource: source, texW: w, texH: h, fxCam: cap.fxCam}
+        this.flowPortal.photo = {jpeg, snapshot: snap, pose, poseSource: source, texW: w, texH: h, fxCam: cap.fxCam}
       }
       this.lastCapture = cap
       print(TAG + " jpeg " + (jpeg.length / 1024).toFixed(0) + " KB, snapshot " + snapMs.toFixed(0) + " ms, encode " + cap.encodeMs.toFixed(0) + " ms")
