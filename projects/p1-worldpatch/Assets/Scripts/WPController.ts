@@ -346,6 +346,10 @@ export class WPController extends BaseScriptComponent {
 
   private onLive(j: {state: string; partial: string; event: string; text: string}): void {
     if (this.liveBusy()) return
+    if (j.event && j.event.indexOf("music_") === 0) {
+      this.onMusicCommand(j.event)
+      return
+    }
     if (this.tutorialOn) {
       if (j.event === "skip") {
         print(TAG + " live: skip intro")
@@ -404,6 +408,29 @@ export class WPController extends BaseScriptComponent {
 
   private musicVol = 0
   private musicTarget = MUSIC_VOL_BACKGROUND
+  private musicOn = true
+  private musicGain = 1 // "louder" / "quieter" voice commands scale both levels
+
+  private onMusicCommand(ev: string): void {
+    print(TAG + " live: " + ev)
+    let msg = ""
+    if (ev === "music_off") {
+      this.musicOn = false
+      msg = "\u266a Music off \u2014 say \u201cmusic on\u201d to bring it back"
+    } else if (ev === "music_on") {
+      this.musicOn = true
+      msg = "\u266a Music on"
+    } else if (ev === "music_up") {
+      this.musicOn = true
+      this.musicGain = Math.min(3, this.musicGain * 1.6)
+      msg = "\u266a Music louder"
+    } else if (ev === "music_down") {
+      this.musicGain = Math.max(0.3, this.musicGain / 1.6)
+      msg = "\u266a Music quieter"
+    } else return
+    this.play("press")
+    if (this.phase !== Phase.Listening && this.phase !== Phase.WaitingCapture) this.fx.caption(this.camTr, msg, 2.5)
+  }
 
   private startMusic(): void {
     const a = this.sfx["music"]
@@ -420,7 +447,7 @@ export class WPController extends BaseScriptComponent {
   private updateMusic(): void {
     const a = this.sfx["music"]
     if (!a) return
-    this.musicTarget = this.tutorialOn ? MUSIC_VOL_TUTORIAL : MUSIC_VOL_BACKGROUND
+    this.musicTarget = !this.musicOn ? 0 : Math.min(1, (this.tutorialOn ? MUSIC_VOL_TUTORIAL : MUSIC_VOL_BACKGROUND) * this.musicGain)
     const k = Math.min(1, getDeltaTime() * (this.musicTarget > this.musicVol ? 0.8 : 0.5)) // ~1-2 s fades
     this.musicVol += (this.musicTarget - this.musicVol) * k
     if (Math.abs(a.volume - this.musicVol) > 0.002) a.volume = this.musicVol
@@ -442,7 +469,7 @@ export class WPController extends BaseScriptComponent {
       this.play("tutorial")
       this.after(26.5, () => this.endTutorial())
     }
-    this.fx.caption(this.camTr, "Say \u201cskip\u201d to skip the intro", 4)
+    this.fx.caption(this.camTr, "Say \u201cskip\u201d to skip the intro\n\u201cmusic off\u201d to mute the music", 5)
   }
 
   private endTutorial(): void {

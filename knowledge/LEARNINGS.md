@@ -381,3 +381,10 @@ Template:
   - Keep head-height UI within about ±25 cm vertically at 1.6 m.
   - A big `Text` (size ≥110) is unreliable: render titles as a PNG sprite (PIL + Futura).
 - **Also:** a full-strength colour tint (`baseColor`) on the photo makes everything pink; keep k ≤ 0.5 and fade it out when the real image arrives.
+
+### Live ASR: music voice commands (2026-12-10, p1, server)
+- `/transcribe` (live) can now return event `music_off` / `music_on` / `music_up` / `music_down`, in idle (normal) mode and tutorial mode. Never after a wake: dream text stays dream text.
+- Order: down → up → on → off, so "turn the music down" isn't read as off. A wake phrase has priority over a music command.
+- Dedupe: after firing, the window is cleared (`keep_from(end)`), so the same words never fire twice.
+- Variants: "music off / turn (the music) off / stop|mute|kill|pause|no music / silence / quiet please", "music on / turn on / play some / start / unmute / resume / bring back / music please", "louder / quieter / softer / turn down". Mishearings covered: "turn of the music", musik/muzic.
+- Tunnel test: each phrase fired exactly once. Backup: `worldpatch_app.py.bak-music`.
