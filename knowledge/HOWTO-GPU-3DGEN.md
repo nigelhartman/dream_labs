@@ -415,3 +415,11 @@ Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`)
   - The patch now gets an auto gain so the masked splats' median luminance is about 0.5 (×1…2.8, hue kept).
   - `min_luminance` 0.012.
 - Grid subsampling now steps the cell size by ×1.04 to land closer to `max_splats`.
+
+## Thu 10 Dec 13:45: biggest quality win, crop-to-object before SHARP
+- **Root cause of holes:** SHARP always emits about 1.18M splats per image (a fixed grid), so an object covering 8% of the frame gets only ~80–100k. Raising `max_splats` doesn't help.
+- **Fix:** compute the change mask *before* SHARP and crop the edit to the mask bbox (+12% margin). SHARP then spends its whole grid on the object.
+  - SHARP assumes a centred principal point, so shift back into the full camera with `x += z*ox/f`, `y += z*oy/f` (ox/oy = crop centre − image centre).
+  - Verified: the projection lands exactly on the edited tree.
+- **Edit model:** `google/gemini-3-pro-image-preview` with `image_config {image_size: 2K, aspect_ratio: nearest}` gives 2400×1792 in ~20 s, about $0.14/edit (2.5-flash: 1184×864, 8–14 s, $0.08). Set it with the env `OPENROUTER_EDIT_MODEL` / `OPENROUTER_IMAGE_SIZE`.
+- **Result:** tree = 206k splats inside the mask, 129k sent (cap 150k), dense with no holes. Total ~29 s.
