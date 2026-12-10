@@ -331,3 +331,10 @@ Template:
   - Live logs: `adb connect <ip>:7777`, then `adb shell specs --no-pager logs --source all --follow`. No pipes/quotes inside `adb shell`.
   - Logs are cleared on reboot.
   - Lens Studio's logger only shows the first line when Mac and glasses aren't on the same Wi-Fi.
+
+### Splat fade, depth cut-off and portal wipes (2026-12-10, p1)
+- **Fade:** scaling the splat pivot to "fade" looks wrong in AR, because it breaks the real-world scale. Instead, `Gaussian Splatting.graphShader` now has an `opacity` float param (GSplat Color × opacity, premultiplied blend), and each patch uses `SPLAT_MAT.clone()`.
+  - The material needs the property, otherwise it defaults to 0 and the splats are invisible: add `opacity: {typeIdx: 1, value: 1}` under Properties in `WP_Splat.mat`.
+- **Holes in dreams far away:** the lens sent `max_depth_m=10`, so in a big hall the back half of a playground (7–15 m) was cut away.
+  - Diagnose with the job's `depth_grid` vs `_mask.png`: empty cells inside the mask = depth-cut. Now 30 m.
+- **Lost portals:** a quick tap (<0.35 s) on the watch called `clearAll()`, which also removed the portals. Accidental wrist taps did this, so the next dream took a new photo. The quick tap now only cancels.

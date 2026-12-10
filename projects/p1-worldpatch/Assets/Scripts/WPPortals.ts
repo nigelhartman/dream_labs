@@ -114,6 +114,14 @@ export class Portals {
     return best
   }
 
+  /** Debug: "#1 d=83cm(2 designs, photo) #2 d=410cm(...)" */
+  describe(camPos: vec3): string {
+    if (this.list.length === 0) return "none"
+    return this.list
+      .map((p) => "#" + p.id + " d=" + this.horiz(camPos, p.center).toFixed(0) + "cm(" + p.designs.length + " designs" + (p.photo ? ", photo" : ", NO photo") + ")")
+      .join(" ")
+  }
+
   remove(p: Portal): void {
     const i = this.list.indexOf(p)
     if (i >= 0) this.list.splice(i, 1)

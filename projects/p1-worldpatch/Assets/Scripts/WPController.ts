@@ -22,7 +22,7 @@ const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
 const CAPTURE_DELAY_S = 3.0 // countdown ring: time to look at the spot
 const SERVER_TIMEOUT_S = 120
-const MAX_SPLATS = 500000 // device perf; server keeps only changed pixels (change mask)
+const MAX_SPLATS = 300000 // device perf (313k ran OK 12-10); server thins evenly per pixel cell, keeps only changed pixels
 
 enum Phase {
   Idle,
@@ -277,14 +277,14 @@ export class WPController extends BaseScriptComponent {
     print(TAG + " wrist up after " + held.toFixed(2) + " s in phase " + Phase[this.phase])
     if (this.phase !== Phase.Listening) return
     if (held < 0.35 && this.currentTranscript().length === 0) {
-      // quick tap: cancel listening and clear the current dream
+      // quick (often accidental) tap: just cancel listening. Never clears dreams/portals any more.
+      print(TAG + " quick tap -> cancel listening")
       this.flowId++
       this.stopAsr()
       this.stopMic()
       this.phase = Phase.Idle
       this.wrist.setState(WristState.Idle)
-      this.clearAll()
-      this.fx.caption(this.camTr, "Hold the wrist button and speak your dream", 2.5)
+      this.fx.caption(this.camTr, "Hold the watch and speak your dream", 2.5)
       return
     }
     this.stopListening()
@@ -483,6 +483,7 @@ export class WPController extends BaseScriptComponent {
       const camPos = this.camTr.getWorldPosition()
       const inPortal = this.portals.inside(camPos)
       const reuse = inPortal && inPortal.photo ? inPortal : null
+      print(TAG + " portals: " + this.portals.describe(camPos) + " -> " + (reuse ? "reuse #" + reuse.id : inPortal ? "in #" + inPortal.id + " but no photo yet -> new" : "new portal"))
       this.flowPortal = reuse ? reuse : this.portals.create(camPos)
       if (this.flowPortal.patch) {
         // the portal's current dream makes room right away for the new one
