@@ -423,3 +423,6 @@ Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`)
   - Verified: the projection lands exactly on the edited tree.
 - **Edit model:** `google/gemini-3-pro-image-preview` with `image_config {image_size: 2K, aspect_ratio: nearest}` gives 2400×1792 in ~20 s, about $0.14/edit (2.5-flash: 1184×864, 8–14 s, $0.08). Set it with the env `OPENROUTER_EDIT_MODEL` / `OPENROUTER_IMAGE_SIZE`.
 - **Result:** tree = 206k splats inside the mask, 129k sent (cap 150k), dense with no holes. Total ~29 s.
+- **Update 13:55:** SHARP always resizes its input to 1536² and emits a fixed ~1.18M splats. The splats per object depend on the mask/crop ratio.
+  - Crop margin 12% → 4% (+8 px) raised the tree from 225k to 407k splats (5 MB SPZ, total 14.7 s with Gemini Flash).
+  - Lens cap is now 500k; device smoothness is still to be verified.
