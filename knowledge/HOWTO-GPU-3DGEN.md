@@ -370,3 +370,16 @@ Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`)
   (gitignored, also contains WORLDPATCH_URL). Never commit it, and never paste it into chat or slides.
 - `start.sh` sources `.tunnel.env`. Gotcha: the script also passes `-e API_TOKEN=${API_TOKEN:-}`, which overrides `--env-file`. Restart = `./stop.sh && ./start.sh`.
 - In a Lens: `?key=` in the URL works for `RemoteMediaModule`/downloads, where custom headers aren't possible. Don't ship the token in a published Lens.
+
+## Change mask: only splat what the edit changed (Thu 10 Dec 12:50)
+- **Why:** device feedback on v1 was "lags and quality looks bad". Re-splatting the whole photo puts a blurry ghost copy of the real room (people, tables) on top of reality, and spreads 150k splats over a whole hall.
+- **What `/patch` does now:**
+  - New params `only_changed=true` (default) and `change_threshold=0.18`.
+  - It computes a pixel diff between the input and the edited image: chroma, plus a luminance term robust to the global "bright" lift. Then it blurs, opens and closes the mask, projects each SHARP splat centre with the edit intrinsics, and keeps only the masked ones. The mask is saved as `<job>_mask.png`.
+  - If less than 2% changed, it falls back to the full splat.
+  - The response has `changed_fraction` and `prune_stats.after_change_mask`.
+- **Hall test** ("paint colorful murals on the walls"):
+  - 36.5% changed. 565k candidates → 218k in the mask → 80k output, spz 0.9 MB. Total 25 s (edit 19 s, SHARP 4.7 s, mask 0.8 s).
+  - Projected splats sit exactly on the new mural.
+  - Far walls beyond `max_depth_m=6` were dropped, so the lens now sends 10.
+- Backup of the pre-change server: `worldpatch/app/worldpatch_app.py.bak-1250`.
