@@ -31,7 +31,7 @@ interface Patch {
 export class WPSplatPatches extends BaseScriptComponent {
   @input
   @hint("Maximum number of patches kept in the world (oldest removed first)")
-  maxPatches: number = 3
+  maxPatches: number = 1
 
   private remoteMedia: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
   private patches: Patch[] = []
@@ -97,7 +97,7 @@ export class WPSplatPatches extends BaseScriptComponent {
    */
   addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number): void {
     // Enforce the cap (remove oldest live patches first).
-    while (this.count >= this.maxPatches) {
+    while (this.count >= Math.min(this.maxPatches, 1)) { // v1: one dream at a time
       const oldest = this.patches.find((p) => !p.removing)
       if (!oldest) break
       this.beginRemove(oldest)

@@ -1003,6 +1003,8 @@
     cameraSmallerSide: true
     autoTestInEditor: true
     autoTestCycles: true
+    showDebug: true
+    testPreCaptureInEditor: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -1013,6 +1015,8 @@
       cameraSmallerSide: !<float> 1024.000000
       autoTestInEditor: false
       autoTestCycles: !<float> 1.000000
+      showDebug: true
+      testPreCaptureInEditor: false
   ScriptTypes:
     "":
       {}

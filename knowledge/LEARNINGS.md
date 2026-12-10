@@ -276,3 +276,14 @@ Template:
 - **Fix:** `imageSmallerDimension ≤ 756` on SPECS. Granting camera permission at lens start was enough; Extended Permissions wasn't needed.
 - On the device, ASR works ("Can you change this to a jungle?") and right-hand taps reach the button.
 - **Lesson:** read the device logs first: `scripts/wifi.sh hotspot` + `scripts/specs-logs.sh`.
+
+### Camera diagnostics + fallbacks on the card (WorldPatch v1.4, Thu 10 Dec ~12:45)
+- **On-card debug line** above the status card (`showDebug` @input, default on): camera id, total frames, frames in the last second, ASR state (on/stopping/off), capture path, last camera error. Use this when there's no adb/log access.
+- **Capture chain after press #2:** `await stopTranscribing()` (max 2 s) **and** 1 s → (1) a fresh streaming frame (wait up to 1 s more) → (2) device only: a `CaptureSession` still → (3) the "preCapture" frame frozen at press #1, **before** ASR starts, shown on the card as "(photo from start)" → (4) an error that lists the paths tried and the frame counts (total / at press 1 / after press 2).
+- **CaptureSession API (verified in StudioLib.d.ts, LS 5.25):**
+  - `getCameras()` → `CameraInfo{type: CameraType.Rgb, facing, getStreams()}` → `StreamInfo{operation: Operation.Capture, imageFormat: ImageFormat.Jpeg|Yuv420|Y8}`.
+  - Then `new CameraModule.StreamConfig()` (`stream`, even `outputWidth`/`outputHeight`) → `createCaptureSession().start(cfg)`, which returns `Result.Success` → `await capture()` → `Frame{texture, imageData (= the JPEG file when the format is Jpeg)}`.
+  - `encodeTextureAsync` is OK right after `capture()` resolves. `createFromTexture` throws there.
+  - Limit: one streaming session plus one capture session per lens. `getCameras()` returns `[]` in Preview.
+- **Editor test switch:** `testPreCaptureInEditor` ignores fresh frames so fallback (3) runs in Preview. Verified end-to-end (patch placed).
+- **Caveat:** two Previews plus the glasses posting at the same time → Cloudflare 502 and splat download timeouts. Run one client at a time.

@@ -34,6 +34,8 @@
     cameraSmallerSide: false
     card: false
     patches: false
+    showDebug: false
+    testPreCaptureInEditor: false
     wrist: false
   ScriptTypesHidden:
     {}
@@ -50,6 +52,8 @@
       cameraSmallerSide: !<float> 1024.000000
       autoTestInEditor: false
       autoTestCycles: !<float> 1.000000
+      showDebug: true
+      testPreCaptureInEditor: false
   ScriptTypes:
     -
       {}
@@ -61,3 +65,5 @@
     - '// @input float cameraSmallerSide = 756 {"hint":"Smaller camera image side requested from CameraModule (px)"}'
     - '// @input bool autoTestInEditor {"hint":"Editor-only test driver: auto-press Dream at 2 s and again at 5 s (same code path as a click). Keep OFF for device builds."}'
     - '// @input float autoTestCycles = 1 {"hint":"Editor test driver: number of dream cycles to run back to back"}'
+    - '// @input bool showDebug = true {"hint":"Show the camera/ASR diagnostics line above the status card"}'
+    - '// @input bool testPreCaptureInEditor {"hint":"Editor test: ignore fresh stream frames after press #2 so the photo-from-start fallback runs. Keep OFF."}'

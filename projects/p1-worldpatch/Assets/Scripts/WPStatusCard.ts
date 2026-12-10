@@ -275,6 +275,11 @@ export class WPStatusCard extends BaseScriptComponent {
     this.fadeAt = getTime() + 2.5
   }
 
+  /** Adds a short note line under the current body text (e.g. "(photo from start)"). */
+  appendBody(note: string): void {
+    if (note.length > 0 && this.body.text.indexOf(note) < 0) this.body.text = this.body.text + "\n" + note
+  }
+
   /** Small diagnostics line above the card; empty string hides it. */
   setDebug(line: string): void {
     if (!this.debugText) return

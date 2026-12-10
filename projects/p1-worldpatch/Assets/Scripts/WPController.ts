@@ -17,7 +17,7 @@ const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
 const CAPTURE_DELAY_S = 1.0
 const SERVER_TIMEOUT_S = 120
-const MAX_SPLATS = 150000
+const MAX_SPLATS = 80000 // device perf; server keeps only changed pixels (change mask)
 
 enum Phase {
   Idle,
@@ -42,6 +42,15 @@ interface Capture {
   tShutter: number
   snapMs: number
   encodeMs: number
+  path: string // "stream" | "captureSession" | "preCapture"
+  note: string // shown on the card, e.g. "(photo from start)"
+}
+
+interface PreCapture {
+  snap: Texture
+  pose: CapturePose
+  source: string
+  t: number
 }
 
 const TAG = "[WP]"
@@ -70,6 +79,14 @@ export class WPController extends BaseScriptComponent {
   @hint("Editor test driver: number of dream cycles to run back to back")
   autoTestCycles: number = 1
 
+  @input
+  @hint("Show the camera/ASR diagnostics line above the status card")
+  showDebug: boolean = true
+
+  @input
+  @hint("Editor test: ignore fresh stream frames after press #2 so the photo-from-start fallback runs. Keep OFF.")
+  testPreCaptureInEditor: boolean = false
+
   private autoTestLeft = 0
 
   private asr: AsrModule = require("LensStudio:AsrModule")
@@ -94,7 +111,15 @@ export class WPController extends BaseScriptComponent {
   private camProvider: CameraTextureProvider = null
   private frameCount = 0
   private camSwitched = false
-  private captureArmed = false
+  private lastFrameT = -1
+  private frameTimes: number[] = []
+  private framesAtPress1 = 0
+  private framesAtPress2 = 0
+  private lastCamError = ""
+  private capPath = ""
+  private preCapture: PreCapture = null
+  private asrState = "off"
+  private dbgNextT = 0
   private pendingPrompt = ""
   private pendingDefault = false
   private tPress2 = 0
@@ -148,8 +173,12 @@ export class WPController extends BaseScriptComponent {
     this.ensureCamera() // request the camera at lens start, before ASR/internet are used
     this.after(3.0, () => {
       print(TAG + " camera frames after 3 s: " + this.frameCount)
-      if (this.frameCount === 0 && !this.isEditor) this.switchCamera()
+      if (this.frameCount === 0 && !this.isEditor) {
+        this.lastCamError = "0 frames after 3 s on " + this.camName(this.camId)
+        this.switchCamera()
+      }
     })
+    this.createEvent("UpdateEvent").bind(() => this.updateDebug())
     print(TAG + " ready (editor=" + this.isEditor + ", server configured=" + (WORLDPATCH_URL.length > 8) + ")")
   }
 
@@ -203,6 +232,9 @@ export class WPController extends BaseScriptComponent {
     this.card.showListening()
     this.card.setDockLabel("Stop")
     this.ensureCamera() // warm the camera so a frame is ready 1 s after press #2
+    this.capPath = ""
+    this.framesAtPress1 = this.frameCount
+    this.freezePreCapture() // BEFORE ASR starts: on SPECS, ASR can cut camera frame access
     this.startAsr()
   }
 
@@ -227,23 +259,35 @@ export class WPController extends BaseScriptComponent {
       })
       this.asr.startTranscribing(options)
       this.asrRunning = true
+      this.asrState = "on"
       print(TAG + " ASR started")
     } catch (e) {
       this.asrRunning = false
+      this.asrState = "unavailable"
       print(TAG + " ASR unavailable: " + e)
     }
   }
 
-  private stopAsr(): void {
-    if (!this.asrRunning) return
+  /** Resolves once ASR has fully stopped (never rejects). */
+  private stopAsr(): Promise<void> {
+    if (!this.asrRunning) return Promise.resolve()
     this.asrRunning = false
+    this.asrState = "stopping"
     try {
-      this.asr.stopTranscribing().then(
-        () => print(TAG + " ASR stopped"),
-        (e) => print(TAG + " ASR stop error: " + e)
+      return this.asr.stopTranscribing().then(
+        () => {
+          this.asrState = "off"
+          print(TAG + " ASR stopped")
+        },
+        (e) => {
+          this.asrState = "off (stop err)"
+          print(TAG + " ASR stop error: " + e)
+        }
       )
     } catch (e) {
+      this.asrState = "off (stop threw)"
       print(TAG + " ASR stop threw: " + e)
+      return Promise.resolve()
     }
   }
 
@@ -253,8 +297,9 @@ export class WPController extends BaseScriptComponent {
 
   private stopListening(): void {
     this.tPress2 = getTime()
+    this.framesAtPress2 = this.frameCount
     const transcript = this.currentTranscript()
-    this.stopAsr()
+    const asrStopped = this.stopAsr()
     this.play("stop")
     this.pendingDefault = transcript.length === 0
     this.pendingPrompt = this.pendingDefault ? DEFAULT_PROMPT : transcript
@@ -263,25 +308,77 @@ export class WPController extends BaseScriptComponent {
     this.wrist.setState(WristState.Busy)
     this.card.showPrompt(this.pendingPrompt, this.pendingDefault)
     this.card.setDockLabel("…")
+    this.runCapture(this.flowId, asrStopped)
+  }
 
-    const myFlow = this.flowId
-    this.after(CAPTURE_DELAY_S, () => {
-      if (myFlow !== this.flowId || this.phase !== Phase.WaitingCapture) return
-      if (this.frameCount > 0) {
-        // Camera is streaming: freeze the most recent frame right now (exactly 1.0 s after press #2).
-        this.doCapture()
-        return
-      }
-      this.captureArmed = true // camera not streaming yet: capture the first frame that arrives
-      // Watchdog: no frame within 2 s -> error
-      this.after(2.0, () => {
-        if (myFlow === this.flowId && this.captureArmed) {
-          this.captureArmed = false
-          this.switchCamera()
-          this.fail("No camera frames (" + this.frameCount + "). Turn on Extended Permissions in the SPECS app, then tap to retry.")
-        }
+  private stillWaiting(flow: number): boolean {
+    return flow === this.flowId && this.phase === Phase.WaitingCapture
+  }
+
+  /**
+   * Capture chain after press #2: wait for ASR to be fully stopped and for 1.0 s, then
+   * (1) a fresh streaming frame, (2) device only: a CaptureSession still, (3) the frame frozen at press #1.
+   */
+  private async runCapture(flow: number, asrStopped: Promise<void>): Promise<void> {
+    await Promise.all([
+      this.delay(CAPTURE_DELAY_S),
+      this.withTimeout(asrStopped, 2.0, "ASR stop timed out").catch((e) => {
+        this.lastCamError = this.errText(e)
       })
+    ])
+    if (!this.stillWaiting(flow)) return
+    const tried: string[] = []
+
+    // 1) Fresh streaming frame (arrived after press #2); wait up to 1 s more for one.
+    tried.push("stream")
+    const fresh = await this.waitFreshFrame(this.tPress2, 1.0)
+    if (!this.stillWaiting(flow)) return
+    const ignoreStream = this.isEditor && this.testPreCaptureInEditor
+    if (fresh && !ignoreStream) {
+      this.capPath = "stream"
+      this.doCapture()
+      return
+    }
+    print(TAG + " no fresh stream frame (total " + this.frameCount + ", since press #2 " + (this.frameCount - this.framesAtPress2) + ")" + (ignoreStream ? " [editor test]" : ""))
+
+    // 2) Device only: still capture via CaptureSession.
+    if (!this.isEditor) {
+      tried.push("captureSession")
+      this.capPath = "captureSession…"
+      const ok = await this.tryCaptureSession(flow)
+      if (ok || !this.stillWaiting(flow)) return
+    }
+
+    // 3) The frame frozen at press #1 (before ASR started).
+    if (this.preCapture) {
+      tried.push("preCapture")
+      this.usePreCapture()
+      return
+    }
+    tried.push("preCapture (none)")
+    this.capPath = "none"
+    this.switchCamera()
+    this.fail(
+      "No camera image. Tried: " + tried.join(" → ") + ". Frames: total " + this.frameCount + ", at press 1 " + this.framesAtPress1 +
+        ", after press 2 " + (this.frameCount - this.framesAtPress2) + "." + (this.lastCamError ? " Last error: " + this.lastCamError + "." : "") +
+        " Turn on Extended Permissions in the SPECS app, then tap to retry."
+    )
+  }
+
+  private waitFreshFrame(since: number, maxWaitS: number): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const deadline = getTime() + maxWaitS
+      const check = () => {
+        if (this.lastFrameT >= since) resolve(true)
+        else if (getTime() >= deadline) resolve(false)
+        else this.after(0.1, check)
+      }
+      check()
     })
+  }
+
+  private delay(s: number): Promise<void> {
+    return new Promise<void>((resolve) => this.after(s, () => resolve()))
   }
 
   // ---------------------------------------------------------------- camera
@@ -297,15 +394,17 @@ export class WPController extends BaseScriptComponent {
         this.camTex = this.cameraModule.requestCamera(req)
       } catch (e1) {
         print(TAG + " camera request with size failed (" + e1 + "), retrying with default size")
+        this.lastCamError = "size req: " + this.errText(e1)
         const req2 = CameraModule.createCameraRequest()
         req2.cameraId = this.camId
         this.camTex = this.cameraModule.requestCamera(req2)
       }
       this.camProvider = this.camTex.control as CameraTextureProvider
       this.camProvider.onNewFrame.add(() => this.onCameraFrame())
-      print(TAG + " camera requested (id " + this.camId + ")")
+      print(TAG + " camera requested (" + this.camName(this.camId) + ")")
     } catch (e) {
       print(TAG + " camera request failed: " + e)
+      this.lastCamError = "requestCamera: " + this.errText(e)
       this.camTex = null
     }
   }
@@ -323,9 +422,124 @@ export class WPController extends BaseScriptComponent {
 
   private onCameraFrame(): void {
     this.frameCount++
-    if (!this.captureArmed) return
-    this.captureArmed = false
-    this.doCapture()
+    const now = getTime()
+    this.lastFrameT = now
+    this.frameTimes.push(now)
+    while (this.frameTimes.length > 0 && this.frameTimes[0] < now - 1) this.frameTimes.shift()
+  }
+
+  private camName(id: CameraModule.CameraId): string {
+    if (id === CameraModule.CameraId.Default_Color) return "Default_Color"
+    if (id === CameraModule.CameraId.Right_Color) return "Right_Color"
+    if (id === CameraModule.CameraId.Left_Color) return "Left_Color"
+    return "id " + id
+  }
+
+  /** On-card diagnostics (device logs are hard to read). Refreshed 4x per second. */
+  private updateDebug(): void {
+    const now = getTime()
+    if (now < this.dbgNextT) return
+    this.dbgNextT = now + 0.25
+    if (!this.showDebug) {
+      this.card.setDebug("")
+      return
+    }
+    while (this.frameTimes.length > 0 && this.frameTimes[0] < now - 1) this.frameTimes.shift()
+    this.card.setDebug(
+      "cam " + this.camName(this.camId) + (this.camTex ? "" : " (no tex)") + " · frames " + this.frameCount + " (" + this.frameTimes.length +
+        "/s) · ASR " + this.asrState + " · path " + (this.capPath || "-") + (this.preCapture ? " · pre ✓" : "") +
+        (this.lastCamError ? " · err: " + this.lastCamError : "")
+    )
+  }
+
+  /** Press #1, before ASR starts: freeze the latest streaming frame + pose as a fallback. */
+  private freezePreCapture(): void {
+    this.preCapture = null
+    if (this.frameCount === 0 || !this.camTex) {
+      print(TAG + " preCapture: no camera frame yet")
+      return
+    }
+    try {
+      const snap = ProceduralTextureProvider.createFromTexture(this.camTex)
+      const {pose, source} = this.captureCameraPose()
+      this.preCapture = {snap, pose, source, t: getTime()}
+      print(TAG + " preCapture frozen " + snap.getWidth() + "x" + snap.getHeight() + " (frame #" + this.frameCount + ")")
+    } catch (e) {
+      this.lastCamError = "preCapture: " + this.errText(e)
+      print(TAG + " preCapture failed: " + e)
+    }
+  }
+
+  private usePreCapture(): void {
+    const pc = this.preCapture
+    this.capPath = "preCapture"
+    print(TAG + " using preCapture from " + (getTime() - pc.t).toFixed(1) + " s ago")
+    this.play("shutter")
+    this.card.flashNow()
+    this.encodeAndUpload(pc.snap, pc.snap.getWidth(), pc.snap.getHeight(), pc.pose, pc.source, pc.t, 0, null, "preCapture", "(photo from start)")
+  }
+
+  /** Device-only fallback: one still from a CaptureSession on a world-facing RGB camera. */
+  private async tryCaptureSession(flow: number): Promise<boolean> {
+    let session: CameraModule.CaptureSession = null
+    const stop = () => {
+      if (!session) return
+      try {
+        session.stop()
+      } catch (e) {
+        print(TAG + " capSession stop threw: " + e)
+      }
+      session = null
+    }
+    try {
+      const cams = this.cameraModule.getCameras()
+      print(TAG + " capSession: " + cams.length + " cameras")
+      let pick: CameraModule.StreamInfo = null
+      for (const c of cams) {
+        print(TAG + "   cam '" + c.name + "' type=" + c.type + " loc=" + c.location + " facing=" + c.facing)
+        if (c.type !== CameraModule.CameraType.Rgb || c.facing === CameraModule.CameraFacing.User) continue
+        for (const st of c.getStreams()) {
+          if (st.operation !== CameraModule.Operation.Capture) continue
+          print(TAG + "     capture stream " + st.description + " " + st.width + "x" + st.height + " fmt=" + st.imageFormat)
+          // streams are sorted largest-first; prefer the largest JPEG one
+          if (!pick || (st.imageFormat === CameraModule.ImageFormat.Jpeg && pick.imageFormat !== CameraModule.ImageFormat.Jpeg)) pick = st
+        }
+      }
+      if (!pick) throw new Error("no RGB capture stream (" + cams.length + " cams)")
+      const cfg = new CameraModule.StreamConfig()
+      cfg.stream = pick
+      const k = this.cameraSmallerSide / Math.max(1, Math.min(pick.width, pick.height))
+      if (k < 1) {
+        cfg.outputWidth = Math.max(2, 2 * Math.round((pick.width * k) / 2))
+        cfg.outputHeight = Math.max(2, 2 * Math.round((pick.height * k) / 2))
+      }
+      session = this.cameraModule.createCaptureSession()
+      session.onStatusChanged.add((st) => print(TAG + " capSession status " + st))
+      const r = session.start(cfg)
+      if (r !== CameraModule.Result.Success) throw new Error("start() result " + r)
+      const {pose, source} = this.captureCameraPose()
+      const tShutter = getTime()
+      this.play("shutter")
+      this.card.flashNow()
+      const frame = await this.withTimeout(session.capture(), 6, "capture() timed out")
+      if (!this.stillWaiting(flow)) {
+        stop()
+        return true
+      }
+      const tex = frame.texture
+      let jpeg: Uint8Array = null
+      if (pick.imageFormat === CameraModule.ImageFormat.Jpeg && frame.imageData) jpeg = new Uint8Array(frame.imageData)
+      print(TAG + " capSession frame " + frame.width + "x" + frame.height + " tex=" + (tex ? "yes" : "no") + " jpeg=" + (jpeg ? jpeg.length + " B" : "no"))
+      if (!tex && !jpeg) throw new Error("frame has no image data")
+      this.capPath = "captureSession"
+      this.encodeAndUpload(tex, frame.width, frame.height, pose, source, tShutter, 0, jpeg, "captureSession", "(still capture)", stop)
+      return true
+    } catch (e) {
+      this.lastCamError = "capSession: " + this.errText(e)
+      print(TAG + " capSession failed: " + e)
+      stop()
+      return false
+    }
   }
 
   /** Camera pose at the shutter moment. On device, the colour camera's extrinsic offset is applied to the head pose. */
@@ -371,8 +585,8 @@ export class WPController extends BaseScriptComponent {
     return fy
   }
 
+  /** Streaming path: freeze the current camera texture and upload it. */
   private doCapture(): void {
-    const myFlow = this.flowId
     const tShutter = getTime()
     const {pose, source} = this.captureCameraPose()
     this.play("shutter")
@@ -387,42 +601,66 @@ export class WPController extends BaseScriptComponent {
       print(TAG + " snapshot copy failed, encoding live texture: " + e)
     }
     const snapMs = (getTime() - tSnap) * 1000
-    const w = snap.getWidth()
-    const h = snap.getHeight()
-    this.card.setThumbnail(snap)
+    this.encodeAndUpload(snap, snap.getWidth(), snap.getHeight(), pose, source, tShutter, snapMs, null, "stream", "")
+  }
+
+  /** Shared tail of all capture paths: thumbnail, JPEG encode (unless already JPEG), upload. */
+  private encodeAndUpload(
+    snap: Texture,
+    w: number,
+    h: number,
+    pose: CapturePose,
+    source: string,
+    tShutter: number,
+    snapMs: number,
+    jpegIn: Uint8Array,
+    path: string,
+    note: string,
+    cleanup?: () => void
+  ): void {
+    const myFlow = this.flowId
+    if (snap) this.card.setThumbnail(snap)
     this.card.setStage("Capturing")
+    if (note) this.card.appendBody(note)
     print(
-      TAG + " shutter " + ((tShutter - this.tPress2) * 1000).toFixed(0) + " ms after press #2, frame " + w + "x" + h +
+      TAG + " shutter [" + path + "] " + ((tShutter - this.tPress2) * 1000).toFixed(0) + " ms after press #2, frame " + w + "x" + h +
         ", pose " + pose.position + " (" + source + ")"
     )
-
     const tEnc = getTime()
+    const finish = (jpeg: Uint8Array) => {
+      if (cleanup) cleanup()
+      if (myFlow !== this.flowId) return
+      const cap: Capture = {
+        jpeg,
+        snapshot: snap,
+        pose,
+        poseSource: source,
+        texW: w,
+        texH: h,
+        fxCam: this.estimateFocalPx(w, h),
+        prompt: this.pendingPrompt,
+        tPress2: this.tPress2,
+        tShutter,
+        snapMs,
+        encodeMs: (getTime() - tEnc) * 1000,
+        path,
+        note
+      }
+      this.lastCapture = cap
+      print(TAG + " jpeg " + (jpeg.length / 1024).toFixed(0) + " KB, snapshot " + snapMs.toFixed(0) + " ms, encode " + cap.encodeMs.toFixed(0) + " ms")
+      this.upload(cap)
+    }
+    if (jpegIn) {
+      finish(jpegIn)
+      return
+    }
     Base64.encodeTextureAsync(
       snap,
-      (b64) => {
-        if (myFlow !== this.flowId) return
-        const jpeg = Base64.decode(b64)
-        const cap: Capture = {
-          jpeg,
-          snapshot: snap,
-          pose,
-          poseSource: source,
-          texW: w,
-          texH: h,
-          fxCam: this.estimateFocalPx(w, h),
-          prompt: this.pendingPrompt,
-          tPress2: this.tPress2,
-          tShutter,
-          snapMs,
-          encodeMs: (getTime() - tEnc) * 1000
-        }
-        this.lastCapture = cap
-        print(TAG + " jpeg " + (jpeg.length / 1024).toFixed(0) + " KB, snapshot " + snapMs.toFixed(0) + " ms, encode " + cap.encodeMs.toFixed(0) + " ms")
-        this.upload(cap)
-      },
+      (b64) => finish(Base64.decode(b64)),
       () => {
+        if (cleanup) cleanup()
         if (myFlow !== this.flowId) return
-        this.fail("Could not encode the camera frame to JPEG.")
+        this.fail("Could not encode the camera frame (" + path + ") to JPEG.")
       },
       CompressionQuality.HighQuality,
       EncodingType.Jpg
@@ -442,7 +680,8 @@ export class WPController extends BaseScriptComponent {
     this.play("press")
     this.wrist.setState(WristState.Busy)
     this.card.showPrompt(this.lastCapture.prompt, false)
-    this.card.setThumbnail(this.lastCapture.snapshot)
+    if (this.lastCapture.snapshot) this.card.setThumbnail(this.lastCapture.snapshot)
+    if (this.lastCapture.note) this.card.appendBody(this.lastCapture.note)
     this.upload(this.lastCapture)
   }
 
@@ -528,7 +767,7 @@ export class WPController extends BaseScriptComponent {
     this.wrist.setState(WristState.Done)
     this.card.showDone(
       cap.prompt,
-      "server " + serverS.toFixed(0) + " s · total " + total.toFixed(0) + " s · " + this.patches.count + "/3 patches"
+      (cap.note ? cap.note + " · " : "") + "server " + serverS.toFixed(0) + " s · total " + total.toFixed(0) + " s · " + this.patches.count + "/3 patches"
     )
     this.card.setDockLabel("Dream")
     print(TAG + " live patches: " + this.patches.count)
@@ -538,7 +777,6 @@ export class WPController extends BaseScriptComponent {
   private fail(msg: string): void {
     print(TAG + " ERROR " + msg)
     this.phase = Phase.Error
-    this.captureArmed = false
     this.stopAsr()
     this.play("error")
     this.wrist.setState(WristState.Error)

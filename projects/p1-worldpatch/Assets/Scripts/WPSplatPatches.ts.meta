@@ -44,4 +44,4 @@
     -
       {}
   InputLines:
-    - '// @input float maxPatches = 3 {"hint":"Maximum number of patches kept in the world (oldest removed first)"}'
+    - '// @input float maxPatches = 1 {"hint":"Maximum number of patches kept in the world (oldest removed first)"}'

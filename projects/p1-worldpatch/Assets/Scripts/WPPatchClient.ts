@@ -101,7 +101,8 @@ export class PatchClient {
   async postPatch(req: PatchRequest): Promise<{json: PatchResponse; uploadBytes: number}> {
     const fields = [
       {name: "prompt", value: req.prompt},
-      {name: "max_splats", value: String(req.maxSplats)}
+      {name: "max_splats", value: String(req.maxSplats)},
+      {name: "max_depth_m", value: "10"}
     ]
     if (req.focalPx > 0) fields.push({name: "focal_px", value: req.focalPx.toFixed(2)})
     const mp = buildMultipart(fields, [{name: "image", filename: "capture.jpg", contentType: "image/jpeg", data: req.jpeg}])
