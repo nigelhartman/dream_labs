@@ -16,3 +16,10 @@ node_modules/
 # agent scratch
 **/.virtual-scene.json
 **/tempAssetGen/
+
+# large generated artifacts (keep local)
+recordings/**/*.ply
+recordings/**/*.spz
+recordings/**/*.glb
+recordings/**/*.wav
+recordings/**/*.aiff

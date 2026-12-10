@@ -55,6 +55,7 @@ Verified results in CAPTEST-REPORT.md override the CLAD text where they disagree
 | Hands hit objects | `specs-interaction-recipes` + `physics` | IK 4.0 has no built-in hand colliders (found none). Follow `HandInputData` joints with a collider, set velocity yourself |
 | Runtime meshes | `mesh-builder-scripting` | — |
 | Generate a 3D prop | `build-mesh` (SPECS text-to-3D / MeshBuilder / Blender voxel), MCP `GenerateFast3DAssets` | Fast3D timed out at 61 s in our test (LS was wedged). Re-test |
+| Generate a 3D prop / photo→edit→splat on our own GPU | HOWTO-GPU-3DGEN.md (`ssh -N -L 8188:127.0.0.1:8188 gpu`, `POST /text-to-3d`, `/patch`) | ~17 s per textured 10k-face GLB or per edited 150k-splat patch. GLB comes in at 2 cm → scale ×10–25. One job at a time |
 | Generate a texture/image | `build-image`, MCP `GenerateTexture` | Import failed in our test ("Immutable to Mutable"). Re-test on a healthy LS |
 | SFX / music | `build-sfx`, `build-music` | Local + instant (0.07 s), WAV → `Assets/GeneratedSFX/` |
 | Play spatial audio / mic | `specs-audio` | LowLatency mode for game SFX (unverified choice) |

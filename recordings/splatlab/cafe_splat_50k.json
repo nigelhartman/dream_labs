@@ -1,0 +1,120 @@
+{
+ "source": "/Users/nigelhartman/Projects/SpecsHackBrussel/recordings/gpu3d/cafe_splat.ply",
+ "n_input": 1179648,
+ "intrinsic": [
+  [
+   753.0859375,
+   0.0,
+   384.0
+  ],
+  [
+   0.0,
+   753.0859375,
+   384.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "extrinsic": [
+  [
+   1.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "image_size": [
+  768,
+  768
+ ],
+ "disparity": [
+  0.14517946541309357,
+  0.3536147177219391
+ ],
+ "frame": [
+  1,
+  1179648
+ ],
+ "color_space": [
+  0
+ ],
+ "version": [
+  1,
+  5,
+  0
+ ],
+ "convention_in": "opencv: x right, y down, z forward, metres, camera at origin",
+ "sky_depth_threshold_m": 6.8060832023620605,
+ "merge_cell_px": 9.637453287120412,
+ "scale_boost": 1.0,
+ "convention_out": "opencv: x right, y down, z forward, metres, camera at origin",
+ "spz_bytes": 724243,
+ "n_output": 49998,
+ "filtered": {
+  "nonfinite": 0,
+  "depth": 28057,
+  "sky": 34660,
+  "opacity": 60375,
+  "scale": 0,
+  "kept": 49998
+ },
+ "params": {
+  "input": "/Users/nigelhartman/Projects/SpecsHackBrussel/recordings/gpu3d/cafe_splat.ply",
+  "output": "/Users/nigelhartman/Projects/SpecsHackBrussel/recordings/splatlab/cafe_splat_50k.ply",
+  "max_splats": 50000,
+  "max_depth": 20.0,
+  "min_depth": 0.05,
+  "min_opacity": 0.05,
+  "sky_rows": 0.35,
+  "sky_depth_pct": 90,
+  "min_log_scale": -9.0,
+  "max_scale_m": 0.5,
+  "max_aniso": 200.0,
+  "rank": "screen",
+  "mode": "merge",
+  "scale_boost": -1,
+  "to_ls": false,
+  "no_normals": false,
+  "spz": true
+ },
+ "bbox_min": [
+  -2.6656572818756104,
+  -3.0371978282928467,
+  1.7042299509048462
+ ],
+ "bbox_max": [
+  5.650242805480957,
+  3.5106050968170166,
+  19.998655319213867
+ ],
+ "centroid": [
+  0.25668400526046753,
+  0.08377605676651001,
+  4.827939987182617
+ ],
+ "median_depth_m": 3.9489645957946777,
+ "bytes": 3400322,
+ "seconds": 1.0,
+ "parse_seconds": 0.01
+}

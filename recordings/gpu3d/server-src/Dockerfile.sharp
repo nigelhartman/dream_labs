@@ -1,0 +1,7 @@
+FROM python:3.13-slim
+ENV PIP_NO_CACHE_DIR=1 TORCH_HOME=/torch_cache
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+COPY ml-sharp /opt/ml-sharp
+WORKDIR /opt/ml-sharp
+RUN pip install -r requirements.txt fastapi uvicorn python-multipart pillow
+WORKDIR /app
