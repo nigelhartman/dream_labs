@@ -40,14 +40,14 @@ export class WPWristButton extends BaseScriptComponent {
   @ui.label('<span style="color:#7dd3fc">WorldPatch wrist button</span>')
   @input
   @hint("Button diameter in cm")
-  diameter: number = 7.0
+  diameter: number = 5.95
 
   @input
   @hint("Offset from the wrist toward the viewer (cm)")
   towardViewerCm: number = 2.5
 
   @input
-  @hint("Offset up along world Y from the wrist (cm)")
+  @hint("Offset from the wrist joint back towards the elbow (cm)")
   upCm: number = 3.0
 
   @input
@@ -98,6 +98,7 @@ export class WPWristButton extends BaseScriptComponent {
   private ringRot = new quat(1, 0, 0, 0)
   private scaleVec = new vec3(1, 1, 1)
   private lvlSmooth = 0
+  private onWrist = false
 
   onAwake(): void {
     this.root = this.sceneObject
@@ -124,8 +125,8 @@ export class WPWristButton extends BaseScriptComponent {
       const x = (b - (BARS - 1) / 2) * d * 0.026
       this.bars.push(L("Bar" + b, TEX_VBAR, d * 0.012, x, -d * 0.08, 0.05, 1, 1, 0))
     }
-    this.title = makeText(this.visualRoot, "Title", 26, new vec4(1, 0.97, 1, 1), Rect.create(-d * 0.4, d * 0.4, -d * 0.02, d * 0.24), 0.08)
-    this.pillText = makeText(this.visualRoot, "PillText", 17, new vec4(1, 0.93, 0.97, 1), Rect.create(-d * 0.29, d * 0.29, -d * 0.11, -d * 0.01), 0.08)
+    this.title = makeText(this.visualRoot, "Title", (26 * d) / 7, new vec4(1, 0.97, 1, 1), Rect.create(-d * 0.4, d * 0.4, -d * 0.02, d * 0.24), 0.08)
+    this.pillText = makeText(this.visualRoot, "PillText", (17 * d) / 7, new vec4(1, 0.93, 0.97, 1), Rect.create(-d * 0.29, d * 0.29, -d * 0.11, -d * 0.01), 0.08)
     this.title.text = "Visualize a dream"
     this.pillText.text = "Hold to describe"
     // fixed draw order (dial first): transparent sprites are otherwise depth-sorted and the dial can cover them
@@ -225,11 +226,31 @@ export class WPWristButton extends BaseScriptComponent {
 
     // --- placement ---
     if (this.leftHand.isTracked()) {
-      const wrist = this.leftHand.wrist.position
-      const toCam = camPos.sub(wrist).normalize()
-      tr.setWorldPosition(wrist.add(toCam.uniformScale(this.towardViewerCm)).add(vec3.up().uniformScale(this.upCm)))
-      this.setVisible(true)
+      // Watch on the back of the left wrist: follows the wrist rotation, visible only when it faces the viewer.
+      const h = this.leftHand
+      const wrist = h.wrist.position
+      const fwd = h.middleKnuckle.position.sub(wrist).normalize() // towards the fingers
+      const across = h.indexKnuckle.position.sub(h.pinkyKnuckle.position).normalize() // pinky -> index
+      const back = across.cross(fwd).normalize() // back-of-hand normal (left hand)
+      const facing = back.dot(camPos.sub(wrist).normalize())
+      const show = this.visible ? facing > 0.3 : facing > 0.5 // hysteresis
+      if (show) {
+        const up = back.cross(fwd).normalize() // 12 o'clock; 3 o'clock (crown) points to the fingers
+        const target = quat.lookAt(back, up)
+        const pos = wrist.add(back.uniformScale(this.towardViewerCm)).sub(fwd.uniformScale(this.upCm))
+        if (!this.visible) {
+          tr.setWorldPosition(pos)
+          tr.setWorldRotation(target)
+        } else {
+          const k = Math.min(1, dt * 25) // light smoothing against tracking jitter
+          tr.setWorldPosition(vec3.lerp(tr.getWorldPosition(), pos, k))
+          tr.setWorldRotation(quat.slerp(tr.getWorldRotation(), target, k))
+        }
+      }
+      this.setVisible(show)
+      this.onWrist = true
     } else if (this.isEditor && this.editorFallback) {
+      this.onWrist = false
       // Preview: park the button low-left in view, where a raised left wrist would be.
       const p = camPos
         .add(this.camTr.forward.uniformScale(-50))
@@ -242,9 +263,11 @@ export class WPWristButton extends BaseScriptComponent {
     }
     if (!this.visible) return
 
-    // Face the viewer (billboard).
-    const look = camPos.sub(tr.getWorldPosition())
-    tr.setWorldRotation(quat.lookAt(look.normalize(), vec3.up()))
+    // Preview fallback: face the viewer (billboard).
+    if (!this.onWrist) {
+      const look = camPos.sub(tr.getWorldPosition())
+      tr.setWorldRotation(quat.lookAt(look.normalize(), vec3.up()))
+    }
 
     // --- long press ---
     if (this.pressT0 >= 0 && !this.longFired && now - this.pressT0 >= LONG_PRESS_S) {

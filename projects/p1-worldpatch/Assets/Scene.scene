@@ -1647,9 +1647,9 @@
     {}
   ScriptInputs:
     "":
-      diameter: !<float> 7.000000
+      diameter: 5.950000
       towardViewerCm: 2.500000
-      upCm: 4.500000
+      upCm: 1.500000
       editorFallback: true
   ScriptTypes:
     "":

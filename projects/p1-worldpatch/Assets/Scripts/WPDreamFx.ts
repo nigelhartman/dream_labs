@@ -21,6 +21,7 @@ const STAGGER_S = 0.7 // start delay: a wave from the centre outward
 const SHRINK_S = 0.9 // tiles shrink after arrival
 const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
 const DREAM_BLUE = [0.62, 0.8, 1.0]
+const GHOST_INSET = 0.9 // blur copies at 90 % size: max drift (~2 cm) stays inside the 46 cm photo
 const M = 40 // continuous photo surface while waiting: (M+1)^2 = 1681 verts, no visible cuts
 const CORNER_R = 3.2 // cm, rounded photo corners
 const COUNT_R_OUT = 5.2
@@ -70,6 +71,7 @@ export class DreamFx {
   private ghosts: {so: SceneObject; mat: Material; vis: RenderMeshVisual}[] = []
   private tint = new vec4(1, 1, 1, 1)
   private ghostPos = new vec3(0, 0, 0)
+  private ghostScale = new vec3(GHOST_INSET, GHOST_INSET, GHOST_INSET)
   private waveMb: MeshBuilder = null
   private waveVis: RenderMeshVisual = null
   private waveVerts: number[] = new Array((M + 1) * (M + 1) * FLOATS).fill(0)
@@ -312,7 +314,8 @@ export class DreamFx {
     for (const g of GHOSTS) {
       const so = global.scene.createSceneObject("Ghost")
       so.setParent(this.holder)
-      so.getTransform().setLocalPosition(new vec3(g[0], g[1], -0.3))
+      so.getTransform().setLocalPosition(new vec3(g[0], -PHOTO_DROP * (1 - GHOST_INSET) + g[1], -PHOTO_D * (1 - GHOST_INSET) - 0.3))
+      so.getTransform().setLocalScale(new vec3(GHOST_INSET, GHOST_INSET, GHOST_INSET))
       const v = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
       v.mesh = this.waveVis.mesh
       const m = SPRITE_MAT.clone()
@@ -394,7 +397,11 @@ export class DreamFx {
     this.flush()
     this.visual.enabled = true
     if (this.waveVis) this.waveVis.enabled = false
-    for (const g of this.ghosts) g.vis.mesh = this.visual.mesh
+    for (const g of this.ghosts) {
+      g.vis.mesh = this.visual.mesh
+      g.so.getTransform().setLocalScale(vec3.one())
+      g.so.getTransform().setLocalPosition(vec3.zero())
+    }
     this.mode = Mode.Fly
     this.t0 = getTime()
     return new Promise<void>((resolve) => (this.flyResolve = resolve))
@@ -452,10 +459,15 @@ export class DreamFx {
       for (let g = 0; g < this.ghosts.length; g++) {
         const ph = t * (1.1 + 0.25 * g) + g * 1.57
         const rad = 0.9 + 0.5 * Math.sin(t * 0.9 + g)
+        // shrunk about the photo centre (0, -DROP, -D) so the drifting copies stay inside the border:
+        // only one clean image edge is visible, the blur lives inside
+        const gs = GHOST_INSET
         this.ghostPos.x = GHOSTS[g][0] + Math.cos(ph) * rad
-        this.ghostPos.y = GHOSTS[g][1] + Math.sin(ph) * rad
-        this.ghostPos.z = -0.3 - 0.6 * (0.5 + 0.5 * Math.sin(ph * 0.7))
-        this.ghosts[g].so.getTransform().setLocalPosition(this.ghostPos)
+        this.ghostPos.y = -PHOTO_DROP * (1 - gs) + GHOSTS[g][1] + Math.sin(ph) * rad
+        this.ghostPos.z = -PHOTO_D * (1 - gs) - 0.3 - 0.6 * (0.5 + 0.5 * Math.sin(ph * 0.7))
+        const gt = this.ghosts[g].so.getTransform()
+        gt.setLocalPosition(this.ghostPos)
+        gt.setLocalScale(this.ghostScale)
       }
       this.holderPos.x = this.holderBase.x
       this.holderPos.y = this.holderBase.y + 0.6 * Math.sin(t * 1.2) // gentle float

@@ -444,6 +444,9 @@ export class WPController extends BaseScriptComponent {
     const asrStopped = this.stopAsr()
     this.pendingAudio = this.stopMic()
     this.play("stop")
+    // new dream on its way: the previous one makes room right away
+    const removed = this.patches.clearAll()
+    if (removed > 0) print(TAG + " removed previous dream (" + removed + ")")
     this.pendingDefault = transcript.length === 0
     this.pendingPrompt = this.pendingDefault ? DEFAULT_PROMPT : transcript
     print(TAG + " prompt: \"" + this.pendingPrompt + "\"" + (this.pendingDefault ? " (default, no speech)" : ""))
