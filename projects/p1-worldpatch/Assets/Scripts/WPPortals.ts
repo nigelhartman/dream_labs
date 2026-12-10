@@ -48,6 +48,7 @@ export interface Design {
   ky: number
   depthCm: number
   prompt: string
+  ambient?: AudioTrackAsset // server TangoFlux loop, arrives a few seconds after the splat
 }
 
 export class Portal {

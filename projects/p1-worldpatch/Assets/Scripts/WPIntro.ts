@@ -11,6 +11,16 @@
 
 import {Sprite, makeText} from "./WPSpriteKit"
 
+// requireAsset needs literal paths (compile-time bundling) - never pass a variable
+const T_RING: Texture = requireAsset("../Intro/intro_portal_ring.png") as Texture
+const T_GLOW: Texture = requireAsset("../Intro/intro_glow.png") as Texture
+const T_STAR: Texture = requireAsset("../Intro/intro_star.png") as Texture
+const T_C1: Texture = requireAsset("../Intro/intro_cloud1.png") as Texture
+const T_C2: Texture = requireAsset("../Intro/intro_cloud2.png") as Texture
+const T_C3: Texture = requireAsset("../Intro/intro_cloud3.png") as Texture
+const T_TITLE: Texture = requireAsset("../Intro/intro_title.png") as Texture
+const T_VOICE: AudioTrackAsset = requireAsset("../Intro/intro_voice.wav") as AudioTrackAsset
+
 // ---- voice beats (seconds into intro_voice.wav, 28.7 s) - regenerate with scripts/gen-intro-voice.sh
 const B_REVEAL = 2.0 // "Here, you can remix the reality around you."
 const B_WALK = 5.61 // "Look at any place, and simply say: I dream of..."
@@ -23,7 +33,7 @@ const B_END = 28.65
 const END_HOLD = 0.9 // keep the instruction a moment after the voice ends
 const SKIP_FADE = 0.5
 
-const DIST_CM = 130 // diorama distance in front of the user
+const DIST_CM = 165 // diorama distance in front of the user
 const DROP_CM = 28 // diorama ground below eye level
 
 // ---- palette: column = colour * 4 + shade (shade 0 = lit top .. 3 = darkest side)
@@ -224,7 +234,7 @@ export class DreamIntro {
   private clouds: Sprite[] = []
   private cloudBase: number[] = [] // x, y, z, size per cloud
   private star: Sprite
-  private title: Text
+  private title: Sprite
   private subtitle: Text
   private titleT: Transform
   private bubble: SceneObject
@@ -330,17 +340,17 @@ export class DreamIntro {
   private animTitle(t: number, m: number): void {
     // title pops at 0.15 s, floats up + fades after the clouds blow away
     const pop = easeOutBack(ramp(t, 0.15, 0.85))
-    const out = easeInOut(ramp(t, B_REVEAL + 0.6, B_REVEAL + 2.0))
+    const out = easeInOut(ramp(t, B_REVEAL + 1.4, B_REVEAL + 2.8))
     const a = clamp01(pop) * (1 - out) * m
     this.tmpS.x = pop
     this.tmpS.y = pop
     this.tmpS.z = 1
     this.titleT.setLocalScale(this.tmpS)
     this.tmp.x = 0
-    this.tmp.y = 42 + out * 14 + Math.sin(t * 1.4) * 0.6
+    this.tmp.y = 27 + out * 10 + Math.sin(t * 1.4) * 0.6
     this.tmp.z = 18
     this.titleT.setLocalPosition(this.tmp)
-    this.setTextAlpha(this.title, a)
+    this.title.setAlpha(a)
     this.setTextAlpha(this.subtitle, a * ramp(t, 0.6, 1.1))
     // star twinkle beside the title
     const tw = 0.75 + 0.25 * Math.sin(t * 7)
@@ -597,7 +607,7 @@ export class DreamIntro {
 
     // voice
     try {
-      const track = requireAsset("../Intro/intro_voice.wav") as AudioTrackAsset
+      const track = T_VOICE
       this.audio = this.root.createComponent("Component.AudioComponent") as AudioComponent
       this.audio.audioTrack = track
       this.audio.playbackMode = Audio.PlaybackMode.LowPower
@@ -748,9 +758,9 @@ export class DreamIntro {
     addGrow("Fountain", fountain, PX + 6.8, PZ - 4.5, 0.95)
 
     // --- portal ring on the ground around the person
-    const ringTex = tex("../Intro/intro_portal_ring.png")
-    const glowTex = tex("../Intro/intro_glow.png")
-    const starTex = tex("../Intro/intro_star.png")
+    const ringTex = T_RING
+    const glowTex = T_GLOW
+    const starTex = T_STAR
     this.portalGlow = new Sprite(this.diorama, "PortalGlow", glowTex, 1, new vec4(0.75, 0.55, 1, 0), 0)
     this.portalGlow.so.getTransform().setLocalPosition(new vec3(PX, 1.3, PZ))
     this.portalGlow.so.getTransform().setLocalRotation(quat.fromEulerAngles(-Math.PI * 0.5, 0, 0))
@@ -763,9 +773,9 @@ export class DreamIntro {
     this.bubble = sObj("Bubble", this.diorama)
     this.bubble.getTransform().setLocalPosition(new vec3(PX, 17, PZ + 2))
     this.bubbleBg = new Sprite(this.bubble, "BubbleBg", glowTex, 1, new vec4(0.12, 0.12, 0.3, 0), 0)
-    this.bubbleBg.so.getTransform().setLocalScale(new vec3(44, 14, 1))
+    this.bubbleBg.so.getTransform().setLocalScale(new vec3(66, 22, 1))
     this.bubbleBg.visual.setRenderOrder(30)
-    this.bubbleText = makeText(this.bubble, "BubbleText", 40, new vec4(0.97, 0.92, 0.85, 1), Rect.create(-19, 19, -4, 4), 0.3)
+    this.bubbleText = makeText(this.bubble, "BubbleText", 64, new vec4(0.97, 0.92, 0.85, 1), Rect.create(-30, 30, -6, 6), 0.3)
     this.bubbleText.text = "“I dream of a flower park\nin front of this building”"
     this.bubbleText.depthTest = false
     this.bubbleText.setRenderOrder(31)
@@ -774,29 +784,29 @@ export class DreamIntro {
     // --- title + clouds + star
     const titleSo = sObj("Title", this.root)
     this.titleT = titleSo.getTransform()
-    this.title = makeText(titleSo, "TitleText", 150, new vec4(0.97, 0.92, 0.85, 1), Rect.create(-45, 45, -6, 8), 0.5)
-    this.title.text = "Dream Labs"
-    this.title.depthTest = false
-    this.title.setRenderOrder(41)
-    this.subtitle = makeText(titleSo, "Subtitle", 56, new vec4(0.82, 0.74, 0.95, 1), Rect.create(-30, 30, -2.5, 2.5), 0.5)
+    // banner-style title image (Futura, cream + violet glow): Text at this size did not render
+    this.title = new Sprite(titleSo, "TitleImg", T_TITLE, 1, new vec4(1, 1, 1, 0), 0.5)
+    this.title.so.getTransform().setLocalScale(new vec3(64, 20, 1))
+    this.title.visual.setRenderOrder(41)
+    this.subtitle = makeText(titleSo, "Subtitle", 60, new vec4(0.86, 0.78, 0.98, 1), Rect.create(-40, 40, -4, 4), 0.5)
     this.subtitle.text = "Remixing Reality"
     this.subtitle.depthTest = false
     this.subtitle.setRenderOrder(41)
-    this.subtitle.getSceneObject().getTransform().setLocalPosition(new vec3(0, -9, 0.5))
+    this.subtitle.getSceneObject().getTransform().setLocalPosition(new vec3(0, -12, 0.5))
     this.star = new Sprite(titleSo, "Star", starTex, 7, new vec4(1, 1, 1, 0), 0.8)
     this.star.so.getTransform().setLocalPosition(new vec3(33, 8, 0.8))
     this.star.visual.setRenderOrder(42)
-    const cloudTex = [tex("../Intro/intro_cloud1.png"), tex("../Intro/intro_cloud2.png"), tex("../Intro/intro_cloud3.png")]
+    const cloudTex = [T_C1, T_C2, T_C3]
     // x, y, z, size  (around the title, some in front, some behind)
     this.cloudBase = [
-      -34, 34, 14, 34,
-      30, 33, 12, 38,
-      -18, 52, 10, 30,
-      22, 54, 11, 28,
-      -42, 46, 20, 24,
-      40, 46, 21, 26,
-      -12, 30, 24, 26,
-      14, 31, 25, 24
+      -34, 20, 14, 34,
+      30, 19, 12, 38,
+      -18, 38, 10, 30,
+      22, 40, 11, 28,
+      -42, 32, 20, 24,
+      40, 32, 21, 26,
+      -12, 14, 24, 26,
+      14, 15, 25, 24
     ]
     for (let k = 0; k < N_CLOUD; k++) {
       const c = new Sprite(this.root, "Cloud" + k, cloudTex[k % 3], 1, new vec4(1, 1, 1, 0), 0)
@@ -815,12 +825,12 @@ export class DreamIntro {
     this.turnText.text = "Now it's your turn"
     this.turnText.depthTest = false
     this.turnText.setRenderOrder(45)
-    this.sayText = makeText(txtSo, "Say", 52, new vec4(0.85, 0.78, 0.98, 1), Rect.create(-36, 36, -8, 4), 0.3)
+    this.sayText = makeText(txtSo, "Say", 64, new vec4(0.9, 0.84, 1, 1), Rect.create(-50, 50, -10, 5), 0.3)
     this.sayText.text = "Say “I dream of …” and describe your change,\nthen look up for the photo"
     this.sayText.depthTest = false
     this.sayText.setRenderOrder(45)
     this.sayText.getSceneObject().getTransform().setLocalPosition(new vec3(0, -10, 0.3))
-    this.hint = makeText(this.root, "SkipHint", 34, new vec4(0.85, 0.8, 0.95, 1), Rect.create(-25, 25, -1.5, 1.5), 0)
+    this.hint = makeText(this.root, "SkipHint", 48, new vec4(0.9, 0.85, 1, 1), Rect.create(-35, 35, -2.5, 2.5), 0)
     this.hint.text = "say “skip” to skip"
     this.hint.depthTest = false
     this.hint.setRenderOrder(45)

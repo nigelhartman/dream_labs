@@ -4,6 +4,7 @@
 
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
+import {DreamIntro} from "./WPIntro"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
 import {PatchClient, PatchResponse, buildMultipart} from "./WPPatchClient"
 import {CapturePose, WPSplatPatches} from "./WPSplatPatches"
@@ -21,6 +22,7 @@ const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") 
 const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
 const MUSIC_VOL_TUTORIAL = 0.32
 const MUSIC_VOL_BACKGROUND = 0.07
+const AMBIENT_VOL = 0.55 // dream soundscape when standing inside its portal
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
@@ -112,6 +114,9 @@ export class WPController extends BaseScriptComponent {
   private asr: AsrModule = require("LensStudio:AsrModule")
   private cameraModule: CameraModule = require("LensStudio:CameraModule")
   private internet: InternetModule = require("LensStudio:InternetModule")
+  private remoteMedia: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
+  private intro: DreamIntro = null
+  private liveLevel = 0
   private client: PatchClient
   private isEditor = global.deviceInfoSystem.isEditor()
 
@@ -219,6 +224,7 @@ export class WPController extends BaseScriptComponent {
       }
     })
     this.fx = new DreamFx(this.sceneObject)
+    if (this.camTex) this.fx.setCameraTexture(this.camTex)
     this.portals = new Portals(this.sceneObject)
     this.portals.applyVis = (p) => {
       if (p.patch) this.patches.setVisibility(p.patch, p.vis)
@@ -231,6 +237,11 @@ export class WPController extends BaseScriptComponent {
       this.guard("debug", () => this.updateDebug())
       this.guard("mic", () => this.pumpMic())
       this.guard("music", () => this.updateMusic())
+      this.guard("intro", () => {
+        if (this.intro && this.intro.playing) this.intro.update()
+        if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
+      })
+      this.guard("ambient", () => this.updateAmbient())
     })
     if (this.micTrack) {
       try {
@@ -280,8 +291,8 @@ export class WPController extends BaseScriptComponent {
 
   /** Busy = a dream is being captured / generated: the server keeps quiet meanwhile. */
   private liveBusy(): boolean {
-    // also while the tutorial talks: its own "I dream of" must not wake us through the mic
-    return this.tutorialOn || this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
+    // during the intro the server runs in mode=tutorial: no wake, only "skip"
+    return this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
   }
 
   /** Called every frame: sends ~0.5 s PCM chunks, one request at a time. */
@@ -317,6 +328,7 @@ export class WPController extends BaseScriptComponent {
       [
         {name: "live_session", value: this.liveSession},
         {name: "busy", value: this.liveBusy() ? "1" : "0"},
+        {name: "mode", value: this.tutorialOn ? "tutorial" : "normal"},
         {name: "seq", value: String(this.liveSeq++)}
       ],
       [{name: "audio", filename: "chunk.pcm", contentType: "application/octet-stream", data: pcm}]
@@ -334,6 +346,14 @@ export class WPController extends BaseScriptComponent {
 
   private onLive(j: {state: string; partial: string; event: string; text: string}): void {
     if (this.liveBusy()) return
+    if (this.tutorialOn) {
+      if (j.event === "skip") {
+        print(TAG + " live: skip intro")
+        this.play("press")
+        this.stopTutorial()
+      }
+      return
+    }
     if (j.event === "wake") {
       print(TAG + " live: wake")
       this.liveWakeT = getTime()
@@ -346,12 +366,13 @@ export class WPController extends BaseScriptComponent {
       this.ensureCamera()
       this.capPath = ""
       this.framesAtPress1 = this.frameCount
-      this.fx.caption(this.camTr, "\u2728 I\u2019m listening\u2026 describe your dream")
+      this.fx.hideCaption()
+      this.fx.showListening(this.camTr, "", this.liveLevel)
       return
     }
     if (this.phase === Phase.Listening && j.state === "dream" && j.partial) {
       this.partial = j.partial
-      this.fx.caption(this.camTr, "\u2728 \u201c" + j.partial + "\u201d")
+      this.fx.showListening(this.camTr, j.partial, this.liveLevel)
     }
     if (j.event === "dream" && this.phase === Phase.Listening) {
       const t = (j.text || "").trim()
@@ -364,6 +385,7 @@ export class WPController extends BaseScriptComponent {
       this.framesAtPress2 = this.frameCount
       this.pendingAudio = null
       this.play("stop")
+      this.fx.hideListening()
       this.guard("prompt", () => this.beginDream(t, Promise.resolve()))
       return
     }
@@ -374,6 +396,7 @@ export class WPController extends BaseScriptComponent {
     print(TAG + " live: nothing understood after wake")
     this.phase = Phase.Idle
     this.play("error")
+    this.fx.hideListening()
     this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 say \u201cI dream of \u2026\u201d and your dream", 4)
   }
 
@@ -410,31 +433,33 @@ export class WPController extends BaseScriptComponent {
   private playTutorial(): void {
     if (this.phase !== Phase.Idle) return
     this.tutorialOn = true
-    this.play("tutorial")
-    // captions roughly in sync with the ElevenLabs voice (~25.7 s; re-time if scripts/gen-tutorial-voice.sh changes)
-    const lines: [number, string, number][] = [
-      [0, "Welcome to Dream Labs", 3.7],
-      [3.7, "Look at any place and say\n\u201cI dream of \u2026\u201d", 6.3],
-      [10, "When you stop talking,\nhold still for 5 seconds", 5.5],
-      [15.5, "Step out of the glowing circle to leave it,\nstep back in to return", 6.2],
-      [21.7, "Pinch and drag to flip\nthrough your dreams", 4]
-    ]
-    for (const [t, text, d] of lines) {
-      this.after(t, () => {
-        if (this.tutorialOn && this.phase === Phase.Idle) this.fx.caption(this.camTr, text, d)
-      })
+    try {
+      this.intro = new DreamIntro(this.sceneObject)
+      this.intro.play(this.camTr, () => this.endTutorial())
+    } catch (e) {
+      print(TAG + " intro failed, falling back to voice: " + e)
+      this.intro = null
+      this.play("tutorial")
+      this.after(26.5, () => this.endTutorial())
     }
-    this.after(26.5, () => (this.tutorialOn = false))
+    this.fx.caption(this.camTr, "Say \u201cskip\u201d to skip the intro", 4)
+  }
+
+  private endTutorial(): void {
+    if (!this.tutorialOn) return
+    this.tutorialOn = false
+    print(TAG + " intro done -> say \u201cI dream of \u2026\u201d")
   }
 
   private stopTutorial(): void {
     if (!this.tutorialOn) return
-    this.tutorialOn = false
     const a = this.sfx["tutorial"]
     try {
       if (a && a.isPlaying()) a.stop(true)
     } catch (e) {}
     this.fx.hideCaption()
+    if (this.intro && this.intro.playing) this.intro.skip() // dream-fade, then onDone -> endTutorial
+    else this.tutorialOn = false
   }
 
   /** Editor-only: press, wait 3 s, press again (same path as a click). Re-armed after each Done/Error. */
@@ -604,6 +629,10 @@ export class WPController extends BaseScriptComponent {
     if (this.liveOn) {
       this.liveQueue.push(this.micBuf.slice(0, got))
       this.liveSamples += got
+      let lq = 0
+      for (let i = 0; i < got; i++) lq += this.micBuf[i] * this.micBuf[i]
+      const lv = Math.min(1, Math.sqrt(lq / got) * 12)
+      this.liveLevel += (lv - this.liveLevel) * (lv > this.liveLevel ? 0.6 : 0.15)
       this.pumpLive()
       return
     }
@@ -883,6 +912,7 @@ export class WPController extends BaseScriptComponent {
         this.camTex = this.cameraModule.requestCamera(req2)
       }
       this.camProvider = this.camTex.control as CameraTextureProvider
+      if (this.fx) this.fx.setCameraTexture(this.camTex)
       this.camProvider.onNewFrame.add(() => this.onCameraFrame())
       print(TAG + " camera requested (" + this.camName(this.camId) + ")")
     } catch (e) {
@@ -1344,7 +1374,9 @@ export class WPController extends BaseScriptComponent {
       const pt = cap.portal
       if (pt.patch) this.patches.removePatch(pt.patch)
       pt.patch = patch
-      pt.addDesign({asset, kx, ky, depthCm, prompt: json.prompt || cap.prompt})
+      const design = {asset, kx, ky, depthCm, prompt: json.prompt || cap.prompt, ambient: null as AudioTrackAsset}
+      pt.addDesign(design)
+      if (json.ambient_wav_url) this.fetchAmbient(json.ambient_wav_url, design)
       this.patches.setVisibility(patch, pt.vis)
       print(TAG + " portal #" + pt.id + " now has " + pt.designs.length + " design(s)")
     }
@@ -1390,6 +1422,67 @@ export class WPController extends BaseScriptComponent {
         this.after(6.0, () => this.portals.onSwipe(p, 1))
       }
     }
+  }
+
+  // ---------------------------------------------------------------- per-dream ambient sound (server TangoFlux)
+
+  private ambAudio: AudioComponent = null
+  private ambTrack: AudioTrackAsset = null
+  private ambVol = 0
+
+  /** Polls the server until the dream's ambient loop exists (7-12 s after /patch), then attaches it to the design. */
+  private fetchAmbient(path: string, design: {ambient: AudioTrackAsset; prompt: string}, tries = 0): void {
+    if (tries > 12) {
+      print(TAG + " ambient: gave up on " + path)
+      return
+    }
+    const url = this.client.resolve(path) + (path.indexOf("?") >= 0 ? "&" : "?") + "key=" + WORLDPATCH_KEY
+    this.after(tries === 0 ? 6 : 3, () => {
+      try {
+        const res = this.internet.makeResourceFromUrl(url)
+        this.remoteMedia.loadResourceAsAudioTrackAsset(
+          res,
+          (track) => {
+            design.ambient = track
+            print(TAG + " ambient ready for \"" + design.prompt + "\" (try " + (tries + 1) + ")")
+          },
+          () => this.fetchAmbient(path, design, tries + 1)
+        )
+      } catch (e) {
+        print(TAG + " ambient load error: " + e)
+      }
+    })
+  }
+
+  /** Every frame: the ambient of the dream you're standing in, volume following its fade. */
+  private updateAmbient(): void {
+    if (!this.portals) return
+    let best: Portal = null
+    for (const p of this.portals.list) if (p.vis > 0.02 && p.current >= 0 && p.designs[p.current].ambient && (!best || p.vis > best.vis)) best = p
+    const track = best ? best.designs[best.current].ambient : null
+    const target = best ? best.vis * AMBIENT_VOL : 0
+    if (!this.ambAudio) {
+      if (!track) return
+      const so = global.scene.createSceneObject("WP_Ambient")
+      so.setParent(this.sceneObject)
+      this.ambAudio = so.createComponent("Component.AudioComponent") as AudioComponent
+      this.ambAudio.playbackMode = Audio.PlaybackMode.LowPower
+    }
+    if (track && track !== this.ambTrack) {
+      try {
+        if (this.ambAudio.isPlaying()) this.ambAudio.stop(false)
+        this.ambAudio.audioTrack = track
+        this.ambAudio.volume = 0
+        this.ambVol = 0
+        this.ambAudio.play(-1)
+        this.ambTrack = track
+      } catch (e) {
+        print(TAG + " ambient play failed: " + e)
+        this.ambTrack = track
+      }
+    }
+    this.ambVol += (target - this.ambVol) * Math.min(1, getDeltaTime() * 2)
+    if (Math.abs(this.ambAudio.volume - this.ambVol) > 0.003) this.ambAudio.volume = this.ambVol
   }
 
   /** Downloads an image with the API key header and decodes it to a texture. */
