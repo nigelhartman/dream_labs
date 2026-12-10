@@ -180,8 +180,10 @@ export class WPController extends BaseScriptComponent {
     const finder = WorldCameraFinderProvider.getInstance()
     this.camTr = finder.getTransform()
     this.renderCam = finder.getComponent()
-    this.wrist.onPress.add((src) => this.onPress("wrist/" + src))
-    this.wrist.onLongPress.add(() => this.clearAll())
+    // Push-to-talk on the wrist: hold = listen, release = dream. A quick tap without words clears.
+    this.wrist.onDown.add((src) => this.onWristDown(src))
+    this.wrist.onUp.add((held) => this.onWristUp(held))
+    this.card.getSceneObject().enabled = false // no floating window: wrist + head-locked caption only
     this.card.onDream.add((src) => this.onPress("dock/" + src))
     this.card.onRetry.add(() => this.retry())
     if (this.isEditor && this.autoTestInEditor) {
@@ -245,6 +247,29 @@ export class WPController extends BaseScriptComponent {
     }
   }
 
+  private onWristDown(src: string): void {
+    print(TAG + " wrist down via " + src + " in phase " + Phase[this.phase])
+    if (this.phase === Phase.Idle || this.phase === Phase.Done || this.phase === Phase.Error) this.startListening()
+    else this.play("press") // busy
+  }
+
+  private onWristUp(held: number): void {
+    print(TAG + " wrist up after " + held.toFixed(2) + " s in phase " + Phase[this.phase])
+    if (this.phase !== Phase.Listening) return
+    if (held < 0.35 && this.currentTranscript().length === 0) {
+      // quick tap: cancel listening and clear the current dream
+      this.flowId++
+      this.stopAsr()
+      this.stopMic()
+      this.phase = Phase.Idle
+      this.wrist.setState(WristState.Idle)
+      this.clearAll()
+      this.fx.caption(this.camTr, "Hold the wrist button and speak your dream", 2.5)
+      return
+    }
+    this.stopListening()
+  }
+
   private clearAll(): void {
     const n = this.patches.clearAll()
     if (this.fx) this.fx.clear()
@@ -265,6 +290,7 @@ export class WPController extends BaseScriptComponent {
     this.play("press")
     this.wrist.setState(WristState.Listening)
     this.card.showListening()
+    this.fx.caption(this.camTr, "Listening… speak your dream")
     this.card.setDockLabel("Stop")
     this.ensureCamera() // warm the camera so a frame is ready 1 s after press #2
     this.capPath = ""
@@ -290,6 +316,7 @@ export class WPController extends BaseScriptComponent {
           this.partial = e.text.trim()
         }
         this.card.setTranscript(this.currentTranscript())
+        this.fx.caption(this.camTr, "\u201c" + this.currentTranscript() + "\u201d")
       })
       options.onTranscriptionErrorEvent.add((code) => {
         print(TAG + " ASR error code " + code)
@@ -418,6 +445,7 @@ export class WPController extends BaseScriptComponent {
     this.wrist.setState(WristState.Busy)
     this.card.showPrompt(this.pendingPrompt, this.pendingDefault)
     this.card.setDockLabel("…")
+    this.fx.caption(this.camTr, this.pendingDefault ? "No words heard \u2014 dreaming a jungle" : "\u201c" + this.pendingPrompt + "\u201d")
     this.runCapture(this.flowId, asrStopped)
   }
 
@@ -729,6 +757,7 @@ export class WPController extends BaseScriptComponent {
     cleanup?: () => void
   ): void {
     const myFlow = this.flowId
+    this.fx.hideCaption()
     if (snap) {
       this.card.setThumbnail(snap)
       this.fx.showPhoto(snap, pose, h / Math.max(1, w))
@@ -923,6 +952,7 @@ export class WPController extends BaseScriptComponent {
     if (this.fx) {
       this.fx.cancelCountdown()
       this.fx.clear()
+      this.fx.caption(this.camTr, "Dream failed: " + msg.substring(0, 90), 6)
     }
     print(TAG + " ERROR " + msg)
     this.phase = Phase.Error

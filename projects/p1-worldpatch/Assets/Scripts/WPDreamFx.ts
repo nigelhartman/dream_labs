@@ -97,6 +97,40 @@ export class DreamFx {
     }
   }
 
+  // ------------------------------------------------------------------ caption (head-locked status line)
+  private cap: SceneObject = null
+  private capText: Text
+  private capCam: Transform = null
+  private capUntil = -1
+
+  /** Small head-locked line below the view centre. secs > 0: hides after that many seconds. */
+  caption(cam: Transform, text: string, secs: number = 0): void {
+    if (!this.cap) {
+      this.cap = global.scene.createSceneObject("Caption")
+      this.cap.setParent(this.root)
+      this.capText = makeText(this.cap, "CaptionText", 46, new vec4(0.85, 0.93, 1, 1), Rect.create(-22, 22, -3, 3), 0)
+      this.capText.depthTest = false
+    }
+    this.capCam = cam
+    this.capText.text = text
+    this.cap.enabled = true
+    this.capUntil = secs > 0 ? getTime() + secs : -1
+    this.placeCaption()
+  }
+
+  hideCaption(): void {
+    if (this.cap) this.cap.enabled = false
+    this.capUntil = -1
+  }
+
+  private placeCaption(): void {
+    if (!this.cap || !this.capCam) return
+    const p = this.capCam.getWorldPosition()
+    const t = this.cap.getTransform()
+    t.setWorldPosition(p.sub(this.capCam.forward.uniformScale(60)).sub(this.capCam.up.uniformScale(15)))
+    t.setWorldRotation(this.capCam.getWorldRotation())
+  }
+
   // ------------------------------------------------------------------ countdown
 
   /** Head-locked 3-2-1 ring; resolves after `seconds`. */
@@ -374,6 +408,10 @@ export class DreamFx {
   update(): void {
     const now = getTime()
     this.updateCountdown(now)
+    if (this.cap && this.cap.enabled) {
+      if (this.capUntil > 0 && now > this.capUntil) this.hideCaption()
+      else this.placeCaption()
+    }
     if (this.mode === Mode.Off || !this.mb) return
     this.frame++
     const t = now - this.t0

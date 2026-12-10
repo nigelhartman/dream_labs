@@ -50,6 +50,10 @@ export class WPWristButton extends BaseScriptComponent {
 
   /** Short press (release before LONG_PRESS_S). Payload = input source ("Mouse", "RightHand", ...). */
   readonly onPress = new Event<string>()
+  /** Finger/pinch went down on the button (push-to-talk start). */
+  readonly onDown = new Event<string>()
+  /** Finger/pinch released (or tracking lost) after onDown. Payload = seconds held. */
+  readonly onUp = new Event<number>()
   /** Held for LONG_PRESS_S. */
   readonly onLongPress = new Event<void>()
 
@@ -112,17 +116,21 @@ export class WPWristButton extends BaseScriptComponent {
     this.interactable.onTriggerStart.add((e) => {
       print("[WP] wrist trigger start via " + srcName(e))
       this.pressT0 = getTime()
-      this.longFired = false
+      this.longFired = true // push-to-talk: no long-press action
       this.popT = 0.18
+      this.onDown.invoke(srcName(e))
     })
     // Release on the button OR slightly off it (small wrist target: pinch/mouse release often drifts) = press.
-    const release = (e: InteractorEvent) => {
-      if (this.pressT0 >= 0 && !this.longFired) this.onPress.invoke(srcName(e))
+    const release = () => {
+      if (this.pressT0 < 0) return
+      const held = getTime() - this.pressT0
       this.pressT0 = -1
+      this.popT = 0.18
+      this.onUp.invoke(held)
     }
     this.interactable.onTriggerEnd.add(release)
     this.interactable.onTriggerEndOutside.add(release)
-    this.interactable.onTriggerCanceled.add(() => (this.pressT0 = -1))
+    this.interactable.onTriggerCanceled.add(release) // lost the finger/pinch: treat as release
     this.setState(WristState.Idle)
   }
 
@@ -143,7 +151,12 @@ export class WPWristButton extends BaseScriptComponent {
     if (v === this.visible) return
     this.visible = v
     this.visualRoot.enabled = v
-    if (!v) this.pressT0 = -1
+    if (!v && this.pressT0 >= 0) {
+      // hand left tracking while held: end the push-to-talk
+      const held = getTime() - this.pressT0
+      this.pressT0 = -1
+      this.onUp.invoke(held)
+    }
   }
 
   private onUpdate(): void {
