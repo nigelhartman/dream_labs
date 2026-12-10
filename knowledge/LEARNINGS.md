@@ -262,3 +262,14 @@ Template:
 - Check first: `RunAndCollectLogsTool mode:tail` and grep for `press` / `Lens has been reset`. When every preview resets at the same moment, the editor triggered it (scene/asset/save activity), not your input wiring.
 - SIK wiring that works for both mouse and hands: create the Collider and the Interactable in onAwake, and subscribe to events in OnStartEvent. For UIKit Buttons use `onTriggerUp`. For a small wrist Interactable, accept both `onTriggerEnd` and `onTriggerEndOutside` as a press, because the pinch or mouse release often drifts off the target.
 - Log the input source on every press (`InteractorInputType[e.interactor.inputType]`, e.g. `[WP] press via dock/Mouse`). An auto-test that calls the handler directly does not prove that clicks are wired.
+
+### "No camera frames arrived" on device (WorldPatch v1, Thu 10 Dec 12:27)
+- **Problem:** in Preview, camera frames arrive (Default_Color, 91 frames/3 s). On the glasses: 0 frames.
+- **Suspected causes:**
+  1. Internet + camera + mic in one lens without **Extended Permissions** (SPECS app). The camera is then silently blocked.
+  2. Device code requested `Right_Color` and only at the first tap.
+- **Fix (v1.2):**
+  - Request the camera at lens start.
+  - Use `Default_Color`; if 0 frames after 3 s, switch to the other camera id.
+  - The error text tells the user to turn on Extended Permissions.
+- **Not verified on device yet:** check that the log shows `[WP] camera frames after 3 s: N`.
