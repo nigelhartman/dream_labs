@@ -1641,15 +1641,14 @@
   Enabled: true
   ScriptAsset: !<reference> 8970a9ed-ebb3-40c2-9882-0c27113ffeef
   ScriptInputsDefault:
-    towardViewerCm: true
     editorFallback: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
       diameter: 5.950000
-      towardViewerCm: 2.500000
-      upCm: 1.500000
+      towardViewerCm: 0.800000
+      upCm: 0.500000
       editorFallback: true
   ScriptTypes:
     "":

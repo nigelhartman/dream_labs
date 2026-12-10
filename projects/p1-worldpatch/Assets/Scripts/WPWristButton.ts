@@ -233,7 +233,8 @@ export class WPWristButton extends BaseScriptComponent {
       const across = h.indexKnuckle.position.sub(h.pinkyKnuckle.position).normalize() // pinky -> index
       const back = across.cross(fwd).normalize() // back-of-hand normal (left hand)
       const facing = back.dot(camPos.sub(wrist).normalize())
-      const show = this.visible ? facing > 0.3 : facing > 0.5 // hysteresis
+      // only when the wrist is really turned towards the face (~<35 deg to show, hide beyond ~45 deg)
+      const show = this.visible ? facing > 0.7 : facing > 0.82
       if (show) {
         const up = back.cross(fwd).normalize() // 12 o'clock; 3 o'clock (crown) points to the fingers
         const target = quat.lookAt(back, up)

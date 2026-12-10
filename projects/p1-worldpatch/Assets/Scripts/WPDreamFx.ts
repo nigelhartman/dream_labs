@@ -10,6 +10,7 @@ import {CapturePose} from "./WPSplatPatches"
 import {makeText, SpriteTextures} from "./WPSpriteKit"
 
 const SPRITE_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
+const GHOST_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Ghost.mat") as Material // opacity mask: soft fade to the edges
 
 const N = 50 // tiles per side for the flight (device: 100x100 cost 105 ms/frame = ~10 fps; 50x50 is ~4x cheaper)
 const PHOTO_W = 46 // cm, photo width
@@ -318,7 +319,7 @@ export class DreamFx {
       so.getTransform().setLocalScale(new vec3(GHOST_INSET, GHOST_INSET, GHOST_INSET))
       const v = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
       v.mesh = this.waveVis.mesh
-      const m = SPRITE_MAT.clone()
+      const m = GHOST_MAT.clone()
       m.mainPass.baseTex = tex
       m.mainPass.baseColor = new vec4(DREAM_BLUE[0], DREAM_BLUE[1], DREAM_BLUE[2], 0.28)
       m.mainPass.depthTest = true
@@ -346,7 +347,7 @@ export class DreamFx {
     this.mat.mainPass.baseColor = this.tint
     for (const g of this.ghosts) {
       const c = g.mat.mainPass.baseColor
-      c.w = 0.28 * ghost
+      c.w = 0.36 * ghost
       g.mat.mainPass.baseColor = c
     }
   }

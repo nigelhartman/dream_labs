@@ -440,22 +440,42 @@ export class WPController extends BaseScriptComponent {
   private stopListening(): void {
     this.tPress2 = getTime()
     this.framesAtPress2 = this.frameCount
-    const transcript = this.currentTranscript()
     const asrStopped = this.stopAsr()
     this.pendingAudio = this.stopMic()
     this.play("stop")
-    // new dream on its way: the previous one makes room right away
-    const removed = this.patches.clearAll()
-    if (removed > 0) print(TAG + " removed previous dream (" + removed + ")")
-    this.pendingDefault = transcript.length === 0
-    this.pendingPrompt = this.pendingDefault ? DEFAULT_PROMPT : transcript
-    print(TAG + " prompt: \"" + this.pendingPrompt + "\"" + (this.pendingDefault ? " (default, no speech)" : ""))
-    this.phase = Phase.WaitingCapture
-    this.wrist.setState(WristState.Busy)
-    this.card.showPrompt(this.pendingPrompt, this.pendingDefault)
-    this.card.setDockLabel("…")
-    this.fx.caption(this.camTr, this.pendingDefault ? "No words heard \u2014 dreaming a jungle" : "\u201c" + this.pendingPrompt + "\u201d")
-    this.runCapture(this.flowId, asrStopped)
+    const flow = this.flowId
+    const go = () => {
+      if (flow !== this.flowId) return
+      let transcript = this.currentTranscript()
+      if (transcript.length < 2 && this.isEditor && this.autoTestInEditor) transcript = DEFAULT_PROMPT // Preview test has no speech
+      if (transcript.length < 2) {
+        // nothing understood: don't dream anything, keep the current dream, ask again
+        print(TAG + " no words understood -> try again")
+        this.phase = Phase.Error
+        this.wrist.setState(WristState.Error)
+        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
+        return
+      }
+      // new dream on its way: the previous one makes room right away
+      const removed = this.patches.clearAll()
+      if (removed > 0) print(TAG + " removed previous dream (" + removed + ")")
+      this.pendingDefault = false
+      this.pendingPrompt = transcript
+      print(TAG + " prompt: \"" + this.pendingPrompt + "\"")
+      this.phase = Phase.WaitingCapture
+      this.wrist.setState(WristState.Busy)
+      this.card.showPrompt(this.pendingPrompt, false)
+      this.card.setDockLabel("\u2026")
+      this.fx.caption(this.camTr, "\u201c" + this.pendingPrompt + "\u201d")
+      this.runCapture(this.flowId, asrStopped)
+    }
+    if (this.currentTranscript().length >= 2) go()
+    else {
+      // the final ASR result can arrive just after release: wait for it briefly
+      this.phase = Phase.WaitingCapture
+      this.wrist.setState(WristState.Busy)
+      this.withTimeout(asrStopped, 1.5, "asr").catch(() => {}).then(() => go())
+    }
   }
 
   private stillWaiting(flow: number): boolean {
