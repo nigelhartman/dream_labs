@@ -11,14 +11,16 @@ import {makeText, SpriteTextures} from "./WPSpriteKit"
 
 const SPRITE_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
 
-const N = 50 // tiles per side
+const N = 100 // tiles per side (10k quads, 40k verts: fits UInt16 indices)
 const PHOTO_W = 46 // cm, photo width
 const PHOTO_D = 75 // cm in front of the capture pose
 const PHOTO_DROP = 6 // cm below eye line
-const FLOATS = 8 // position3 normal3 uv2
-const FLY_S = 1.25 // per-tile flight time
-const STAGGER_S = 0.55 // max start delay
-const SHRINK_S = 0.7 // tiles shrink after arrival
+const FLOATS = 5 // position3 uv2 (no normals: less to upload per frame)
+const FLY_S = 1.6 // per-tile flight time
+const STAGGER_S = 0.7 // start delay: a wave from the centre outward
+const SHRINK_S = 0.9 // tiles shrink after arrival
+const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
+const DREAM_BLUE = [0.62, 0.8, 1.0]
 const COUNT_R_OUT = 5.2
 const COUNT_R_IN = 4.4
 const SEGS = 72
@@ -39,8 +41,8 @@ enum Mode {
   Fly
 }
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+function easeInOutSine(t: number): number {
+  return -(Math.cos(Math.PI * t) - 1) / 2
 }
 
 export class DreamFx {
@@ -63,6 +65,14 @@ export class DreamFx {
   private aspect = 0.75
   private flyResolve: () => void = null
   private frame = 0
+  private ghosts: {so: SceneObject; mat: Material}[] = []
+  private tint = new vec4(1, 1, 1, 1)
+  private ghostPos = new vec3(0, 0, 0)
+  private holderPos = new vec3(0, 0, 0)
+  private holderBase = new vec3(0, 0, 0)
+  private perfAcc = 0
+  private perfN = 0
+  private radial: Float32Array = new Float32Array(N * N) // 0 centre .. 1 corner
   // countdown
   private cd: SceneObject = null
   private cdMb: MeshBuilder
@@ -76,7 +86,15 @@ export class DreamFx {
   constructor(parent: SceneObject) {
     this.root = global.scene.createSceneObject("DreamFx")
     this.root.setParent(parent)
-    for (let i = 0; i < N * N; i++) this.delay[i] = Math.random() * STAGGER_S
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const dx = (i + 0.5) / N - 0.5
+        const dy = (j + 0.5) / N - 0.5
+        const r = Math.min(1, Math.sqrt(dx * dx + dy * dy) / 0.7071)
+        this.radial[j * N + i] = r
+        this.delay[j * N + i] = STAGGER_S * (0.8 * r + 0.2 * Math.random())
+      }
+    }
   }
 
   // ------------------------------------------------------------------ countdown
@@ -207,6 +225,7 @@ export class DreamFx {
     ht.setWorldPosition(pose.position)
     ht.setWorldRotation(pose.rotation)
     ht.setWorldScale(vec3.one())
+    this.holderBase = ht.getLocalPosition()
 
     const w = PHOTO_W
     const h = PHOTO_W * this.aspect
@@ -221,7 +240,6 @@ export class DreamFx {
     }
     this.mb = new MeshBuilder([
       {name: "position", components: 3},
-      {name: "normal", components: 3},
       {name: "texture0", components: 2}
     ])
     this.mb.topology = MeshTopology.Triangles
@@ -244,12 +262,45 @@ export class DreamFx {
     this.mat.mainPass.depthTest = true
     this.mat.mainPass.depthWrite = false
     this.visual.mainMaterial = this.mat
+    // dreamy blur/glow: faint blue copies of the same mesh, slightly offset (no extra CPU: the mesh is shared)
+    this.ghosts = []
+    for (const g of GHOSTS) {
+      const so = global.scene.createSceneObject("Ghost")
+      so.setParent(this.holder)
+      so.getTransform().setLocalPosition(new vec3(g[0], g[1], -0.3))
+      const v = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+      v.mesh = this.visual.mesh
+      const m = SPRITE_MAT.clone()
+      m.mainPass.baseTex = tex
+      m.mainPass.baseColor = new vec4(DREAM_BLUE[0], DREAM_BLUE[1], DREAM_BLUE[2], 0.28)
+      m.mainPass.depthTest = true
+      m.mainPass.depthWrite = false
+      v.mainMaterial = m
+      this.ghosts.push({so, mat: m})
+    }
     this.mode = Mode.Appear
     this.t0 = getTime()
   }
 
   setTexture(tex: Texture): void {
-    if (this.mat && tex) this.mat.mainPass.baseTex = tex
+    if (!tex) return
+    if (this.mat) this.mat.mainPass.baseTex = tex
+    for (const g of this.ghosts) g.mat.mainPass.baseTex = tex
+  }
+
+  /** Main tint: dream blue (k=1) .. true colours (k=0); ghosts fade with `ghost`. */
+  private setLook(k: number, ghost: number): void {
+    if (!this.mat) return
+    this.tint.x = 1 + (DREAM_BLUE[0] - 1) * k
+    this.tint.y = 1 + (DREAM_BLUE[1] - 1) * k
+    this.tint.z = 1
+    this.tint.w = 1
+    this.mat.mainPass.baseColor = this.tint
+    for (const g of this.ghosts) {
+      const c = g.mat.mainPass.baseColor
+      c.w = 0.28 * ghost
+      g.mat.mainPass.baseColor = c
+    }
   }
 
   /**
@@ -284,11 +335,15 @@ export class DreamFx {
           this.hasTarget[q] = 0
         }
         // sideways arc so the flight reads as a swarm
-        this.bump[k] = (Math.random() - 0.5) * 30
-        this.bump[k + 1] = 6 + Math.random() * 18
-        this.bump[k + 2] = (Math.random() - 0.5) * 20
+        // gentle swirl: sideways around the centre plus a lift, varying smoothly over the image
+        const q2 = this.radial[q]
+        const ang = Math.atan2(this.start[k + 1] + PHOTO_DROP, this.start[k])
+        this.bump[k] = -Math.sin(ang) * (8 + 14 * q2) + (Math.random() - 0.5) * 4
+        this.bump[k + 1] = Math.cos(ang) * (8 + 14 * q2) + 6 + (Math.random() - 0.5) * 4
+        this.bump[k + 2] = (Math.random() - 0.5) * 6
       }
     }
+    if (this.holder) this.holder.getTransform().setLocalPosition(this.holderBase) // exact capture pose for the targets
     this.mode = Mode.Fly
     this.t0 = getTime()
     return new Promise<void>((resolve) => (this.flyResolve = resolve))
@@ -301,6 +356,7 @@ export class DreamFx {
     this.mb = null
     this.visual = null
     this.mat = null
+    this.ghosts = []
     this.mode = Mode.Off
     if (this.flyResolve) {
       const r = this.flyResolve
@@ -321,18 +377,36 @@ export class DreamFx {
     if (this.mode === Mode.Off || !this.mb) return
     this.frame++
     const t = now - this.t0
+    const p0 = Date.now()
     if (this.mode === Mode.Appear) {
-      const k = Math.min(1, t / 0.45)
+      const k = Math.min(1, t / 0.6)
       const s = 1 - Math.pow(1 - k, 3)
-      this.writeTiles(0, s)
+      this.writeTiles(t * 0.5, s)
+      this.setLook(k, k)
       if (k >= 1) {
         this.mode = Mode.Waves
         this.t0 = now
       }
     } else if (this.mode === Mode.Waves) {
-      if (this.frame % 2 === 0) return // ripple at half rate: plenty smooth, half the cost
-      this.writeTiles(t, 1)
+      // no vertex work while waiting: the blue blur copies drift in slow circles and breathe (GPU only)
+      this.setLook(0.85 + 0.15 * Math.sin(t * 1.6), 0.7 + 0.3 * Math.sin(t * 2.3))
+      for (let g = 0; g < this.ghosts.length; g++) {
+        const ph = t * (1.1 + 0.25 * g) + g * 1.57
+        const rad = 0.9 + 0.5 * Math.sin(t * 0.9 + g)
+        this.ghostPos.x = GHOSTS[g][0] + Math.cos(ph) * rad
+        this.ghostPos.y = GHOSTS[g][1] + Math.sin(ph) * rad
+        this.ghostPos.z = -0.3 - 0.6 * (0.5 + 0.5 * Math.sin(ph * 0.7))
+        this.ghosts[g].so.getTransform().setLocalPosition(this.ghostPos)
+      }
+      this.holderPos.x = this.holderBase.x
+      this.holderPos.y = this.holderBase.y + 0.6 * Math.sin(t * 1.2) // gentle float
+      this.holderPos.z = this.holderBase.z
+      this.holder.getTransform().setLocalPosition(this.holderPos)
+      return
     } else if (this.mode === Mode.Fly) {
+      // blue dream fades to true colours as the tiles land; ghosts trail as motion blur, then fade
+      const k = Math.max(0, Math.min(1, t / (STAGGER_S + FLY_S)))
+      this.setLook(1 - k, 1 - k * k)
       const done = this.writeFly(t)
       if (t >= STAGGER_S + FLY_S && this.flyResolve) {
         const r = this.flyResolve
@@ -340,11 +414,21 @@ export class DreamFx {
         r()
       }
       if (done) {
+        if (this.perfN > 0) print("[WP] fx fly " + N + "x" + N + ": " + (this.perfAcc / this.perfN).toFixed(2) + " ms/frame over " + this.perfN + " frames")
+        this.perfAcc = 0
+        this.perfN = 0
         this.clear()
         return
       }
     }
     this.flush()
+    this.perfAcc += Date.now() - p0
+    this.perfN++
+    if (this.perfN >= 180) {
+      print("[WP] fx tiles " + N + "x" + N + ": " + (this.perfAcc / this.perfN).toFixed(2) + " ms/frame (cpu write+upload)")
+      this.perfAcc = 0
+      this.perfN = 0
+    }
   }
 
   private flush(): void {
@@ -366,11 +450,8 @@ export class DreamFx {
         const uv = [u0, v0, u1, v0, u1, v1, u0, v1]
         for (let c = 0; c < 4; c++) {
           const o = (q * 4 + c) * FLOATS
-          this.verts[o + 3] = 0
-          this.verts[o + 4] = 0
-          this.verts[o + 5] = 1
-          this.verts[o + 6] = uv[c * 2]
-          this.verts[o + 7] = uv[c * 2 + 1]
+          this.verts[o + 3] = uv[c * 2]
+          this.verts[o + 4] = uv[c * 2 + 1]
         }
       }
     }
@@ -409,10 +490,10 @@ export class DreamFx {
           const dx = this.start[k]
           const dy = this.start[k + 1] + PHOTO_DROP
           const r = Math.sqrt(dx * dx + dy * dy)
-          const w = Math.sin(r * 0.42 - t * 4.2) // concentric waves from the centre
-          const w2 = Math.sin(dx * 0.18 + t * 2.1) * Math.cos(dy * 0.21 - t * 1.7)
-          z += 1.6 * w + 0.8 * w2
-          s = 0.9 + 0.1 * (0.5 + 0.5 * w) // gaps breathe with the wave = "shimmer"
+          const w = Math.sin(r * 0.3 - t * 2.6) // slow concentric waves from the centre
+          const w2 = Math.sin(dx * 0.12 + t * 1.3) * Math.cos(dy * 0.14 - t * 1.1)
+          z += 1.8 * w + 1.0 * w2
+          s = 0.94 + 0.06 * (0.5 + 0.5 * w) // tiny gaps breathe with the wave = "shimmer"
         }
         this.setQuad(q, x, y, z, hx * s, hy * s)
       }
@@ -426,8 +507,8 @@ export class DreamFx {
       const k = q * 3
       const lt = (t - this.delay[q]) / FLY_S
       const p = Math.max(0, Math.min(1, lt))
-      const e = easeInOutCubic(p)
-      const arc = Math.sin(Math.PI * e)
+      const e = easeInOutSine(p)
+      const arc = Math.sin(Math.PI * p) * (1 - 0.3 * p)
       let x = this.start[k] + (this.target[k] - this.start[k]) * e + this.bump[k] * arc
       let y = this.start[k + 1] + (this.target[k + 1] - this.start[k + 1]) * e + this.bump[k + 1] * arc
       let z = this.start[k + 2] + (this.target[k + 2] - this.start[k + 2]) * e + this.bump[k + 2] * arc
