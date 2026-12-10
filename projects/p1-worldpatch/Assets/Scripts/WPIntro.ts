@@ -22,14 +22,17 @@ const T_TITLE: Texture = requireAsset("../Intro/intro_title.png") as Texture
 const T_VOICE: AudioTrackAsset = requireAsset("../Intro/intro_voice.wav") as AudioTrackAsset
 
 // ---- voice beats (seconds into intro_voice.wav, 28.7 s) - regenerate with scripts/gen-intro-voice.sh
-const B_REVEAL = 2.0 // "Here, you can remix the reality around you."
-const B_WALK = 5.61 // "Look at any place, and simply say: I dream of..."
-const B_EXAMPLE = 12.18 // "For example: I dream of a flower park..."
-const B_PORTAL = 14.27 // "...flower park in front of this building."
-const B_PARK = 16.45 // "And your dream appears, right where you are."
-const B_TURN = 19.84 // "Now, it's your turn."
-const B_SAY = 21.32 // "Say: I dream of, ... watch reality change."
-const B_END = 28.65
+const B_REVEAL = 1.94 // "Here, you can remix the reality around you."
+const B_WALK = 5.16 // "Look at any place, and simply say: I dream of..."
+const B_EXAMPLE = 9.52 // "For example: I dream of a flower park..."
+const B_PORTAL = 11.53 // "...flower park in front of this building."
+const B_PARK = 14.14 // "And your dream appears, right where you are."
+const B_SWIPE = 17.97 // "Pinch and swipe, to flip through different versions."
+const B_LEAVE = 21.86 // "Step out of your circle to leave your dream,"
+const B_VISIT = 24.96 // "and walk into other circles, to visit other people's dreams."
+const B_TURN = 30.44 // "Now, it's your turn."
+const B_SAY = 32.39 // "Say: I dream of, ... watch reality change."
+const B_END = 40.54
 const END_HOLD = 0.9 // keep the instruction a moment after the voice ends
 const SKIP_FADE = 0.5
 
@@ -40,6 +43,21 @@ const IRX = 46 // island radius (x), cm
 const IRZ = 30 // island radius (depth), cm
 const PX = 0 // plaza spot: person, portal, flower park
 const PZ = 13
+const RING_S = 10.5 // portal sprite size: ring radius ~4.65 cm, about the park's sandy path circle (dream stays big)
+const RING_R = 4.65
+const OX = 28 // "someone else's" circle on the right of the plaza lane
+const OZ = 13.5
+// swipe demo: flower park -> winter garden -> pond with bridge -> back to the flower park
+const SW1 = B_SWIPE + 0.35
+const SW2 = B_SWIPE + 1.55
+const SW3 = B_SWIPE + 2.75
+const SW_T = 0.55 // morph time
+const SWS = [SW1, SW2, SW3]
+// visit demo: walk out of the own circle, along the lane, into the other circle
+const OUT_T0 = B_LEAVE + 0.2
+const OUT_T1 = B_LEAVE + 1.6 // own circle left (x ~ +9)
+const VIS_T0 = B_VISIT + 0.1
+const VIS_T1 = B_VISIT + 2.6 // arrives in the other circle
 
 // ---- palette: column = colour * 4 + shade (shade 0 = lit top .. 3 = darkest side)
 const PAL: number[][] = [
@@ -496,6 +514,26 @@ export class DreamIntro {
   private sayText: Text
   private hint: Text
   private grow: GrowItem[] = []
+  // swipe + visit demo
+  private parkMat: Material
+  private parkColor = new vec4(1, 1, 1, 1)
+  private parkDW = true
+  private otherMat: Material
+  private otherColor = new vec4(1, 1, 1, 0)
+  private otherDW = false
+  private designs: Transform[] = [] // 0 flower park (grow items), 1 winter garden, 2 pond with bridge
+  private other: Transform // "someone else's" dream (beach)
+  private ring2: Sprite
+  private hand: Transform
+  private idxText: Text
+  private idxShown = -1
+  private nameText: Text
+  private nameBg: Sprite
+  private cityA = 0
+  private px = -36 // person position on the island (diorama coords)
+  private pz = PZ
+  private ownVis = 1 // own dream visibility (person inside the own ring)
+  private otherVis = 0
 
   // sparkle pool (parallel arrays, no allocations at runtime)
   private sp: Sprite[] = []
@@ -581,6 +619,7 @@ export class DreamIntro {
     this.animCity(t, master, dt)
     this.animPerson(t)
     this.animPortalPark(t, master, dt)
+    this.animSwipeVisit(t, master, dt)
     this.animOutro(t, master, dt)
     this.animSparks(t, master)
   }
@@ -658,6 +697,7 @@ export class DreamIntro {
     this.meshColor.z = 1
     this.meshColor.w = a
     this.meshMat.mainPass.baseColor = this.meshColor
+    this.cityA = a
     this.diorama.enabled = a > 0.003
     this.underGlow.setAlpha(a * (0.3 + 0.06 * Math.sin(t * 1.7)))
     this.tipGlow.setAlpha(a * (0.55 + 0.25 * Math.sin(t * 2.1)))
@@ -706,19 +746,46 @@ export class DreamIntro {
   }
 
   private animPerson(t: number): void {
-    // walks in from the left (B_WALK .. +3.6 s), stops in front of the middle house, turns to it
-    const walk = ramp(t, B_WALK, B_WALK + 3.6)
-    const x = -36 + 36 * easeInOut(walk)
-    const moving = walk > 0 && walk < 1
+    // walk in from the left, face the building; later walk out of the own circle and over into "someone else's" circle
+    let x = -36
+    let z = PZ
+    let yaw = Math.PI * 0.5 // facing +x
+    let moving = false
+    if (t < B_WALK + 3.6) {
+      const w = ramp(t, B_WALK, B_WALK + 3.6)
+      x = -36 + 36 * easeInOut(w)
+      moving = w > 0 && w < 1
+    } else if (t < OUT_T0) {
+      x = 0
+      const turnIn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.2))
+      const turnOut = easeInOut(ramp(t, OUT_T0 - 0.45, OUT_T0))
+      yaw = Math.PI * 0.5 + (turnIn - turnOut) * Math.PI * 0.5 // building, then back toward +x
+    } else if (t < VIS_T0) {
+      const w = ramp(t, OUT_T0, OUT_T1)
+      x = 9 * easeInOut(w)
+      moving = w > 0 && w < 1
+    } else {
+      const w = ramp(t, VIS_T0, VIS_T1)
+      const e = easeInOut(w)
+      x = 9 + (OX - 9) * e
+      z = PZ + (OZ - PZ) * e
+      moving = w > 0 && w < 1
+      yaw = Math.PI * 0.5 - easeInOut(ramp(t, VIS_T1, VIS_T1 + 0.5)) * Math.PI * 0.5 // turn to the viewer
+    }
+    this.px = x
+    this.pz = z
     const bob = moving ? Math.abs(Math.sin(t * 9)) * 0.7 : 0
     this.tmp.x = x
     this.tmp.y = bob
-    this.tmp.z = PZ
+    this.tmp.z = z
     this.person.setLocalPosition(this.tmp)
-    const turn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.2))
-    // facing +x while walking (yaw +90deg), then the building (-z, yaw 180deg)
-    this.person.setLocalRotation(quat.fromEulerAngles(0, Math.PI * 0.5 + turn * Math.PI * 0.5, Math.sin(t * 9) * (moving ? 0.06 : 0)))
+    this.person.setLocalRotation(quat.fromEulerAngles(0, yaw, Math.sin(t * 9) * (moving ? 0.06 : 0)))
     this.person.getSceneObject().enabled = t > B_WALK - 0.1
+    // like the app: a dream shows only while you stand inside its circle
+    const dOwn = Math.sqrt((x - PX) * (x - PX) + (z - PZ) * (z - PZ))
+    this.ownVis = 1 - clamp01((dOwn - RING_R * 0.85) / 4.5)
+    const dOth = Math.sqrt((x - OX) * (x - OX) + (z - OZ) * (z - OZ))
+    this.otherVis = 1 - clamp01((dOth - RING_R * 0.85) / 4.5)
     // thought bubble with the example dream
     const bIn = easeOutBack(ramp(t, B_EXAMPLE, B_EXAMPLE + 0.5))
     const bOut = ramp(t, B_PARK + 1.2, B_PARK + 1.8)
@@ -739,12 +806,12 @@ export class DreamIntro {
     // portal ring opens on the ground around the person
     const pin = easeOutBack(ramp(t, B_PORTAL, B_PORTAL + 0.9))
     const dfade = ramp(t, B_TURN, B_TURN + 1.4)
-    const pa = clamp01(pin) * (1 - 0.45 * ramp(t, B_PARK + 1.5, B_PARK + 2.5)) * (1 - dfade) * m
+    const pa = clamp01(pin) * (1 - 0.3 * ramp(t, B_PARK + 1.5, B_PARK + 2.5)) * (0.4 + 0.6 * this.ownVis) * (1 - dfade) * m
     this.portal.so.enabled = pa > 0.003
     this.portalGlow.so.enabled = this.portal.so.enabled
     if (this.portal.so.enabled) {
       const pt = this.portal.so.getTransform()
-      const s = 34 * Math.max(0.01, pin) * (1 + 0.03 * Math.sin(t * 3))
+      const s = RING_S * Math.max(0.01, pin) * (1 + 0.03 * Math.sin(t * 3))
       this.tmpS.x = s
       this.tmpS.y = s
       this.tmpS.z = 1
@@ -753,7 +820,7 @@ export class DreamIntro {
       this.portal.setAlpha(pa)
       this.portalGlow.setAlpha(pa * 0.45)
       const gt = this.portalGlow.so.getTransform()
-      this.tmpS.x = s * 1.25
+      this.tmpS.x = s * 1.6
       this.tmpS.y = this.tmpS.x
       gt.setLocalScale(this.tmpS)
     }
@@ -774,12 +841,146 @@ export class DreamIntro {
       }
     }
     // portal sparkles while it is open
-    if (pa > 0.2 && t < B_TURN) {
-      this.emitAcc += dt * 7
+    if (pa > 0.2 && t < B_TURN && this.ownVis > 0.5) {
+      this.emitAcc += dt * 5
       while (this.emitAcc >= 1) {
         this.emitAcc -= 1
         const a = Math.random() * Math.PI * 2
-        this.emit(t, PX + Math.sin(a) * 15, 0.5, PZ + Math.cos(a) * 15, 5 + Math.random() * 5, 1.8)
+        this.emit(t, PX + Math.sin(a) * RING_R, 1.0, PZ + Math.cos(a) * RING_R, 5 + Math.random() * 5, 1.6)
+      }
+    }
+  }
+
+  /** Scale of design d during the swipe demo (0 -> 1 -> 2 -> 0); the current one shrinks, the next pops in. */
+  private designScale(d: number, t: number): number {
+    let from = 0
+    let to = 0
+    let k = -1
+    if (t >= SW3) {
+      from = 2; to = 0; k = t - SW3
+    } else if (t >= SW2) {
+      from = 1; to = 2; k = t - SW2
+    } else if (t >= SW1) {
+      from = 0; to = 1; k = t - SW1
+    }
+    if (k < 0) return d === 0 ? 1 : 0
+    if (d === from) return 1 - easeInOut(clamp01(k / (SW_T * 0.45)))
+    if (d === to) return Math.max(0, easeOutBack(ramp(k, SW_T * 0.3, SW_T)))
+    return 0
+  }
+
+  private animSwipeVisit(t: number, m: number, dt: number): void {
+    const dfade = ramp(t, B_TURN, B_TURN + 1.4)
+    // --- own dream (all three designs share parkMat): fades with the city and when the person steps out
+    const pa = this.cityA * this.ownVis
+    this.parkColor.w = pa
+    this.parkMat.mainPass.baseColor = this.parkColor
+    const dw = pa > 0.97
+    if (dw !== this.parkDW) {
+      this.parkDW = dw
+      this.parkMat.mainPass.depthWrite = dw // no see-through holes while half transparent
+    }
+    for (let d = 0; d < this.designs.length; d++) {
+      const sc = this.designScale(d, t)
+      const tr = this.designs[d]
+      const on = sc > 0.005 && pa > 0.003 && (d > 0 || t >= B_PARK)
+      const so = tr.getSceneObject()
+      if (so.enabled !== on) so.enabled = on
+      if (!on) continue
+      this.tmpS.x = sc
+      this.tmpS.y = sc
+      this.tmpS.z = sc
+      tr.setLocalScale(this.tmpS)
+    }
+    // sparkle burst when a new design pops in
+    if (this.skipT0 < 0) {
+      for (const T of SWS) {
+        const ts = T + SW_T * 0.3
+        if (t >= ts && t - dt < ts) {
+          for (let e = 0; e < 7; e++) {
+            const a = Math.random() * Math.PI * 2
+            const r = 3 + Math.random() * 10
+            this.emit(t, PX + Math.sin(a) * r, 1.5 + Math.random() * 3, PZ + Math.cos(a) * r, 7 + Math.random() * 6, 2.4)
+          }
+        }
+      }
+    }
+    // --- "1/3" indicator above the person
+    const ia = ramp(t, B_SWIPE - 0.2, B_SWIPE + 0.3) * (1 - ramp(t, OUT_T0, OUT_T0 + 0.5)) * m
+    this.setTextAlpha(this.idxText, ia)
+    if (ia > 0.003) {
+      let idx = 0
+      if (t >= SW3 + SW_T * 0.3) idx = 0
+      else if (t >= SW2 + SW_T * 0.3) idx = 2
+      else if (t >= SW1 + SW_T * 0.3) idx = 1
+      if (idx !== this.idxShown) {
+        this.idxShown = idx
+        this.idxText.text = "\u2039  " + (idx + 1) + " / 3  \u203a" // one string per design change only
+      }
+    }
+    // --- pinching hand next to the person: drags left on every swipe, drifts back in between
+    const hIn = easeOutBack(ramp(t, B_SWIPE - 0.4, B_SWIPE + 0.1))
+    const hOut = ramp(t, SW3 + 0.9, SW3 + 1.3)
+    const ha = clamp01(hIn) * (1 - hOut) * (1 - dfade)
+    const hso = this.hand.getSceneObject()
+    hso.enabled = ha > 0.01 && this.cityA > 0.01
+    if (hso.enabled) {
+      let hx = 3
+      for (const T of SWS) {
+        if (t >= T - 0.2 && t < T + 1.2) {
+          hx = 3 - 6 * easeInOut(ramp(t, T - 0.2, T + 0.35)) + 6 * easeInOut(ramp(t, T + 0.5, T + 1.05))
+          if (t > T - 0.15 && t < T + 0.35 && this.skipT0 < 0) {
+            this.emitAcc += dt * 18
+            while (this.emitAcc >= 1) {
+              this.emitAcc -= 1
+              this.emit(t, PX + 5.5 + hx, 7.2 + Math.random() * 0.6, PZ + 3, 1 + Math.random() * 2, 1.3)
+            }
+          }
+        }
+      }
+      this.tmp.x = PX + 5.5 + hx
+      this.tmp.y = 7.5 + Math.sin(t * 2.2) * 0.3
+      this.tmp.z = PZ + 3
+      this.hand.setLocalPosition(this.tmp)
+      const hs = 1.3 * Math.max(0.01, ha)
+      this.tmpS.x = hs
+      this.tmpS.y = hs
+      this.tmpS.z = hs
+      this.hand.setLocalScale(this.tmpS)
+    }
+    // --- "someone else's" circle: ring + name tag appear when the person leaves; the beach fades in as they step in
+    const r2 = ramp(t, B_LEAVE - 0.2, B_LEAVE + 0.8) * (1 - dfade) * m
+    const r2a = r2 * (0.45 + 0.55 * this.otherVis)
+    this.ring2.so.enabled = r2a > 0.003
+    if (this.ring2.so.enabled) this.ring2.setAlpha(r2a)
+    const oa = this.cityA * this.otherVis
+    this.otherColor.w = oa
+    this.otherMat.mainPass.baseColor = this.otherColor
+    const odw = oa > 0.97
+    if (odw !== this.otherDW) {
+      this.otherDW = odw
+      this.otherMat.mainPass.depthWrite = odw
+    }
+    const oso = this.other.getSceneObject()
+    oso.enabled = oa > 0.003
+    if (oso.enabled) {
+      const os = 0.8 + 0.2 * easeOutBack(this.otherVis)
+      this.tmpS.x = os
+      this.tmpS.y = os
+      this.tmpS.z = os
+      this.other.setLocalScale(this.tmpS)
+    }
+    const na = r2 * (0.75 + 0.25 * this.otherVis)
+    this.setTextAlpha(this.nameText, na)
+    this.nameBg.so.enabled = na > 0.003
+    if (this.nameBg.so.enabled) this.nameBg.setAlpha(na * 0.75)
+    // sparkles around the other ring while someone is inside
+    if (this.otherVis > 0.5 && t < B_TURN && this.skipT0 < 0) {
+      this.ambAcc += dt * 4
+      while (this.ambAcc >= 1) {
+        this.ambAcc -= 1
+        const a = Math.random() * Math.PI * 2
+        this.emit(t, OX + Math.sin(a) * RING_R, 1.0, OZ + Math.cos(a) * RING_R, 5 + Math.random() * 4, 1.5)
       }
     }
   }
@@ -891,6 +1092,12 @@ export class DreamIntro {
     this.tops = []
     this.rocks = []
     this.heroShone = false
+    this.designs = []
+    this.idxShown = -1
+    this.ownVis = 1
+    this.otherVis = 0
+    this.px = -36
+    this.pz = PZ
   }
 
   // ------------------------------------------------------------------ build (once per play)
@@ -922,11 +1129,19 @@ export class DreamIntro {
     this.meshMat.mainPass.depthWrite = true
     this.meshMat.mainPass.twoSided = true
     this.meshMat.mainPass.baseColor = this.meshColor
-    const meshObj = (name: string, parent: SceneObject, g: Geo, order: number): SceneObject => {
+    // own dream (all designs) and "someone else's" dream fade on their own (like the app's circles)
+    this.parkMat = this.meshMat.clone()
+    this.parkMat.mainPass.baseColor = this.parkColor
+    this.parkDW = true
+    this.otherMat = this.meshMat.clone()
+    this.otherMat.mainPass.baseColor = this.otherColor
+    this.otherMat.mainPass.depthWrite = false
+    this.otherDW = false
+    const meshObj = (name: string, parent: SceneObject, g: Geo, order: number, mat: Material = null): SceneObject => {
       const so = sObj(name, parent)
       const rmv = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
       rmv.mesh = g.build()
-      rmv.mainMaterial = this.meshMat
+      rmv.mainMaterial = mat ? mat : this.meshMat
       rmv.setRenderOrder(order)
       return so
     }
@@ -1176,27 +1391,45 @@ export class DreamIntro {
       const ez = Math.max(Math.abs(z0), Math.abs(z1)) / (IRZ * 0.93)
       return ex * ex + ez * ez < 1 // all four corners on the island
     }
+    // boulevards: open streets leading out from the plaza (segments x0, z0, x1, z1, half width)
+    const blvd = [
+      -12.6, -5.5, -44, -21, 1.8, // diagonal left
+      12.6, -5.5, 44, -21, 1.8, // diagonal right
+      -19.5, -2, -19.5, -30, 1.4, // north-south avenues
+      19, -2, 19, -30, 1.4,
+      -46, -12.5, 46, -12.5, 1.2 // cross street behind the Grand-Place
+    ]
+    const onBlvd = (x: number, z: number, hw: number): boolean => {
+      for (let i = 0; i < blvd.length; i += 5) {
+        const ax = blvd[i], az = blvd[i + 1], bx = blvd[i + 2], bz = blvd[i + 3]
+        const ex = bx - ax, ez = bz - az
+        const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)))
+        const dx = x - (ax + ex * u), dz = z - (az + ez * u)
+        if (dx * dx + dz * dz < (blvd[i + 4] + hw) * (blvd[i + 4] + hw)) return true
+      }
+      return false
+    }
     // walking lane of the person (z = PZ) stays free
     const laneFree = (z0: number, z1: number): boolean => z1 < PZ - 4.5 || z0 > PZ + 4.5
 
     // ---- 1) city carpet: terraced rows of narrow houses, taller toward the back
     const carpetCols = [20, 20, 20, 28, 28, 26, 3, 1]
     let houses = 0
-    for (let z = -4.6; z > -29.5; z -= 3.3) {
+    for (let z = -4.6; z > -29.5; z -= 4.5) {
       const d = 2.4 + rnd() * 0.6
       const back = Math.min(1, -z / 26)
       let x = -IRX
       let run = 0
       while (x < IRX) {
         const w = 1.7 + rnd() * 1.4
-        if (run > 4 + rnd() * 4) {
-          x += 0.9 + rnd() * 0.8 // street
+        if (run > 2 + rnd() * 3) {
+          x += 1.6 + rnd() * 0.9 // street
           run = 0
           continue
         }
         const x0 = x, x1 = x + w
         x += w + (rnd() < 0.15 ? 0.25 : 0.02)
-        if (!clear(x0, x1, z - d, z)) {
+        if (!clear(x0, x1, z - d, z) || onBlvd((x0 + x1) * 0.5, z - d * 0.5, w * 0.5) || rnd() < 0.22) {
           run = 0
           continue
         }
@@ -1227,7 +1460,7 @@ export class DreamIntro {
     }
     // side quarters in front (left/right of the plaza, behind the walking lane)
     for (const side of [-1, 1]) {
-      for (let z = 6.5; z > -1.5; z -= 3.1) {
+      for (let z = 5.4; z > 0; z -= 4.2) {
         let x = side < 0 ? -IRX : 13
         const xEnd = side < 0 ? -13 : IRX
         while (x < xEnd) {
@@ -1235,7 +1468,7 @@ export class DreamIntro {
           const x0 = x, x1 = x + w
           x += w + 0.04
           const d = 2.3
-          if (!clear(x0, x1, z - d, z) || !laneFree(z - d, z)) continue
+          if (!clear(x0, x1, z - d, z) || !laneFree(z - d, z) || onBlvd((x0 + x1) * 0.5, z - d * 0.5, w * 0.5) || rnd() < 0.3) continue
           const cxh = (x0 + x1) * 0.5
           const h = 1.7 + rnd() * 1.4
           const type = Math.floor(rnd() * 4)
@@ -1480,10 +1713,19 @@ export class DreamIntro {
     this.person = meshObj("Person", this.diorama, pg, 3).getTransform()
 
     // --- flower park pieces (each its own object for the staggered grow)
-    const addGrow = (name: string, g: Geo, x: number, z: number, start: number): void => {
-      const so = meshObj(name, this.diorama, g, 3)
+    const designRoot = (name: string, x: number, z: number): Transform => {
+      const so = sObj(name, this.diorama)
       const tr = so.getTransform()
       tr.setLocalPosition(new vec3(x, 0, z))
+      so.enabled = false
+      return tr
+    }
+    const park0 = designRoot("Design0_FlowerPark", PX, PZ)
+    this.designs.push(park0)
+    const addGrow = (name: string, g: Geo, x: number, z: number, start: number): void => {
+      const so = meshObj(name, park0.getSceneObject(), g, 3, this.parkMat)
+      const tr = so.getTransform()
+      tr.setLocalPosition(new vec3(x - PX, 0, z - PZ))
       tr.setLocalScale(new vec3(0.01, 0.01, 0.01))
       so.enabled = false
       this.grow.push({so: so, t: tr, start: start, x: x, z: z})
@@ -1545,6 +1787,129 @@ export class DreamIntro {
     fountain.sphere(0, 4.6, 0, 0.9, 17, 3, 6)
     addGrow("Fountain", fountain, PX + 6.8, PZ - 4.5, 0.95)
 
+    // --- swipe demo designs 1 + 2 (same spot, same size as the flower park; one merged mesh each)
+    const pine = (g: Geo, x: number, z: number, k: number): void => {
+      g.cyl(x, 0.9, z, 0.6, 0.45, 2.2, 6, 14)
+      g.cyl(x, 2.6, z, 3.4 * k, 0, 4.2 * k, 8, 13)
+      g.cyl(x, 2.6 + 3.0 * k, z, 2.5 * k, 0, 3.6 * k, 8, 13)
+      g.cyl(x, 2.6 + 5.6 * k, z, 1.6 * k, 0, 2.8 * k, 8, 34) // snowy top
+      g.annulus(x, 2.7, z, 2.2 * k, 3.35 * k, 8, 34, 0.35) // snow skirt on the lowest tier
+    }
+    const winter = new Geo()
+    winter.disc(0, 0.9, 0, 15.5, 20, 34, 0)
+    winter.disc(0, 1.0, 0, 3.6, 12, 26, 0)
+    pine(winter, -11.5, -4, 1.0)
+    pine(winter, 11.5, -4.5, 1.15)
+    pine(winter, -10, 9, 0.85)
+    pine(winter, 10.5, 8.5, 0.95)
+    pine(winter, -4, -11, 0.7)
+    winter.disc(6.8, 1.02, -4.5, 3.4, 14, 17, 0) // frozen pond
+    winter.annulus(6.8, 1.0, -4.5, 3.4, 3.9, 14, 34, 0.2)
+    for (const [sx, sz] of [[-6.5, 4], [5.5, 10]]) {
+      winter.sphere(sx, 2.5, sz, 1.6, 34, 4, 8)
+      winter.sphere(sx, 4.6, sz, 1.1, 34, 4, 8)
+      winter.sphere(sx, 6.1, sz, 0.75, 34, 3, 7)
+      winter.cyl(sx, 6.0, sz + 0.6, 0.18, 0, 0.9, 4, 0) // carrot (peach)
+      winter.box(sx - 0.7, 6.75, sz - 0.55, sx + 0.7, 7.45, sz + 0.55, 23) // hat
+    }
+    for (const [bx, bz] of [[-13.5, 2.5], [13.5, 2], [-6, -10], [6, -10.5]]) {
+      winter.sphere(bx, 1.6, bz, 1.6, 34, 3, 7)
+      winter.sphere(bx + 1.8, 1.4, bz + 0.4, 1.2, 34, 3, 7)
+    }
+    const d1 = designRoot("Design1_Winter", PX, PZ)
+    meshObj("Winter", d1.getSceneObject(), winter, 3, this.parkMat)
+    this.designs.push(d1)
+
+    const pond = new Geo()
+    pond.disc(0, 0.9, 0, 15.5, 20, 13, 1)
+    pond.disc(0, 1.0, 0, 3.6, 12, 19, 0)
+    pond.edisc(-1, 1.02, -9.5, 8.5, 4.6, 18, 17, 0) // pond behind the person
+    pond.annulus(-1, 0.98, -9.5, 4.5, 5.0, 18, 26, 0.15)
+    // arched wooden bridge across the pond (deck strips + cream rails)
+    const BS = 10
+    for (let i = 0; i < BS; i++) {
+      const u0 = i / BS, u1 = (i + 1) / BS
+      const x0 = -9.5 + 17 * u0, x1 = -9.5 + 17 * u1
+      const y0 = 1.2 + 3.0 * Math.sin(Math.PI * u0), y1 = 1.2 + 3.0 * Math.sin(Math.PI * u1)
+      pond.quad(x0, y0, -8.3, x1, y1, -8.3, x1, y1, -10.7, x0, y0, -10.7, 14, 0)
+      pond.quad(x0, y0 - 0.35, -8.3, x1, y1 - 0.35, -8.3, x1, y1, -8.3, x0, y0, -8.3, 14, 1)
+      for (const rz of [-8.4, -10.6]) tube(pond, x0, y0 + 1.2, rz, x1, y1 + 1.2, rz, 0.14, 20)
+      if (i % 2 === 0) for (const rz of [-8.4, -10.6]) pond.cyl(x0, y0, rz, 0.12, 0.12, 1.25, 4, 20)
+    }
+    for (const [lx, lz, lr] of [[-5, -7.2, 0.9], [3.5, -11.8, 1.0], [5.5, -7.8, 0.75], [-6.5, -11.6, 0.8]]) {
+      pond.disc(lx, 1.1, lz, lr, 8, 12, 0)
+      pond.sphere(lx + 0.2, 1.45, lz, 0.35, 15, 2, 5)
+    }
+    for (let k = 0; k < 9; k++) {
+      const a = 2.4 + k * 0.17
+      pond.cyl(-1 + Math.cos(a) * 8.6, 0.9, -9.5 + Math.sin(a) * 4.7, 0.09, 0.05, 2.2 + (k % 3) * 0.6, 3, 13, false)
+    }
+    pond.cyl(11.5, 0.9, -5, 0.7, 0.5, 5, 6, 14) // willow
+    pond.sphere(11.5, 7.6, -5, 3.6, 12, 4, 8, 0.9)
+    pond.sphere(-11.5, 7.2, 4, 3.2, 13, 4, 8)
+    pond.cyl(-11.5, 0.9, 4, 0.6, 0.45, 4.5, 6, 14)
+    for (const bx of [7.5, -7.5]) {
+      pond.box(bx - 1.6, 1.8, 7.4, bx + 1.6, 2.2, 8.6, 14) // benches
+      pond.box(bx - 1.6, 2.2, 8.3, bx + 1.6, 3.4, 8.6, 14)
+    }
+    for (const [fx, fz] of [[-4, 8], [4, 9], [0, 11.5], [-9, -1], [9, 0]]) {
+      for (let k = 0; k < 5; k++) pond.sphere(fx + Math.sin(k * 2.4) * 1.1, 1.5, fz + Math.cos(k * 2.4) * 1.1, 0.5, k % 2 ? 15 : 16, 2, 5)
+    }
+    const d2 = designRoot("Design2_Pond", PX, PZ)
+    meshObj("Pond", d2.getSceneObject(), pond, 3, this.parkMat)
+    this.designs.push(d2)
+
+    // --- "someone else's" dream: a little beach (fades in when the person steps into that circle)
+    const beach = new Geo()
+    beach.disc(0, 0.9, 0, 8.2, 20, 19, 0)
+    beach.edisc(3.6, 0.95, -3.4, 4.2, 3.3, 14, 17, 0)
+    beach.annulus(3.6, 0.93, -3.4, 3.4, 4.0, 14, 34, 0.12)
+    const palm = (x: number, z: number, lean: number, h: number): void => {
+      let lx = x, ly = 0.9
+      for (let i = 1; i <= 5; i++) {
+        const u = i / 5
+        const nx = x + lean * u * u * 3, ny = 0.9 + h * u
+        tube(beach, lx, ly, z, nx, ny, z, 0.42 - u * 0.12, 14)
+        lx = nx
+        ly = ny
+      }
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2 + 0.3
+        const mx = lx + Math.cos(a) * 2.0, mz = z + Math.sin(a) * 2.0
+        tube(beach, lx, ly, z, mx, ly + 0.7, mz, 0.34, 12)
+        tube(beach, mx, ly + 0.7, mz, lx + Math.cos(a) * 4.0, ly - 1.0, z + Math.sin(a) * 4.0, 0.26, k % 2 ? 12 : 13)
+      }
+      beach.sphere(lx + 0.3, ly - 0.45, z + 0.2, 0.36, 14, 2, 5)
+      beach.sphere(lx - 0.3, ly - 0.5, z - 0.1, 0.36, 14, 2, 5)
+    }
+    palm(-4.5, -3.5, 1.2, 8.5)
+    palm(5.6, 2.8, -1.0, 7.2)
+    beach.cyl(-3.4, 0.9, 3.6, 0.12, 0.12, 5.2, 5, 18) // parasol
+    beach.cyl(-3.4, 5.0, 3.6, 2.9, 0, 1.3, 10, 15)
+    beach.box(-6.6, 1.1, 1.8, -4.8, 1.5, 4.4, 1) // deck chair
+    beach.quad(-6.6, 1.5, 1.8, -4.8, 1.5, 1.8, -4.8, 3.4, 0.9, -6.6, 3.4, 0.9, 1, 1)
+    beach.quad(1.6, 0.96, 3.8, 4.0, 0.96, 3.8, 4.0, 0.96, 6.4, 1.6, 0.96, 6.4, 24, 0) // towel
+    beach.sphere(3.2, 1.6, 1.2, 0.7, 16, 3, 7) // beach ball
+    beach.sphere(-1.5, 1.2, -6.5, 0.6, 1, 2, 5) // shells
+    beach.sphere(0.6, 1.15, -6.8, 0.45, 0, 2, 5)
+    const otherSo = sObj("OtherDream_Beach", this.diorama)
+    this.other = otherSo.getTransform()
+    this.other.setLocalPosition(new vec3(OX, 0, OZ))
+    meshObj("Beach", otherSo, beach, 3, this.otherMat)
+    otherSo.enabled = false
+
+    // --- pinching hand for the swipe demo (local origin = pinch point)
+    const hg = new Geo()
+    hg.sphere(1.55, 1.9, 0, 1.15, 11, 4, 8, 1.05) // palm
+    tube(hg, 0.95, 2.7, 0, 0.12, 0.35, 0, 0.3, 11) // index
+    tube(hg, 0.75, 1.0, 0.25, 0.1, 0.12, 0, 0.34, 11) // thumb
+    for (const [fx, fy] of [[2.35, 2.55], [2.65, 1.95], [2.5, 1.3]]) hg.sphere(fx, fy, 0.1, 0.42, 11, 2, 5) // curled fingers
+    tube(hg, 2.0, 0.9, 0, 3.3, -1.3, 0, 0.75, 10) // sleeve
+    hg.sphere(0.1, 0.2, 0, 0.32, 24, 2, 6) // glowing pinch point
+    const handSo = meshObj("Hand", this.diorama, hg, 4)
+    this.hand = handSo.getTransform()
+    handSo.enabled = false
+
     // --- portal ring on the ground around the person
     const ringTex = T_RING
     const glowTex = T_GLOW
@@ -1556,6 +1921,31 @@ export class DreamIntro {
     this.portal = new Sprite(this.diorama, "PortalRing", ringTex, 1, new vec4(1, 1, 1, 0), 0)
     this.portal.so.getTransform().setLocalPosition(new vec3(PX, 1.5, PZ))
     this.portal.visual.setRenderOrder(21)
+    this.ring2 = new Sprite(this.diorama, "Ring2", ringTex, 1, new vec4(1, 1, 1, 0), 0)
+    const r2t = this.ring2.so.getTransform()
+    r2t.setLocalPosition(new vec3(OX, 1.5, OZ))
+    r2t.setLocalRotation(quat.fromEulerAngles(-Math.PI * 0.5, 0.7, 0))
+    r2t.setLocalScale(new vec3(RING_S, RING_S, 1))
+    this.ring2.visual.setRenderOrder(21)
+    this.ring2.so.enabled = false
+    // swipe indicator above the person + name tag above "someone else's" circle
+    this.idxText = makeText(this.diorama, "SwipeIdx", 56, new vec4(0.97, 0.92, 0.85, 1), Rect.create(-14, 14, -3, 3), 0)
+    this.idxText.getSceneObject().getTransform().setLocalPosition(new vec3(PX, 13.5, PZ + 1))
+    this.idxText.depthTest = false
+    this.idxText.setRenderOrder(31)
+    this.idxText.text = "\u2039  1 / 3  \u203a"
+    this.idxShown = 0
+    const nameSo = sObj("NameTag", this.diorama)
+    nameSo.getTransform().setLocalPosition(new vec3(OX, 11.5, OZ + 1))
+    this.nameBg = new Sprite(nameSo, "NameBg", glowTex, 1, new vec4(0.12, 0.12, 0.3, 0), 0)
+    this.nameBg.so.getTransform().setLocalScale(new vec3(34, 10, 1))
+    this.nameBg.visual.setRenderOrder(30)
+    this.nameText = makeText(nameSo, "NameText", 50, new vec4(0.97, 0.9, 1, 1), Rect.create(-18, 18, -3, 3), 0.3)
+    this.nameText.text = "Maryann\u2019s dream"
+    this.nameText.depthTest = false
+    this.nameText.setRenderOrder(31)
+    this.setTextAlpha(this.idxText, 0)
+    this.setTextAlpha(this.nameText, 0)
 
     // thought bubble above the person
     this.bubble = sObj("Bubble", this.diorama)
