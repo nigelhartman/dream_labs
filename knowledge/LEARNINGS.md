@@ -213,3 +213,40 @@ Template:
 - `scripts/wifi.sh hotspot`, then **Connect SPECS again** (switching networks drops the connection), then Send to SPECS. Result: "The Lens was sent in 3.00 sec".
 - Lens Studio warned: "Device settings and lens messages aren't available over this wireless connection… connect SPECS to the same Wi-Fi as Lens Studio", so **no device logs** in this mode. For logs, the glasses must be on the same Wi-Fi as the Mac (or use a USB data cable with Preferences → Send to Device → Wired Only).
 - `scripts/wifi.sh event` printed "Failed to join network Specs Event (-3900)", but the Mac rejoined anyway (IP 10.251.x). Check with `scripts/wifi.sh status`.
+
+### 2026-12-10 12:15 [camera][preview] Freeze the camera frame at an exact moment; don't wait for the "next" frame
+- **Symptom:** a DelayedCallbackEvent(1.0 s) that arms "capture the next onNewFrame" fired the shutter 1166 ms after the press.
+- **Cause:** the camera texture updates in place; waiting for the next frame adds up to a frame + callback scheduling.
+- **Fix:** at the exact moment, `ProceduralTextureProvider.createFromTexture(camTex)` (copy took ~0 ms for 1024×1170 in Preview) → then `Base64.encodeTextureAsync(copy, …, HighQuality, Jpg)` (70–80 ms, ~104 KB) → `Base64.decode` → Uint8Array. Shutter now 1033 ms after press. Only fall back to "next frame" if no frame has arrived yet. `req.imageSmallerDimension = 1024` gave 1024×1170 in Preview.
+- **Source:** p1-worldpatch
+
+### 2026-12-10 12:15 [camera][preview][splats] Preview camera intrinsics are usable → WorldPatch splat lines up with the Sunlit Room
+- `deviceInfoSystem.getTrackingCameraForId(Default_Color)` in the editor Preview: f=2404.75 px, c=(695.5,794.5) @ 1392×1590 (hfov ≈ 32°; the camera frame shows MORE than the display view). Scaled to the encoded width (fx·W/res.x) and sent as `focal_px` → server intrinsics match (k≈1.00/1.01) and the patch placed at the render-camera world pose (+ child rot X 180°, ×100) reprojects onto the room geometry (frames, turntable, shelf edge). The Simulator value (f=4997, see above) does not apply to the editor Preview.
+- **Source:** p1-worldpatch
+
+### 2026-12-10 12:15 [internet][send] Multipart upload + key-protected downloads from a Lens
+- `InternetModule.fetch(url, {method:"POST", body: Uint8Array, headers:{…}})` accepts a raw byte body, so a hand-built `multipart/form-data` (boundary + UTF-8 encoded headers + JPEG bytes) works; no FormData/TextEncoder in the runtime (write a tiny UTF-8 encoder).
+- `makeResourceFromUrl` can't send headers. For files behind `X-API-Key`, use `fetch` → `resp.bytes()` → `DynamicResource.createWithBuffer(bytes)` → `RemoteMediaModule.loadResourceAsGaussianSplattingAsset`. That keeps the key out of URLs and splits download vs decode timing (1.8 MB .spz: download 2.9 s over the tunnel, decode 51 ms in Preview).
+- **Source:** p1-worldpatch
+
+### 2026-12-10 12:15 [mcp][preview] Saving a .ts hot-reloads the Headless Preview and restarts the Lens
+- **Symptom:** a long async test (server call ~35 s) silently restarted from scratch.
+- **Cause:** editing any project script while the preview runs triggers recompile + Lens reset.
+- **Fix:** don't edit project files while waiting on an in-flight Preview test; batch the edits. Unattended alternative to `PreviewInteractTool` (whose first call installs LEAF + opens a modal trust prompt): an editor-only `@input autoTest…` that calls the same press handler on a DelayedCallbackEvent. Turn it off before saving for device.
+- **Source:** p1-worldpatch
+
+### 2026-12-10 12:15 [ui][preview] Icon texture first bound mid-session rendered as a grey semi-transparent square
+- **Symptom:** a mic icon swapped in via `material.mainPass.baseTex = ICON` on state change (and also a sprite created `enabled=false` and enabled later) showed a grey square (looks like the lowest mip = average alpha) while the icon shown from frame 1 rendered fine.
+- **Fix (root cause unconfirmed):** keep every icon sprite enabled from the first frame and switch by alpha (`baseColor.w`), and re-imported the glyph (`graphic_eq`). Also: `Text.worldSpaceRect` logs a deprecation warning in 5.25 → use `layoutRect`.
+- **Source:** p1-worldpatch
+
+### ADB to SPECS works on the hotspot (Thu 10 Dec 12:25)
+- **Setup:** the glasses and the Mac are both on "Waffle Vision". Glasses `<glasses-ip>:7777`. `adb connect` works; the device shows as `Snap_stinson`.
+- **The shell is restricted:** only `adb shell specs <cmd>` (no pipes or quotes). Useful commands:
+  - `specs --no-pager logs --source app --lines 50 [--follow]`: lens print() logs. **Works.**
+  - `specs app list` / `app info <id>` / `app start|stop <id>` / `app install <spk>`
+  - `specs crash list|show`
+  - `specs status` (Developer Mode)
+  - `specs device reboot`
+- **Script:** `scripts/specs-logs.sh [ip:port] [--follow]`
+- On the event Wi-Fi, port 7777 is unreachable (client isolation). Use the hotspot.
