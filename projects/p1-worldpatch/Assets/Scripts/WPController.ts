@@ -17,7 +17,7 @@ const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
 const CAPTURE_DELAY_S = 1.0
 const SERVER_TIMEOUT_S = 120
-const MAX_SPLATS = 300000 // device perf; server keeps only changed pixels (change mask)
+const MAX_SPLATS = 500000 // device perf; server keeps only changed pixels (change mask)
 
 enum Phase {
   Idle,
