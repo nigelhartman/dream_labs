@@ -299,3 +299,12 @@ Template:
   - Even pixel-grid subsampling, keeping the highest-opacity splat per cell, with kept splats scaled up by ~cell px to close gaps.
   - Device photo test: 27% changed → 58k splats, total ~19 s.
 - **Open suspect for the mismatch:** the lens uses head rotation + camera position only, not the colour camera's extrinsic rotation. Next idea: a "projected image" mode (edited image projected from the capture pose) for sharpness.
+
+### Lens FX: 2500-tile photo grid animated in one mesh (Thu 10 Dec 14:30)
+- **Approach:** one MeshBuilder with 2500 quads (10k verts, layout pos3+normal3+uv2, UInt16 indices) and the `WP_Sprite.mat` clone.
+  - Per frame: `eraseVertices(0, n)` + `appendVerticesInterleaved(reusedArray)` + `updateMesh()`. This works in Preview and keeps the indices; one native call instead of 10k `setVertexInterleaved`.
+- **Tile targets:** the server returns a 50×50 median-depth grid of the kept splats (opencv metres, server intrinsics).
+  - Tile target in the splat-holder frame = (100·kx·x, −100·ky·y, −100·z), the same transform as the splat object (rotated 180° about X, scaled 100·kx/ky).
+- **Downloads behind the API key:** `fetch` bytes, then `Base64.decodeTextureAsync(Base64.encode(bytes))` (`makeResourceFromUrl` can't send headers).
+- **Preview gotcha:** mouse clicks on the Preview didn't reach our UI. Use the controller's "Auto Test In Editor" input (editor-only) to drive press #1/#2.
+- **Restarting the GPU server while someone tests on device gives them 503s:** announce restarts.
