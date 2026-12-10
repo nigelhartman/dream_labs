@@ -351,3 +351,9 @@ Template:
   - Warm: ~30–70 ms per chunk on the server, but ~600–900 ms during the first minute after a restart, while the other models load.
   - Mac → cloudflared tunnel round trip ~650 ms median. The lens should pipeline: send the next chunk (with everything collected meanwhile) when the response arrives.
 - **Locking:** its own lock. `/patch` holds `_lock` for ~30 s, so live ASR must not share it.
+
+### Type-check Lens TS without Lens Studio + one-material low-poly dioramas (p1, intro)
+- **Problem:** needed to compile-check a new script while Lens Studio MCP was off-limits; and wanted many pastel colours without many materials/draw calls.
+- **Fix:** temp tsconfig with `files:[Assets/Scripts/X.ts]`, `include: Cache/TypeScript/lib/LensifyTS/Declarations/**/*.d.ts`, `types:[]`, `lib:[es2021]`, then `npx -y -p typescript@5 tsc -p <cfg>` → real type errors, no LS needed.
+  Colours: one procedural palette texture (column = colour*4 + shade) on a clone of `WP_Sprite.mat`; MeshBuilder uv.x picks colour+fake light shade per face → whole diorama shares 1 material (see `WPIntro.ts` `Geo`).
+- **ElevenLabs beats:** `/v1/text-to-speech/<voice>/with-timestamps` returns per-character start times → exact animation beat constants (`scripts/gen-intro-voice.sh`).
