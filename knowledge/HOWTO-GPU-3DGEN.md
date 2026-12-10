@@ -394,3 +394,15 @@ Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`)
   - RGB distance > 0.15, opening 5, closing 25, `binary_fill_holes`, keep components ≥0.4% of the image.
   - Tree and mural tests: the whole object, almost no background.
 - Backups: `worldpatch_app.py.bak-1250/-1305/-1315/-1320`.
+
+## Thu 10 Dec 13:25: Gemini edit by default
+- **Default provider:** `/patch` and `/edit` default to `edit_provider=auto`.
+  - With an OpenRouter key: `google/gemini-2.5-flash-image`.
+  - If the OpenRouter call fails, it falls back to local Qwen automatically.
+- **Key handling:** the key comes from the Mac's `.secrets/openrouter.env` (gitignored) and is piped over ssh stdin into `start_worldpatch.sh`'s env; it is never stored on the server.
+  ```
+  grep ^OPENROUTER_API_KEY= .secrets/openrouter.env | ssh gpu 'set -a; . /dev/stdin; set +a; cd /root/experiments/specs-3dgen/worldpatch && bash start_worldpatch.sh'
+  ```
+  A plain restart without this drops the key and falls back to Qwen.
+- **Result:** Gemini keeps the photo's colour grading and looks photoreal. Total ~14 s (edit 8.6 s) vs ~20 s with Qwen.
+- **Mask weakness:** a thin dark trunk on a grey floor is partly missed.
