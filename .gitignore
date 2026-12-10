@@ -26,3 +26,4 @@ recordings/**/*.aiff
 
 # local secrets (tunnel token etc.)
 .secrets/
+external/

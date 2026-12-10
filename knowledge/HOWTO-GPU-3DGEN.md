@@ -1,6 +1,6 @@
 # HOWTO: GPU 3D generation, image edit, splats and speech on our GPU server
 
-2026-12-10 · server `ssh gpu` (root@<gpu-host>, RTX PRO 4000 Blackwell 24 GB, sm_120, driver 595 / CUDA 13.2)
+2026-12-10 · server `ssh gpu` (root@<gpu-host, see ~/.ssh/config>, RTX PRO 4000 Blackwell 24 GB, sm_120, driver 595 / CUDA 13.2)
 Everything runs in Docker and lives in `/root/experiments/specs-3dgen/` on the server. It is bound to **127.0.0.1 only**.
 You reach it through an SSH tunnel. Local copies of all server sources: `recordings/gpu3d/server-src/`.
 

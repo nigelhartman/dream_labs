@@ -241,7 +241,7 @@ Template:
 - **Source:** p1-worldpatch
 
 ### ADB to SPECS works on the hotspot (Thu 10 Dec 12:25)
-- **Setup:** the glasses and the Mac are both on "Waffle Vision". Glasses `<glasses-ip>:7777`. `adb connect` works; the device shows as `Snap_stinson`.
+- **Setup:** the glasses and the Mac are both on "Waffle Vision". Glasses `<glasses-ip>:7777` (local copy in `.secrets/specs.env`). `adb connect` works; the device shows as `Snap_stinson`.
 - **The shell is restricted:** only `adb shell specs <cmd>` (no pipes or quotes). Useful commands:
   - `specs --no-pager logs --source app --lines 50 [--follow]`: lens print() logs. **Works.**
   - `specs app list` / `app info <id>` / `app start|stop <id>` / `app install <spk>`
