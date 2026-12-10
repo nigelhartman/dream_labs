@@ -318,3 +318,7 @@ Template:
 - **Problem:** On the new watch face, the sparkle sprite and the title Text were invisible, while other sprites on the same face (pill, mic) showed. Transparent quads with depthWrite=false are sorted by distance, so the dial was sometimes drawn last, on top of them.
 - **Fix:** Set the draw order explicitly with `visual.setRenderOrder(n)`: dial, then decorations, then Text (`text.setRenderOrder`).
 - **Also:** `@input` defaults in TS don't change an existing scene. The scene keeps its saved value (diameter 4.2), so change it in the Inspector.
+
+### Type-check a Lens project without the Lens Studio MCP (p1-worldpatch, 2026-12-10)
+- **Problem:** no `lens-studio` MCP in the session, so no compile through Lens Studio.
+- **Fix:** run `npx -y -p typescript@5 tsc -p . --noEmit --experimentalDecorators` in the project folder, then drop the TS1238/TS1240 lines. Those decorator errors are noise outside LS; every other error is real. Then confirm in LS anyway.

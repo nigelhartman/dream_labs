@@ -4,9 +4,10 @@
 
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
+import {DreamLife} from "./WPDreamLife"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
 import {PatchClient, PatchResponse} from "./WPPatchClient"
-import {CapturePose, WPSplatPatches} from "./WPSplatPatches"
+import {CapturePose, Patch, WPSplatPatches} from "./WPSplatPatches"
 import {Portal, Portals} from "./WPPortals"
 import {WPStatusCard} from "./WPStatusCard"
 import {WristState, WPWristButton} from "./WPWristButton"
@@ -99,6 +100,18 @@ export class WPController extends BaseScriptComponent {
   @hint("Microphone Audio asset: records the spoken prompt so the server can transcribe it in English (Whisper)")
   micTrack: AudioTrackAsset
 
+  @input
+  @hint("Dream life: birds, clouds, fireflies... around each dream, picked from the prompt's keywords")
+  dreamLife: boolean = true
+
+  @input
+  @hint("Editor-only: spawn dream life 2 m in front of the camera at start (no server needed) using the prompt below")
+  lifeDemoInEditor: boolean = false
+
+  @input
+  @hint("Editor demo prompt (keywords pick the kinds: sky, forest, night, garden, snow, underwater, fire, cherry...)")
+  lifeDemoPrompt: string = "a dreamy sky over a forest garden"
+
   private autoTestLeft = 0
 
   private asr: AsrModule = require("LensStudio:AsrModule")
@@ -150,6 +163,7 @@ export class WPController extends BaseScriptComponent {
   private pendingAudio: Uint8Array = null
 
   private fx: DreamFx
+  private life: DreamLife
 
   // Audio
   private sfx: {[k: string]: AudioComponent} = {}
@@ -208,6 +222,13 @@ export class WPController extends BaseScriptComponent {
       }
     })
     this.fx = new DreamFx(this.sceneObject)
+    this.life = new DreamLife(this.sceneObject)
+    if (this.isEditor && this.lifeDemoInEditor) {
+      this.after(1.5, () => {
+        const kinds = this.life.spawn({position: this.camTr.getWorldPosition(), rotation: this.camTr.getWorldRotation()}, 200, this.lifeDemoPrompt)
+        print(TAG + " life demo: " + kinds + " for \"" + this.lifeDemoPrompt + "\"")
+      })
+    }
     this.portals = new Portals(this.sceneObject)
     this.portals.applyVis = (p) => {
       if (p.patch) this.patches.setVisibility(p.patch, p.vis)
@@ -215,6 +236,7 @@ export class WPController extends BaseScriptComponent {
     this.portals.onSwipe = (p) => this.swipeDesign(p)
     this.createEvent("UpdateEvent").bind(() => {
       this.fx.update()
+      this.life.update(this.camTr)
       this.portals.update(this.camTr)
       this.updateDebug()
       this.pumpMic()
@@ -288,6 +310,7 @@ export class WPController extends BaseScriptComponent {
   private clearAll(): void {
     const n = this.patches.clearAll()
     if (this.fx) this.fx.clear()
+    if (this.life) this.life.clear()
     if (this.portals) this.portals.clear()
     print(TAG + " clear all (" + n + " patches)")
     this.play("stop")
@@ -538,6 +561,7 @@ export class WPController extends BaseScriptComponent {
     const d = p.designs[p.current]
     if (p.patch) this.patches.removePatch(p.patch)
     p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, false, false)
+    this.spawnLife(p.patch, p.photo.pose, d.depthCm, d.prompt)
     this.patches.setVisibility(p.patch, p.vis)
     this.play("whoosh")
     this.fx.caption(this.camTr, (p.current + 1) + "/" + p.designs.length + "  \u201c" + d.prompt + "\u201d", 2.5)
@@ -1059,6 +1083,7 @@ export class WPController extends BaseScriptComponent {
       this.fx.clear()
     }
     const patch = this.patches.addPatch(asset, cap.pose, kx, ky, depthCm, instant)
+    this.spawnLife(patch, cap.pose, depthCm, json.prompt || cap.prompt)
     if (cap.portal) {
       const pt = cap.portal
       if (pt.patch) this.patches.removePatch(pt.patch)
@@ -1095,6 +1120,17 @@ export class WPController extends BaseScriptComponent {
     this.card.setDockLabel("Dream")
     print(TAG + " live patches: " + this.patches.count)
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
+  }
+
+  /** Living extras (birds, clouds, ...) around a fresh dream; parented under the patch so they leave with it. */
+  private spawnLife(patch: Patch, pose: CapturePose, depthCm: number, prompt: string): void {
+    if (!this.dreamLife || !this.life || !patch) return
+    try {
+      const kinds = this.life.spawn(pose, depthCm, prompt, patch)
+      print(TAG + " life: " + kinds + " for \"" + prompt + "\"")
+    } catch (e) {
+      print(TAG + " life failed: " + this.errText(e))
+    }
   }
 
   /** Downloads an image with the API key header and decodes it to a texture. */
