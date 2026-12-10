@@ -61,15 +61,15 @@ const PAL: number[][] = [
   [0xff, 0x9e, 0xc7], // 15 flower pink
   [0xff, 0xe2, 0x7a], // 16 flower yellow
   [0x9f, 0xd9, 0xff], // 17 water
-  [0xe8, 0xe0, 0xf5], // 18 stone
+  [0xd6, 0xca, 0xec], // 18 stone
   [0xf2, 0xd9, 0xb8], // 19 path
-  [0xf9, 0xf0, 0xe2], // 20 tower cream (custom shades: lavender sides)
+  [0xec, 0xdc, 0xcc], // 20 tower cream (custom shades: lavender sides)
   [0xd9, 0xc9, 0xf2], // 21 lavender stone / roofs
   [0xa9, 0x8b, 0xd9], // 22 underside violet
   [0x5b, 0x3f, 0x9a], // 23 underside deep (-> navy)
   [0xff, 0xe3, 0xf1], // 24 rim glow
   [0x6e, 0x5b, 0xb0], // 25 arch cut-out
-  [0xf3, 0xe9, 0xf4], // 26 plaza pale
+  [0xdc, 0xcd, 0xec], // 26 plaza pale
   [0xff, 0xe9, 0xc2] // 27 gold tip
 ]
 // explicit 4 shades (lit top, front, side, back) for the banner look: cream lit, lavender shadows
@@ -452,7 +452,7 @@ export class DreamIntro {
     this.tmpS.z = 1
     this.titleT.setLocalScale(this.tmpS)
     this.tmp.x = 0
-    this.tmp.y = 27 + out * 10 + Math.sin(t * 1.4) * 0.6
+    this.tmp.y = 17 + out * 8 + Math.sin(t * 1.4) * 0.6
     this.tmp.z = 18
     this.titleT.setLocalPosition(this.tmp)
     this.title.setAlpha(a)
@@ -988,7 +988,7 @@ export class DreamIntro {
     this.titleT = titleSo.getTransform()
     // banner-style title image (Futura, cream + violet glow): Text at this size did not render
     this.title = new Sprite(titleSo, "TitleImg", T_TITLE, 1, new vec4(1, 1, 1, 0), 0.5)
-    this.title.so.getTransform().setLocalScale(new vec3(64, 20, 1))
+    this.title.so.getTransform().setLocalScale(new vec3(56, 17.5, 1))
     this.title.visual.setRenderOrder(41)
     this.subtitle = makeText(titleSo, "Subtitle", 60, new vec4(0.86, 0.78, 0.98, 1), Rect.create(-40, 40, -4, 4), 0.5)
     this.subtitle.text = "Remixing Reality"
@@ -1001,14 +1001,14 @@ export class DreamIntro {
     const cloudTex = [T_C1, T_C2, T_C3]
     // x, y, z, size  (around the title, some in front, some behind)
     this.cloudBase = [
-      -34, 20, 14, 34,
-      30, 19, 12, 38,
-      -18, 38, 10, 30,
-      22, 40, 11, 28,
-      -42, 32, 20, 24,
-      40, 32, 21, 26,
-      -12, 14, 24, 26,
-      14, 15, 25, 24
+      -34, 12, 14, 34,
+      30, 11, 12, 38,
+      -18, 30, 10, 30,
+      22, 32, 11, 28,
+      -42, 24, 20, 24,
+      40, 24, 21, 26,
+      -12, 6, 24, 26,
+      14, 7, 25, 24
     ]
     for (let k = 0; k < N_CLOUD; k++) {
       const c = new Sprite(this.root, "Cloud" + k, cloudTex[k % 3], 1, new vec4(1, 1, 1, 0), 0)
