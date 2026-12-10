@@ -21,6 +21,7 @@ const STAGGER_S = 0.7 // start delay: a wave from the centre outward
 const SHRINK_S = 0.9 // tiles shrink after arrival
 const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
 const DREAM_BLUE = [0.62, 0.8, 1.0]
+const M = 48 // wave surface cells per side while waiting (continuous mesh, (M+1)^2 verts: cheap)
 const COUNT_R_OUT = 5.2
 const COUNT_R_IN = 4.4
 const SEGS = 72
@@ -65,9 +66,12 @@ export class DreamFx {
   private aspect = 0.75
   private flyResolve: () => void = null
   private frame = 0
-  private ghosts: {so: SceneObject; mat: Material}[] = []
+  private ghosts: {so: SceneObject; mat: Material; vis: RenderMeshVisual}[] = []
   private tint = new vec4(1, 1, 1, 1)
   private ghostPos = new vec3(0, 0, 0)
+  private waveMb: MeshBuilder = null
+  private waveVis: RenderMeshVisual = null
+  private waveVerts: number[] = new Array((M + 1) * (M + 1) * FLOATS).fill(0)
   private holderPos = new vec3(0, 0, 0)
   private holderBase = new vec3(0, 0, 0)
   private perfAcc = 0
@@ -296,6 +300,8 @@ export class DreamFx {
     this.mat.mainPass.depthTest = true
     this.mat.mainPass.depthWrite = false
     this.visual.mainMaterial = this.mat
+    this.visual.enabled = false // tiles appear at take-off; while waiting the photo is a waving surface
+    this.buildWave()
     // dreamy blur/glow: faint blue copies of the same mesh, slightly offset (no extra CPU: the mesh is shared)
     this.ghosts = []
     for (const g of GHOSTS) {
@@ -303,14 +309,14 @@ export class DreamFx {
       so.setParent(this.holder)
       so.getTransform().setLocalPosition(new vec3(g[0], g[1], -0.3))
       const v = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
-      v.mesh = this.visual.mesh
+      v.mesh = this.waveVis.mesh
       const m = SPRITE_MAT.clone()
       m.mainPass.baseTex = tex
       m.mainPass.baseColor = new vec4(DREAM_BLUE[0], DREAM_BLUE[1], DREAM_BLUE[2], 0.28)
       m.mainPass.depthTest = true
       m.mainPass.depthWrite = false
       v.mainMaterial = m
-      this.ghosts.push({so, mat: m})
+      this.ghosts.push({so, mat: m, vis: v})
     }
     this.mode = Mode.Appear
     this.t0 = getTime()
@@ -378,6 +384,12 @@ export class DreamFx {
       }
     }
     if (this.holder) this.holder.getTransform().setLocalPosition(this.holderBase) // exact capture pose for the targets
+    // swap the waving surface for the flat 100x100 tiles (same image, same frame)
+    this.writeTiles(0, 1)
+    this.flush()
+    this.visual.enabled = true
+    if (this.waveVis) this.waveVis.enabled = false
+    for (const g of this.ghosts) g.vis.mesh = this.visual.mesh
     this.mode = Mode.Fly
     this.t0 = getTime()
     return new Promise<void>((resolve) => (this.flyResolve = resolve))
@@ -388,6 +400,8 @@ export class DreamFx {
     if (this.holder) this.holder.destroy()
     this.holder = null
     this.mb = null
+    this.waveMb = null
+    this.waveVis = null
     this.visual = null
     this.mat = null
     this.ghosts = []
@@ -419,14 +433,16 @@ export class DreamFx {
     if (this.mode === Mode.Appear) {
       const k = Math.min(1, t / 0.6)
       const s = 1 - Math.pow(1 - k, 3)
-      this.writeTiles(t * 0.5, s)
+      this.writeWave(t, s, k)
       this.setLook(k, k)
       if (k >= 1) {
         this.mode = Mode.Waves
         this.t0 = now
       }
+      return
     } else if (this.mode === Mode.Waves) {
-      // no vertex work while waiting: the blue blur copies drift in slow circles and breathe (GPU only)
+      // waves run through the photo surface; the blue blur copies drift in slow circles and breathe
+      this.writeWave(t + 0.6, 1, 1)
       this.setLook(0.85 + 0.15 * Math.sin(t * 1.6), 0.7 + 0.3 * Math.sin(t * 2.3))
       for (let g = 0; g < this.ghosts.length; g++) {
         const ph = t * (1.1 + 0.25 * g) + g * 1.57
@@ -474,6 +490,69 @@ export class DreamFx {
     if (n > 0) this.mb.eraseVertices(0, n)
     this.mb.appendVerticesInterleaved(this.verts)
     this.mb.updateMesh()
+  }
+
+  /** Continuous photo surface used while waiting (pop-in + waves). */
+  private buildWave(): void {
+    this.waveMb = new MeshBuilder([
+      {name: "position", components: 3},
+      {name: "texture0", components: 2}
+    ])
+    this.waveMb.topology = MeshTopology.Triangles
+    this.waveMb.indexType = MeshIndexType.UInt16
+    for (let b = 0; b <= M; b++) {
+      for (let a = 0; a <= M; a++) {
+        const o = (b * (M + 1) + a) * FLOATS
+        this.waveVerts[o + 3] = a / M
+        this.waveVerts[o + 4] = 1 - b / M
+      }
+    }
+    this.writeWaveVerts(0, 0.001, 0)
+    this.waveMb.appendVerticesInterleaved(this.waveVerts)
+    const idx: number[] = []
+    for (let b = 0; b < M; b++) {
+      for (let a = 0; a < M; a++) {
+        const i0 = b * (M + 1) + a
+        const i1 = i0 + 1
+        const i2 = i0 + M + 1
+        const i3 = i2 + 1
+        idx.push(i2, i3, i1, i2, i1, i0)
+      }
+    }
+    this.waveMb.appendIndices(idx)
+    this.waveMb.updateMesh()
+    this.waveVis = this.holder.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+    this.waveVis.mesh = this.waveMb.getMesh()
+    this.waveVis.mainMaterial = this.mat
+  }
+
+  /** Concentric + crossing waves through the photo (t seconds), pop-in scale, amp 0..1. */
+  private writeWaveVerts(t: number, scale: number, amp: number): void {
+    const w = PHOTO_W
+    const h = PHOTO_W * this.aspect
+    const v = this.waveVerts
+    for (let b = 0; b <= M; b++) {
+      const y0 = h / 2 - (b / M) * h
+      for (let a = 0; a <= M; a++) {
+        const x0 = -w / 2 + (a / M) * w
+        const r = Math.sqrt(x0 * x0 + y0 * y0)
+        const wave = Math.sin(r * 0.32 - t * 2.8) * (0.6 + 0.4 * Math.sin(t * 0.7))
+        const cross = Math.sin(x0 * 0.14 + t * 1.4) * Math.cos(y0 * 0.17 - t * 1.15)
+        const o = (b * (M + 1) + a) * FLOATS
+        v[o] = x0 * scale
+        v[o + 1] = y0 * scale - PHOTO_DROP
+        v[o + 2] = -PHOTO_D + amp * (2.2 * wave + 1.2 * cross)
+      }
+    }
+  }
+
+  private writeWave(t: number, scale: number, amp: number): void {
+    if (!this.waveMb) return
+    this.writeWaveVerts(t, scale, amp)
+    const n = this.waveMb.getVerticesCount()
+    if (n > 0) this.waveMb.eraseVertices(0, n)
+    this.waveMb.appendVerticesInterleaved(this.waveVerts)
+    this.waveMb.updateMesh()
   }
 
   /** Normals + uvs never change: write them once. */
