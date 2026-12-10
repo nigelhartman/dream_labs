@@ -406,3 +406,12 @@ Quality: the monkey, beetle and mermaid previews (`creatures_preview_strip.png`)
   A plain restart without this drops the key and falls back to Qwen.
 - **Result:** Gemini keeps the photo's colour grading and looks photoreal. Total ~14 s (edit 8.6 s) vs ~20 s with Qwen.
 - **Mask weakness:** a thin dark trunk on a grey floor is partly missed.
+
+## Thu 10 Dec 13:35: Gemini alignment + auto-exposure
+- **Gemini changes the aspect ratio.** 1008×756 comes back as 1184×864, about 12 px squeeze top and bottom. That broke the change mask (people and laptop edges were flagged) and distorted SHARP depth.
+  - Fix: `align_to_input()` uses an ORB+RANSAC homography to warp the edit onto the input geometry, falling back to a resize to the input aspect.
+  - OpenCV is pip-installed to `/app/_deps` (the mounted volume, so it survives the `--rm` container).
+- **Additive display:** dark patches render as see-through holes (venue photos are dim).
+  - The patch now gets an auto gain so the masked splats' median luminance is about 0.5 (×1…2.8, hue kept).
+  - `min_luminance` 0.012.
+- Grid subsampling now steps the cell size by ×1.04 to land closer to `max_splats`.
