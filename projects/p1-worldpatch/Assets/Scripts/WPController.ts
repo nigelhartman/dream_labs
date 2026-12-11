@@ -25,6 +25,20 @@ const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambien
 const MUSIC_VOL_TUTORIAL = 0.32
 const SKIP_HOLD_S = 2 // hold the pinch this long to skip the intro
 const MUSIC_VOL_BACKGROUND = 0.05 // 12-11: quieter, the echo canceller garbles speech over music
+const SFX_SAVED: AudioTrackAsset = requireAsset("../GeneratedSFX/dream_saved.wav") as AudioTrackAsset
+const SFX_GATHER: AudioTrackAsset = requireAsset("../GeneratedSFX/dream_gather.wav") as AudioTrackAsset
+const SFX_TWEAK: AudioTrackAsset = requireAsset("../GeneratedSFX/tweak_open.wav") as AudioTrackAsset
+const AMB_NATURE: AudioTrackAsset = requireAsset("../GeneratedSFX/amb_nature.wav") as AudioTrackAsset
+const AMB_CITY: AudioTrackAsset = requireAsset("../GeneratedSFX/amb_city.wav") as AudioTrackAsset
+const AMB_BAR: AudioTrackAsset = requireAsset("../GeneratedSFX/amb_bar.wav") as AudioTrackAsset
+// night polish: background bed picked from the dream sentence (first match wins: bar > nature > city)
+const AMB_WORDS: [string, string[]][] = [
+  ["bar", ["bar", "pub", "cafe", "café", "party", "club", "beer", "cocktail", "restaurant", "disco", "festival", "concert", "friends", "dance"]],
+  ["nature", ["park", "forest", "tree", "flower", "garden", "beach", "jungle", "lake", "river", "mountain", "snow", "nature", "field", "sea", "ocean", "rain", "grass", "bird", "island", "waterfall", "meadow"]],
+  ["city", ["city", "street", "car", "building", "tower", "traffic", "neon", "skyline", "shop", "market", "train", "metro", "cyber", "bus", "bridge", "town", "square"]]
+]
+const AMB_VOL = 0.22
+const SAVE_HOLD_S = 0.9 // pinch held this long saves the dream as a diorama
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
@@ -197,6 +211,12 @@ export class WPController extends BaseScriptComponent {
     this.makeSfx("error", SFX_ERROR, 0.6)
     this.makeSfx("tutorial", SFX_TUTORIAL, 1.0)
     this.makeSfx("music", MUSIC, 0)
+    this.makeSfx("saved", SFX_SAVED, 0.9)
+    this.makeSfx("gather", SFX_GATHER, 0.7)
+    this.makeSfx("tweak", SFX_TWEAK, 0.6)
+    this.makeSfx("amb_nature", AMB_NATURE, 0)
+    this.makeSfx("amb_city", AMB_CITY, 0)
+    this.makeSfx("amb_bar", AMB_BAR, 0)
     this.createEvent("OnStartEvent").bind(() => this.onStart())
     this.createEvent("OnDestroyEvent").bind(() => this.stopAsr())
   }
@@ -220,7 +240,7 @@ export class WPController extends BaseScriptComponent {
   }
 
   private onStart(): void {
-    for (const k in this.sfx) this.sfx[k].playbackMode = k === "tutorial" || k === "music" ? Audio.PlaybackMode.LowPower : Audio.PlaybackMode.LowLatency
+    for (const k in this.sfx) this.sfx[k].playbackMode = k === "tutorial" || k === "music" || k.indexOf("amb_") === 0 ? Audio.PlaybackMode.LowPower : Audio.PlaybackMode.LowLatency
     this.startMusic()
     const finder = WorldCameraFinderProvider.getInstance()
     this.camTr = finder.getTransform()
@@ -267,6 +287,8 @@ export class WPController extends BaseScriptComponent {
       this.guard("music", () => this.updateMusic())
       if (this.benchSampling) this.benchDts.push(getDeltaTime())
       this.guard("pinchSkip", () => this.checkPinchSkip())
+      this.guard("saveHold", () => this.checkSaveHold())
+      this.guard("ambience", () => this.updateAmbience())
       this.guard("intro", () => {
         if (this.intro && this.intro.playing) this.intro.update()
         if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
@@ -578,6 +600,106 @@ export class WPController extends BaseScriptComponent {
     if (Math.abs(a.volume - this.musicVol) > 0.002) a.volume = this.musicVol
   }
 
+  // ---------------------------------------------------------------- ending: tweak once, save as diorama, ambience
+
+  private endStage = 0 // 0 none, 1 dream shown (tweak offered), 2 tweak used (save only), 3 saving, 4 saved
+  private tweakUsed = false
+  private saveT = 0
+  private saveLost = 0
+  private saveUi: SkipHold = null
+  private savedPatch: Patch = null
+  private ambKey = ""
+  private ambGain: {[k: string]: number} = {}
+
+  /** Dream is visible: offer exactly one voice tweak, then saving. */
+  private offerEnd(): void {
+    if (this.phase !== Phase.Done || this.endStage >= 3) return
+    if (!this.tweakUsed) {
+      this.endStage = 1
+      this.play("tweak")
+      this.fx.caption(this.camTr, "Want one change? Say \u201cI dream of \u2026\u201d once more.\nLove it? Pinch & hold to save it.", 7)
+    } else {
+      this.endStage = 2
+      this.play("tweak")
+      this.fx.caption(this.camTr, "Pinch & hold to save your dream", 6)
+    }
+  }
+
+  /** Pinch and hold (either hand) while a dream is shown: progress ring at the fingers, then save. */
+  private checkSaveHold(): void {
+    const armed = this.phase === Phase.Done && (this.endStage === 1 || this.endStage === 2) && !this.tutorialOn
+    let hand = null
+    if (armed) for (const h of this.skipHands) if (h && h.isTracked() && h.isPinching()) hand = h
+    const dt = getDeltaTime()
+    if (!hand) {
+      this.saveLost += dt
+      if (!armed || this.saveLost > 0.15) {
+        this.saveT = 0
+        if (this.saveUi) this.saveUi.hide()
+      }
+      return
+    }
+    this.saveLost = 0
+    this.saveT += dt
+    if (!this.saveUi) this.saveUi = new SkipHold(this.sceneObject)
+    const pos = hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5)
+    const toCam = this.camTr.getWorldPosition().sub(pos).normalize()
+    this.saveUi.show(pos.add(toCam.uniformScale(2)), this.camTr.getWorldRotation(), Math.min(1, this.saveT / SAVE_HOLD_S), this.saveT)
+    if (this.saveT >= SAVE_HOLD_S) {
+      this.saveT = 0
+      this.saveUi.hide()
+      this.saveDream()
+    }
+  }
+
+  /** The life-size dream lifts out of the room and becomes a slowly turning diorama in front of you. */
+  saveDream(): void {
+    const portal = this.portals.inside(this.camTr.getWorldPosition()) || this.flowPortal
+    const patch = portal ? portal.patch : null
+    if (!patch) return
+    this.endStage = 3
+    portal.patch = null // the portal keeps the design; the diorama is no longer tied to standing inside
+    this.savedPatch = patch
+    const cam = this.camTr
+    const target = cam.getWorldPosition().add(cam.back.uniformScale(62)).add(new vec3(0, -14, 0))
+    print(TAG + " save: dream -> diorama")
+    this.play("gather")
+    this.fx.hideCaption()
+    const scale = Math.max(0.06, Math.min(0.2, 42 / (2 * Math.max(60, patch.depthCm)))) // ~42 cm wide diorama
+    this.patches.miniature(patch, target, scale, 2.4).then(() => {
+      this.endStage = 4
+      this.play("saved")
+      this.fx.caption(this.camTr, "\u2728 Dream saved \u2728\nShare it with your circle. Say \u201cI dream of \u2026\u201d to dream again.", 9)
+    })
+  }
+
+  private pickAmbience(prompt: string): void {
+    const p = " " + (prompt || "").toLowerCase() + " "
+    let key = ""
+    for (const [k, words] of AMB_WORDS) {
+      for (const w of words) if (p.indexOf(w) >= 0) { key = k; break }
+      if (key) break
+    }
+    if (key) print(TAG + " ambience: " + key)
+    this.ambKey = key ? "amb_" + key : ""
+  }
+
+  /** Crossfades the chosen bed in while a dream is visible (and during the save), out otherwise. */
+  private updateAmbience(): void {
+    const dt = getDeltaTime()
+    const show = this.phase === Phase.Done || this.endStage >= 3
+    for (const k of ["amb_nature", "amb_city", "amb_bar"]) {
+      const a = this.sfx[k]
+      if (!a) continue
+      const target = show && k === this.ambKey && this.musicOn ? AMB_VOL : 0
+      const g = (this.ambGain[k] || 0) + Math.sign(target - (this.ambGain[k] || 0)) * Math.min(Math.abs(target - (this.ambGain[k] || 0)), dt * 0.25)
+      this.ambGain[k] = g
+      if (g > 0.001 && !a.isPlaying()) a.play(-1)
+      if (g <= 0.001 && a.isPlaying()) a.stop(false)
+      a.volume = g
+    }
+  }
+
   // ---------------------------------------------------------------- tutorial
 
   private tutorialOn = false
@@ -747,6 +869,9 @@ export class WPController extends BaseScriptComponent {
   }
 
   private clearAll(): void {
+    this.endStage = 0
+    this.tweakUsed = false
+    this.savedPatch = null // patches.clearAll below removes it
     const n = this.patches.clearAll()
     if (this.fx) this.fx.clear()
     if (this.portals) this.portals.clear()
@@ -982,6 +1107,19 @@ export class WPController extends BaseScriptComponent {
 
   /** Shared dream start (push-to-talk or live "I dream of ..."): portal choice, caption, capture or portal photo. */
   private beginDream(transcript: string, asrStopped: Promise<void>): void {
+    // night polish ending: the one allowed tweak, or "dream again" after a saved diorama
+    if (this.endStage === 1) {
+      this.tweakUsed = true
+      print(TAG + " tweak (one-time) \"" + transcript + "\"")
+    } else if (this.endStage >= 3 || this.endStage === 2) {
+      this.tweakUsed = false
+    }
+    this.endStage = 0
+    if (this.savedPatch) {
+      this.patches.removePatch(this.savedPatch)
+      this.savedPatch = null
+    }
+    this.pickAmbience(transcript)
     // Standing in a portal: re-dream its original photo. Otherwise: open a new portal here.
     const camPos = this.camTr.getWorldPosition()
     const inPortal = this.portals.inside(camPos)
@@ -1660,6 +1798,7 @@ export class WPController extends BaseScriptComponent {
     )
     this.card.setDockLabel("Dream")
     print(TAG + " live patches: " + this.patches.count)
+    this.after(1.6, () => this.offerEnd())
     if (this.autoTestLeft > 0) this.after(2.0, () => this.autoTestCycle())
     else if (this.isEditor && this.autoTestInEditor && this.autoTestCycles === 1) {
       // fade test: walk out of the circle (vis -> ~0.4, then 0) and back in

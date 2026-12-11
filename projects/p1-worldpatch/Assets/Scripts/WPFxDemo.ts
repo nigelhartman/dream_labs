@@ -19,7 +19,7 @@ export class WPFxDemo extends BaseScriptComponent {
   loop: boolean = true
 
   @input
-  @hint("0 = full cycle, 1 = hold reveal, 2 = hold touch, 3 = hold mid-gather (for screenshots on a slow PC)")
+  @hint("0 = full cycle, 1 = hold reveal, 2 = hold touch, 3 = hold mid-gather, 4 = save as diorama (for screenshots on a slow PC)")
   hold: number = 0
 
   private t0 = 0
@@ -50,6 +50,14 @@ export class WPFxDemo extends BaseScriptComponent {
     const fwd = cam.back // Lens camera looks down -Z: `back` is the view direction
     const eye = cam.getWorldPosition()
     if (this.hold === 1) return this.mark("hold-reveal")
+    if (this.hold === 4) {
+      if (t > 3.0 && this.phase === "reveal") {
+        this.mark("diorama")
+        const target = eye.add(fwd.uniformScale(62)).add(new vec3(0, -14, 0))
+        this.patches.miniature(this.patch, target, 0.12, 2.4).then(() => this.mark("diorama-done"))
+      }
+      return
+    }
     if (this.hold === 3) {
       if (this.phase !== "hold-gather") {
         this.mark("hold-gather")

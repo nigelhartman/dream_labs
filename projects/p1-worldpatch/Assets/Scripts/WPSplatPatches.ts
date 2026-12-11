@@ -38,6 +38,21 @@ export interface Patch {
   gatherT0: number // -1 = not gathering
   gatherS: number
   gatherDone: () => void
+  mini: Mini // saved-dream diorama animation (null = life-size)
+}
+
+interface Mini {
+  t0: number
+  secs: number
+  c0: vec3 // dream centre at start (world)
+  h0: vec3 // holder position at start
+  r0: quat
+  target: vec3 // diorama centre (world)
+  scale: number // final scale (0.12 = a 4 m dream becomes ~48 cm)
+  base: SceneObject // glowing ring pedestal
+  ring: Sprite
+  glow: Sprite
+  shimmered: boolean
 }
 
 const FX_REVEAL_S = 2.4 // GPU wavefront: near splats first, the far room last
@@ -158,7 +173,7 @@ export class WPSplatPatches extends BaseScriptComponent {
 
     const patch: Patch = {
       holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false, slide: 0, fadeIn: 0,
-      fxT0: -1, fxOrigin: pose.position, gatherT0: -1, gatherS: 1, gatherDone: null
+      fxT0: -1, fxOrigin: pose.position, gatherT0: -1, gatherS: 1, gatherDone: null, mini: null
     }
     this.setFx(patch, "reveal", 1)
     this.setFx(patch, "gather", 0)
@@ -204,6 +219,64 @@ export class WPSplatPatches extends BaseScriptComponent {
       p.gatherS = seconds
       p.gatherDone = resolve
     })
+  }
+
+  /**
+   * "Save your dream": the life-size dream shrinks and arcs into a tabletop diorama at `target` (world cm),
+   * on a glowing ring pedestal, then turns slowly like the intro's dream island. Transform-only (the splat
+   * renderer scales the Gaussians itself), so it stays crisp and costs nothing extra on the GPU.
+   */
+  miniature(p: Patch, target: vec3, scale: number = 0.12, seconds: number = 2.4): Promise<void> {
+    return new Promise((resolve) => {
+      if (!p || p.removing) return resolve()
+      const ht = p.holder.getTransform()
+      const base = global.scene.createSceneObject("DioramaBase")
+      base.setParent(this.sceneObject)
+      base.getTransform().setWorldRotation(quat.fromEulerAngles(-Math.PI / 2, 0, 0)) // flat, facing up
+      const glow = new Sprite(base, "DioramaGlow", SpriteTextures.glow, 70, new vec4(0.7, 0.55, 1, 0), -0.1)
+      const ring = new Sprite(base, "DioramaRing", SpriteTextures.ring, 52, new vec4(1, 0.92, 1, 0), 0)
+      p.mini = {
+        t0: getTime(), secs: seconds, c0: p.pivot.getTransform().getWorldPosition(), h0: ht.getWorldPosition(), r0: ht.getWorldRotation(),
+        target, scale, base, ring, glow, shimmered: false
+      }
+      p.vis = 1
+      p.appliedVis = -1
+      this.setOpacity(p, 1)
+      p.splatObj.enabled = true
+      this.miniDone = resolve
+    })
+  }
+
+  private miniDone: () => void = null
+
+  private updateMini(p: Patch, now: number): void {
+    const m = p.mini
+    const k = Math.min(1, (now - m.t0) / m.secs)
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2 // easeInOutCubic
+    const s = 1 + (m.scale - 1) * e
+    // centre arcs up a little on the way so it reads as "lifted out of the room"
+    const c = vec3.lerp(m.c0, m.target, e).add(new vec3(0, Math.sin(Math.PI * e) * 25, 0))
+    const yaw = e * 0.6 + Math.max(0, now - m.t0 - m.secs) * 0.35 // keeps turning slowly once it is a diorama
+    const R = quat.angleAxis(yaw, vec3.up())
+    const off = R.multiplyVec3(m.h0.sub(m.c0)).uniformScale(s)
+    const ht = p.holder.getTransform()
+    ht.setWorldPosition(c.add(off))
+    ht.setWorldRotation(R.multiply(m.r0))
+    ht.setWorldScale(new vec3(s, s, s))
+    // pedestal fades in under the diorama, breathes softly
+    const bt = m.base.getTransform()
+    bt.setWorldPosition(m.target.add(new vec3(0, -m.scale * 160, 0)))
+    const a = Math.max(0, Math.min(1, (k - 0.55) / 0.45))
+    const breathe = 0.85 + 0.15 * Math.sin(now * 2.2)
+    m.ring.setAlpha(0.85 * a * breathe)
+    m.glow.setAlpha(0.35 * a * breathe)
+    if (k >= 1 && !m.shimmered) {
+      m.shimmered = true
+      this.startReveal(p, m.target) // a glowing wave sweeps over the finished miniature
+      const done = this.miniDone
+      this.miniDone = null
+      if (done) done()
+    }
   }
 
   /** Moves the gather target while gathering (the orb floats). */
@@ -308,6 +381,10 @@ export class WPSplatPatches extends BaseScriptComponent {
   }
 
   private beginRemove(p: Patch): void {
+    if (p.mini) {
+      p.mini.base.destroy()
+      p.mini = null
+    }
     p.removing = true
     p.removeT0 = getTime()
   }
@@ -316,6 +393,7 @@ export class WPSplatPatches extends BaseScriptComponent {
     if (this.patches.length === 0) return
     const now = getTime()
     this.updateFx(now, getDeltaTime())
+    for (const p of this.patches) if (p.mini && !p.removing) this.updateMini(p, now)
     for (let i = this.patches.length - 1; i >= 0; i--) {
       const p = this.patches[i]
       let s: number
