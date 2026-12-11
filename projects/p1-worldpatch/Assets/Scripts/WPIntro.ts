@@ -10,6 +10,7 @@
 // ~9k tris, 12 clouds/wisps batched into 3 draw calls (one mesh per texture), 18 sparkles in 1 GPU-faced mesh (was 12 + 18
 // sprite draws). Everything destroyed on done.
 
+import {WPStyle} from "./WPStyle"
 import {Sprite, makeText} from "./WPSpriteKit"
 import {SpriteBatch} from "./WPSpriteBatch"
 import {CpuGlints} from "./WPGpuParticles"
@@ -66,6 +67,89 @@ const VIS_T1 = B_VISIT + 2.6 // arrives in the other circle
 
 // ---- palette: column = colour * 4 + shade (shade 0 = lit top .. 3 = darkest side)
 const PAL: number[][] = [
+  [0xd9, 0x6a, 0x4a], // 0 wall peach
+  [0xf2, 0xc4, 0x4f], // 1 wall pink
+  [0xf4, 0xe6, 0xc8], // 2 wall cream
+  [0x3f, 0x7f, 0xc8], // 3 wall lavender
+  [0x7d, 0xb8, 0x8a], // 4 wall mint
+  [0x8e, 0x6c, 0xc8], // 5 trim violet
+  [0x2a, 0x3a, 0x6a], // 6 window navy
+  [0xff, 0xd8, 0x5a], // 7 window glow
+  [0x8a, 0x8f, 0x9c], // 8 street cobble
+  [0xd2, 0xcc, 0xc2], // 9 sidewalk
+  [0xff, 0x8f, 0xb1], // 10 person coat
+  [0xf9, 0xd3, 0xc0], // 11 skin
+  [0x9a, 0xdc, 0xb0], // 12 foliage
+  [0x62, 0xb8, 0x8e], // 13 dark foliage / lawn
+  [0xa8, 0x7e, 0x66], // 14 trunk
+  [0xff, 0x9e, 0xc7], // 15 flower pink
+  [0xff, 0xe2, 0x7a], // 16 flower yellow
+  [0x9f, 0xd9, 0xff], // 17 water
+  [0xd6, 0xca, 0xec], // 18 stone
+  [0xf2, 0xd9, 0xb8], // 19 path
+  [0xec, 0xdc, 0xcc], // 20 tower cream (custom shades: lavender sides)
+  [0xd9, 0xc9, 0xf2], // 21 lavender stone / roofs
+  [0xa9, 0x8b, 0xd9], // 22 underside violet
+  [0x5b, 0x3f, 0x9a], // 23 underside deep (-> navy)
+  [0xff, 0xe3, 0xf1], // 24 rim glow
+  [0x6e, 0x5b, 0xb0], // 25 arch cut-out
+  [0xdc, 0xcd, 0xec], // 26 plaza pale
+  [0xff, 0xe9, 0xc2], // 27 gold tip
+  [0xe0, 0xd0, 0xee], // 28 tower base (cream -> lavender gradient)
+  [0x8a, 0x72, 0xc4], // 29 contact shadow violet (fake AO)
+  [0xff, 0xdf, 0xb0], // 30 window glow bands
+  [0x44, 0x36, 0x88], // 31 deep arch opening
+  [0x28, 0x24, 0x5c], // 32 underside navy tip
+  [0xae, 0x94, 0xdc], // 33 underside rock lavender
+  [0xf6, 0xf0, 0xfa], // 34 Atomium silver (pink sheen)
+  [0xb8, 0xe2, 0xd6], // 35 Koekelberg copper-mint dome
+  [0xf7, 0xeb, 0xd8] // 36 mannequin cream-white (gentle lavender shading)
+]
+// explicit 4 shades (lit top, front, side, back) for the banner look: cream lit, lavender shadows
+const CUSTOM: {[c: number]: number[][]} = {
+  20: [[0xf7, 0xd9, 0x8f], [0xee, 0xc8, 0x78], [0xd2, 0xa9, 0x66], [0xb0, 0x8a, 0x58]],
+  21: [[0x6f, 0x82, 0xb0], [0x5a, 0x6c, 0x9c], [0x48, 0x58, 0x86], [0x3a, 0x48, 0x70]],
+  22: [[0x8c, 0x98, 0xb4], [0x78, 0x84, 0xa2], [0x64, 0x70, 0x90], [0x52, 0x5e, 0x7e]],
+  23: [[0x56, 0x62, 0x86], [0x46, 0x52, 0x74], [0x38, 0x44, 0x64], [0x2c, 0x36, 0x54]],
+  24: [[0xff, 0xec, 0xf6], [0xff, 0xe3, 0xf1], [0xff, 0xdd, 0xee], [0xff, 0xd6, 0xea]],
+  25: [[0x3a, 0x4a, 0x7a], [0x34, 0x42, 0x6e], [0x2e, 0x3a, 0x62], [0x28, 0x32, 0x56]],
+  26: [[0xe6, 0xe1, 0xd8], [0xd8, 0xd2, 0xc8], [0xc4, 0xbe, 0xb6], [0xb0, 0xa9, 0xa2]],
+  27: [[0xff, 0xd8, 0x4a], [0xf5, 0xc8, 0x3a], [0xdc, 0xae, 0x30], [0xc0, 0x96, 0x28]],
+  28: [[0xe4, 0xe2, 0xdc], [0xd2, 0xd0, 0xca], [0xb8, 0xb6, 0xb2], [0x9c, 0x9a, 0x98]],
+  29: [[0xa6, 0xae, 0xbe], [0x96, 0x9e, 0xb0], [0x86, 0x8e, 0xa2], [0x76, 0x7e, 0x94]],
+  30: [[0xff, 0xe8, 0xc0], [0xff, 0xdf, 0xb0], [0xff, 0xd4, 0xa6], [0xf6, 0xc8, 0x9c]],
+  31: [[0x2e, 0x3a, 0x64], [0x28, 0x34, 0x5a], [0x22, 0x2e, 0x50], [0x1e, 0x28, 0x46]],
+  32: [[0x34, 0x3e, 0x60], [0x2a, 0x34, 0x52], [0x22, 0x2a, 0x46], [0x1a, 0x22, 0x3a]],
+  33: [[0xb8, 0xc0, 0xd0], [0xa0, 0xaa, 0xbe], [0x88, 0x94, 0xaa], [0x70, 0x7c, 0x96]],
+  34: [[0xf4, 0xf6, 0xfa], [0xdc, 0xe2, 0xec], [0xb8, 0xc2, 0xd4], [0x96, 0xa2, 0xb8]],
+  35: [[0x8e, 0xd0, 0xb8], [0x6e, 0xb8, 0xa0], [0x58, 0x9e, 0x8a], [0x46, 0x84, 0x74]],
+  36: [[0xfb, 0xf4, 0xea], [0xf3, 0xe8, 0xe4], [0xe4, 0xd8, 0xec], [0xcf, 0xc2, 0xe8]]
+}
+const SHADE = [1.0, 0.92, 0.82, 0.72] // ligne claire: flat colour, gentle shade steps
+const PAL_W = PAL.length * 4
+
+// ---- easing
+function clamp01(x: number): number {
+  return x < 0 ? 0 : x > 1 ? 1 : x
+}
+function easeOutBack(x: number): number {
+  const c1 = 1.70158
+  const c3 = c1 + 1
+  x = clamp01(x)
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
+}
+function easeInOut(x: number): number {
+  x = clamp01(x)
+  return x * x * (3 - 2 * x)
+}
+/** 0 -> 1 between a and b. */
+function ramp(t: number, a: number, b: number): number {
+  return clamp01((t - a) / (b - a))
+}
+
+// ---- tiny geometry builder (position3, normal3, uv2); uv.x selects palette colour+shade
+// classic (pastel) palette, kept for the debug Style switch (packed into texture1)
+const PAL_OLD: number[][] = [
   [0xf4, 0xb6, 0xa6], // 0 wall peach
   [0xf7, 0xc4, 0xd4], // 1 wall pink
   [0xf7, 0xeb, 0xd8], // 2 wall cream
@@ -105,7 +189,7 @@ const PAL: number[][] = [
   [0xf7, 0xeb, 0xd8] // 36 mannequin cream-white (gentle lavender shading)
 ]
 // explicit 4 shades (lit top, front, side, back) for the banner look: cream lit, lavender shadows
-const CUSTOM: {[c: number]: number[][]} = {
+const CUSTOM_OLD: {[c: number]: number[][]} = {
   20: [[0xfb, 0xf3, 0xe6], [0xef, 0xe2, 0xe8], [0xcd, 0xb9, 0xec], [0xa5, 0x92, 0xd4]],
   21: [[0xe4, 0xd8, 0xf6], [0xc9, 0xb6, 0xee], [0xa9, 0x8b, 0xd9], [0x8a, 0x6c, 0xc4]],
   22: [[0xb4, 0x98, 0xe0], [0x9c, 0x7f, 0xd2], [0x82, 0x66, 0xbe], [0x6c, 0x52, 0xaa]],
@@ -124,51 +208,66 @@ const CUSTOM: {[c: number]: number[][]} = {
   35: [[0xcc, 0xf0, 0xe4], [0xaa, 0xdc, 0xd2], [0x8e, 0xc0, 0xc6], [0x76, 0xa2, 0xb6]],
   36: [[0xfb, 0xf4, 0xea], [0xf3, 0xe8, 0xe4], [0xe4, 0xd8, 0xec], [0xcf, 0xc2, 0xe8]]
 }
-const SHADE = [1.0, 0.88, 0.74, 0.6]
-const PAL_W = PAL.length * 4
-
-// ---- easing
-function clamp01(x: number): number {
-  return x < 0 ? 0 : x > 1 ? 1 : x
+const SHADE_OLD = [1.0, 0.88, 0.74, 0.6]
+// colour lookup (palette colour * 4 + shade -> rgb 0..1), shared by every Geo
+const COLF: number[] = []
+for (let c = 0; c < PAL.length; c++) {
+  for (let s = 0; s < 4; s++) {
+    const cu = CUSTOM[c]
+    for (let k = 0; k < 3; k++) COLF.push((cu ? cu[s][k] : Math.round(PAL[c][k] * SHADE[s])) / 255)
+  }
 }
-function easeOutBack(x: number): number {
-  const c1 = 1.70158
-  const c3 = c1 + 1
-  x = clamp01(x)
-  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
+// classic colour packed in 2 floats: x = r * 256 + g, y = b (all 0..255)
+const COLC: number[] = []
+for (let c = 0; c < PAL_OLD.length; c++) {
+  for (let s = 0; s < 4; s++) {
+    const cu = CUSTOM_OLD[c]
+    const r = cu ? cu[s][0] : Math.round(PAL_OLD[c][0] * SHADE_OLD[s])
+    const g = cu ? cu[s][1] : Math.round(PAL_OLD[c][1] * SHADE_OLD[s])
+    const b = cu ? cu[s][2] : Math.round(PAL_OLD[c][2] * SHADE_OLD[s])
+    COLC.push(r * 256 + g, b)
+  }
 }
-function easeInOut(x: number): number {
-  x = clamp01(x)
-  return x * x * (3 - 2 * x)
-}
-/** 0 -> 1 between a and b. */
-function ramp(t: number, a: number, b: number): number {
-  return clamp01((t - a) / (b - a))
-}
-
-// ---- tiny geometry builder (position3, normal3, uv2); uv.x selects palette colour+shade
+// vertices: position3, normal3, uv2 (edge coords for the comic ink lines, see WP_Comic.graphShader), uv2 (classic colour, packed), colour4 (comic)
+// qm/tm = edge mode for quads/triangles: 0 box edges, 2 all tri edges, 4 fan outer edge (centre first),
+// 6 horizontal edges only (round things), 8 no lines
 class Geo {
   v: number[] = []
   i: number[] = []
+  qm = 0
+  tm = 4
 
-  private u(c: number, s: number): number {
-    return (c * 4 + s + 0.5) / PAL_W
+  private pv(x: number, y: number, z: number, eu: number, ev: number, ci: number): void {
+    const cc = (ci / 3) * 2
+    this.v.push(x, y, z, 0, 1, 0, eu, ev, COLC[cc], COLC[cc + 1], COLF[ci], COLF[ci + 1], COLF[ci + 2], 1)
   }
 
   quad(ax: number, ay: number, az: number, bx: number, by: number, bz: number,
        cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, col: number, shade: number): void {
-    const n = this.v.length / 8
-    const u = this.u(col, shade)
-    this.v.push(ax, ay, az, 0, 1, 0, u, 0.5, bx, by, bz, 0, 1, 0, u, 0.5,
-                cx, cy, cz, 0, 1, 0, u, 0.5, dx, dy, dz, 0, 1, 0, u, 0.5)
+    const n = this.v.length / 14
+    const ci = (col * 4 + shade) * 3
+    const m = this.qm
+    if (m === 0) {
+      this.pv(ax, ay, az, 0, 0, ci); this.pv(bx, by, bz, 1, 0, ci); this.pv(cx, cy, cz, 1, 1, ci); this.pv(dx, dy, dz, 0, 1, ci)
+    } else {
+      const e = m + 0.5
+      this.pv(ax, ay, az, e, 0, ci); this.pv(bx, by, bz, e, 0, ci); this.pv(cx, cy, cz, e, 1, ci); this.pv(dx, dy, dz, e, 1, ci)
+    }
     this.i.push(n, n + 1, n + 2, n, n + 2, n + 3)
   }
 
   tri(ax: number, ay: number, az: number, bx: number, by: number, bz: number,
       cx: number, cy: number, cz: number, col: number, shade: number): void {
-    const n = this.v.length / 8
-    const u = this.u(col, shade)
-    this.v.push(ax, ay, az, 0, 1, 0, u, 0.5, bx, by, bz, 0, 1, 0, u, 0.5, cx, cy, cz, 0, 1, 0, u, 0.5)
+    const n = this.v.length / 14
+    const ci = (col * 4 + shade) * 3
+    const m = this.tm
+    if (m === 2) {
+      this.pv(ax, ay, az, 3, 0, ci); this.pv(bx, by, bz, 2, 1, ci); this.pv(cx, cy, cz, 2, 0, ci)
+    } else if (m === 4) {
+      this.pv(ax, ay, az, 5, 0, ci); this.pv(bx, by, bz, 4, 0, ci); this.pv(cx, cy, cz, 4, 0, ci)
+    } else {
+      this.pv(ax, ay, az, 8.5, 0, ci); this.pv(bx, by, bz, 8.5, 0, ci); this.pv(cx, cy, cz, 8.5, 0, ci)
+    }
     this.i.push(n, n + 1, n + 2)
   }
 
@@ -188,6 +287,8 @@ class Geo {
 
   /** Vertical cylinder (or cone if r1 = 0) on the ground at (cx, y0, cz). */
   cyl(cx: number, y0: number, cz: number, r0: number, r1: number, h: number, seg: number, col: number, cap: boolean = true): void {
+    const qm0 = this.qm
+    this.qm = 6
     const y1 = y0 + h
     for (let k = 0; k < seg; k++) {
       const a0 = (k / seg) * Math.PI * 2
@@ -203,10 +304,13 @@ class Geo {
         if (cap) this.tri(cx, y1, cz, cx + s0 * r1, y1, cz + c0 * r1, cx + s1 * r1, y1, cz + c1 * r1, col, 0)
       }
     }
+    this.qm = qm0
   }
 
   /** Low-poly sphere (flat shaded by facet normal). */
   sphere(cx: number, cy: number, cz: number, r: number, col: number, lat: number = 5, lon: number = 8, sy: number = 1): void {
+    const qm0 = this.qm
+    this.qm = 6
     for (let j = 0; j < lat; j++) {
       const p0 = (j / lat) * Math.PI - Math.PI / 2
       const p1 = ((j + 1) / lat) * Math.PI - Math.PI / 2
@@ -227,6 +331,7 @@ class Geo {
         this.quad(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2], D[0], D[1], D[2], col, sh)
       }
     }
+    this.qm = qm0
   }
 
   /** Flat disc on the ground (y). */
@@ -240,6 +345,8 @@ class Geo {
 
   /** Elliptical lathe band between (y0, r0) and (y1, r1); shade < 0 = by facing. */
   band(cx: number, cz: number, sz: number, y0: number, r0: number, y1: number, r1: number, seg: number, col: number, shade: number = -1): void {
+    const qm0 = this.qm
+    this.qm = 6
     for (let k = 0; k < seg; k++) {
       const a0 = (k / seg) * Math.PI * 2
       const a1 = ((k + 1) / seg) * Math.PI * 2
@@ -249,6 +356,7 @@ class Geo {
       this.quad(cx + s0 * r0, y0, cz + c0 * r0 * sz, cx + s1 * r0, y0, cz + c1 * r0 * sz,
                 cx + s1 * r1, y1, cz + c1 * r1 * sz, cx + s0 * r1, y1, cz + c0 * r1 * sz, col, sh)
     }
+    this.qm = qm0
   }
 
   /** Flat ellipse (top surface). */
@@ -262,6 +370,8 @@ class Geo {
 
   /** Upper hemisphere (dome) centred at (cx, cy, cz). */
   dome(cx: number, cy: number, cz: number, r: number, col: number, lat: number = 3, lon: number = 10): void {
+    const qm0 = this.qm
+    this.qm = 6
     for (let j = 0; j < lat; j++) {
       const p0 = (j / lat) * Math.PI * 0.5
       const p1 = ((j + 1) / lat) * Math.PI * 0.5
@@ -277,6 +387,7 @@ class Geo {
                   cx + Math.sin(a1) * q1, y1, cz + Math.cos(a1) * q1, cx + Math.sin(a0) * q1, y1, cz + Math.cos(a0) * q1, col, sh)
       }
     }
+    this.qm = qm0
   }
 
   /** Tall slab with a round (arched) top, extruded along z; optional dark arch cut-out on the front. */
@@ -318,6 +429,8 @@ class Geo {
    */
   lathe(cx: number, y0: number, cz: number, prof: number[], seg: number, col: (y: number) => number,
         ax: number = 1, az: number = 1, jit: number = 0, twist: number = 0, seed: number = 0, flatShade: boolean = true): void {
+    const qm0 = this.qm
+    this.qm = 6
     const nP = prof.length / 2
     const P: number[] = []
     for (let j = 0; j < nP; j++) {
@@ -348,6 +461,7 @@ class Geo {
         this.quad(P[A], P[A + 1], P[A + 2], P[B], P[B + 1], P[B + 2], P[C], P[C + 1], P[C + 2], P[D], P[D + 1], P[D + 2], c, sh)
       }
     }
+    this.qm = qm0
   }
 
   /** Flat ring (annulus) at height y: halo rings around towers. */
@@ -438,7 +552,9 @@ class Geo {
     const mb = new MeshBuilder([
       {name: "position", components: 3},
       {name: "normal", components: 3},
-      {name: "texture0", components: 2}
+      {name: "texture0", components: 2},
+      {name: "texture1", components: 2},
+      {name: "color", components: 4}
     ])
     mb.topology = MeshTopology.Triangles
     mb.indexType = MeshIndexType.UInt16
@@ -719,7 +835,11 @@ export class DreamIntro {
     this.meshColor.y = 1
     this.meshColor.z = 1
     this.meshColor.w = a
-    this.meshMat.mainPass.baseColor = this.meshColor
+    this.meshMat.mainPass.show = this.meshColor
+    const lv = WPStyle.comic ? 1 : 0 // debug Style switch: comic ink lines vs classic pastel
+    this.meshMat.mainPass.live = lv
+    this.parkMat.mainPass.live = lv
+    this.otherMat.mainPass.live = lv
     this.cityA = a
     this.diorama.enabled = a > 0.003
     this.underGlow.setAlpha(a * (0.3 + 0.06 * Math.sin(t * 1.7)))
@@ -925,7 +1045,7 @@ export class DreamIntro {
     // --- own dream (all three designs share parkMat): fades with the city and when the person steps out
     const pa = this.cityA * this.ownVis
     this.parkColor.w = pa
-    this.parkMat.mainPass.baseColor = this.parkColor
+    this.parkMat.mainPass.show = this.parkColor
     const dw = pa > 0.97
     if (dw !== this.parkDW) {
       this.parkDW = dw
@@ -996,7 +1116,7 @@ export class DreamIntro {
     if (this.ring2.so.enabled) this.ring2.setAlpha(r2a)
     const oa = this.cityA * this.otherVis
     this.otherColor.w = oa
-    this.otherMat.mainPass.baseColor = this.otherColor
+    this.otherMat.mainPass.show = this.otherColor
     const odw = oa > 0.97
     if (odw !== this.otherDW) {
       this.otherDW = odw
@@ -1157,19 +1277,20 @@ export class DreamIntro {
     }
 
     // shared mesh material: unlit sprite shader with the palette texture
-    const baseMat = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
+    // comic look (ligne claire): vertex colours + boiling white ink lines (WP_Comic.graphShader), same draw calls
+    const baseMat = requireAsset("../WorldPatch/Materials/WP_Comic.mat") as Material
     this.meshMat = baseMat.clone()
-    this.meshMat.mainPass.baseTex = makePaletteTexture()
+    this.meshMat.mainPass.live = 1
     this.meshMat.mainPass.depthTest = true
     this.meshMat.mainPass.depthWrite = true
     this.meshMat.mainPass.twoSided = true
-    this.meshMat.mainPass.baseColor = this.meshColor
+    this.meshMat.mainPass.show = this.meshColor
     // own dream (all designs) and "someone else's" dream fade on their own (like the app's circles)
     this.parkMat = this.meshMat.clone()
-    this.parkMat.mainPass.baseColor = this.parkColor
+    this.parkMat.mainPass.show = this.parkColor
     this.parkDW = true
     this.otherMat = this.meshMat.clone()
-    this.otherMat.mainPass.baseColor = this.otherColor
+    this.otherMat.mainPass.show = this.otherColor
     this.otherMat.mainPass.depthWrite = false
     this.otherDW = false
     const meshObj = (name: string, parent: SceneObject, g: Geo, order: number, mat: Material = null): SceneObject => {
@@ -1332,20 +1453,28 @@ export class DreamIntro {
     }
     // pitched roofs: ridge along x / along z
     const roofX = (g: Geo, x0: number, x1: number, zc: number, d: number, y: number, rh: number, col: number): void => {
+      const tm0 = g.tm
+      g.tm = 2
       const zf = zc + d * 0.5, zb = zc - d * 0.5
       g.quad(x0, y, zf, x1, y, zf, x1, y + rh, zc, x0, y + rh, zc, col, 0)
       g.quad(x1, y, zb, x0, y, zb, x0, y + rh, zc, x1, y + rh, zc, col, 3)
       g.tri(x0, y, zb, x0, y, zf, x0, y + rh, zc, col, 2)
       g.tri(x1, y, zf, x1, y, zb, x1, y + rh, zc, col, 3)
+      g.tm = tm0
     }
     const roofZ = (g: Geo, xc: number, w: number, z0: number, z1: number, y: number, rh: number, col: number): void => {
+      const tm0 = g.tm
+      g.tm = 2
       const xl = xc - w * 0.5, xr = xc + w * 0.5
       g.quad(xl, y, z1, xl, y, z0, xc, y + rh, z0, xc, y + rh, z1, col, 1)
       g.quad(xr, y, z0, xr, y, z1, xc, y + rh, z1, xc, y + rh, z0, col, 2)
       g.tri(xl, y, z1, xr, y, z1, xc, y + rh, z1, col, 0)
+      g.tm = tm0
     }
     // thin tube between two points (Atomium)
     const tube = (g: Geo, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, col: number): void => {
+      const qm0 = g.qm
+      g.qm = 6
       let dx = bx - ax, dy = by - ay, dz = bz - az
       const L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1
       dx /= L; dy /= L; dz /= L
@@ -1368,6 +1497,7 @@ export class DreamIntro {
                bx + c1 * px + s1 * qx, by + c1 * py + s1 * qy, bz + c1 * pz + s1 * qz,
                bx + c0 * px + s0 * qx, by + c0 * py + s0 * qy, bz + c0 * pz + s0 * qz, col, sh)
       }
+      g.qm = qm0
     }
     // Brussels gable outlines (house centred at x, wall height h, gable height rh); returns fan centre y
     const gable = (type: number, x: number, hw: number, h: number, rh: number, out: number[]): number => {

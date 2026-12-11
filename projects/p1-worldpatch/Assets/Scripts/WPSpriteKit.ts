@@ -134,6 +134,8 @@ export class Sprite {
 }
 
 /** Creates a world-space Text with sane Specs defaults. */
+const HAND_FONT: Font = requireAsset("../Fonts/Pangolin.ttf") as Font
+
 export function makeText(
   parent: SceneObject,
   name: string,
@@ -146,6 +148,7 @@ export function makeText(
   so.setParent(parent)
   so.getTransform().setLocalPosition(new vec3(0, 0, z))
   const t = so.createComponent("Component.Text") as Text
+  if (HAND_FONT) t.font = HAND_FONT // hand-drawn comic lettering (Pangolin) for every lens text
   t.size = size
   t.depthTest = true
   t.layoutRect = rect

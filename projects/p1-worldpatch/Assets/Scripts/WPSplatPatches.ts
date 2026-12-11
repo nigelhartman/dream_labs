@@ -3,6 +3,7 @@
 // under a holder at the capture pose with local rotation 180° about X and scale 100 (m -> cm).
 // Reveal = "bloom" from the patch's depth centre + glow burst + chime. Keeps at most `maxPatches`.
 
+import {WPStyle} from "./WPStyle"
 import {PreviewMouse} from "./WPMouse"
 import {GpuParticles} from "./WPGpuParticles"
 import {getQuadMesh} from "./WPSpriteKit"
@@ -400,6 +401,7 @@ export class WPSplatPatches extends BaseScriptComponent {
   }
 
   private setFx(p: Patch, name: string, v: any): void {
+    if (name === "gather" && !WPStyle.comic) v = -v // shader: negative = classic sparkle burst, positive = leaf swirl
     try {
       ;(p.mat.mainPass as any)[name] = v
     } catch (e) {

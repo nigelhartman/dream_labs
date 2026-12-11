@@ -2,6 +2,7 @@
 // title / live transcript / footer, an animated glow progress sweep, a white capture flash,
 // a Retry button on errors, and a fallback "Dream" dock button below the card.
 
+import {WPStyle} from "./WPStyle"
 import {BackPlate} from "UIKit.lspkg/Scripts/BackPlate"
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
@@ -127,6 +128,17 @@ export class WPStatusCard extends BaseScriptComponent {
     const dockBtn = dockParts.btn
     this.dockLabel = dockParts.label
     dockBtn.onTriggerUp.add((e) => this.onDream.invoke(srcName(e)))
+
+    // Debug: Style switch (comic ink-line city + leaf-swirl flight <-> classic pastel city + sparkle flight)
+    const sty = global.scene.createSceneObject("StyleDock")
+    sty.setParent(this.sceneObject)
+    sty.getTransform().setLocalPosition(new vec3(10, -CARD_H / 2 - 3.5, 0))
+    const styParts = this.makeButton(sty, "Comic", 7, 3)
+    styParts.btn.onTriggerUp.add(() => {
+      WPStyle.comic = !WPStyle.comic
+      styParts.label.text = WPStyle.comic ? "Comic" : "Classic"
+      print("[WP] style -> " + (WPStyle.comic ? "comic" : "classic"))
+    })
 
     // Diagnostics line above the card (not under cardRoot, so it stays visible when the card fades)
     this.debugText = makeText(this.sceneObject, "Debug", 26, new vec4(1, 1, 0.6, 0.9), Rect.create(-CARD_W / 2 - 4, CARD_W / 2 + 4, -1.2, 1.2), 0.6)

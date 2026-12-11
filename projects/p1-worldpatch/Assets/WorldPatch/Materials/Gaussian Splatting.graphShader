@@ -393,17 +393,20 @@ Nodes:
             	off += orbPosIn * (k0 * 0.12) + orbPosIn * (exp(-dot(p - hand0In.xyz, p - hand0In.xyz) * 0.0012) * hand0In.w * 0.08);
             	// 5. flight (gatherIn 0..1..0 while the dream flies into the diorama): splats burst into a swirling particle
             	//    cloud, each on its own drifting path, and sparkle; they fold back into the dream as it lands
-            	float s = gatherIn * (0.6 + 0.8 * h);
+            	float lk = step(0.0, gatherIn); // style: > 0 comic leaf swirl, < 0 classic sparkle burst
+            	float s = abs(gatherIn) * (0.6 + 0.8 * h);
+            	vec3 sdir = normalize(vec3(sin(h * 40.0 + t * 1.3), cos(h * 23.0 + t * 0.9) * 0.7 + 0.3, sin(h * 57.0 - t * 1.1)));
+            	vec3 offClassic = sdir * (s * (8.0 + 22.0 * h));
             	// leaf swirl: each splat loops on a tilted circle (circular + diagonal, like the portal leaves)
             	float la = h * 6.2832 + t * (1.1 + h);
             	float lr = s * (14.0 + 34.0 * h);
-            	off += vec3(cos(la) * lr, sin(la + h * 6.2832) * lr * 0.45, sin(la) * lr);
+            	off += mix(offClassic, vec3(cos(la) * lr, sin(la + h * 6.2832) * lr * 0.45, sin(la) * lr), lk);
             	float sparkle = s * (0.5 + 0.5 * sin(t * 12.0 + h * 50.0));
             	outPos = p + off;
             	float a = opacityIn * e;
             	float lp = fract(h * 7.31);
             	vec3 leafC = lp < 0.3 ? vec3(0.78, 1.0, 0.38) : (lp < 0.6 ? vec3(0.66, 0.58, 1.0) : (lp < 0.85 ? vec3(1.0, 0.62, 0.85) : vec3(1.0, 0.88, 0.54)));
-            	vec3 tint = vec3(0.85, 0.7, 1.0) * band * 1.4 + vec3(1.0, 0.9, 1.0) * (min(glow, 1.0) * 0.6 + min(speed * 0.004, 0.3) * k0) + leafC * sparkle * 1.1;
+            	vec3 tint = vec3(0.85, 0.7, 1.0) * band * 1.4 + vec3(1.0, 0.9, 1.0) * (min(glow, 1.0) * 0.6 + min(speed * 0.004, 0.3) * k0) + mix(vec3(1.0, 0.9, 1.0) * 0.9, leafC * 1.1, lk) * sparkle;
             	float iriK = min(max(iri.r, max(iri.g, iri.b)), 1.0);
             	vec3 rgb = mix(splatColor.rgb, min(iri, vec3(1.0)) * splatColor.a, iriK * 0.45); // hand: iridescent shimmer
             	outColor = vec4(rgb * a + tint * splatColor.a * a, splatColor.a * a);
