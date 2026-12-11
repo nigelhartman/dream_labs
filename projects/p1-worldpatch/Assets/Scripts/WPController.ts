@@ -1628,6 +1628,7 @@ export class WPController extends BaseScriptComponent {
       if (pt.patch) this.patches.removePatch(pt.patch)
       pt.patch = patch
       pt.addDesign({asset, kx, ky, depthCm, prompt: json.prompt || cap.prompt})
+      this.portals.trimMemory(pt)
       this.patches.setVisibility(patch, pt.vis)
       print(TAG + " portal #" + pt.id + " now has " + pt.designs.length + " design(s)")
     }

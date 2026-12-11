@@ -12,7 +12,8 @@ export const PORTAL_R = 98 // cm (~2.0 m diameter; 12-11 Nigel: another 10 % sma
 const REACT_R = 85 // the dream starts fading once the viewer is this far from the centre (just inside the rim)
 const FADE_CM = 36 // ... and is fully gone this much further out (~0.3 m outside the rim)
 const FLOOR_DROP = 150 // floor ~1.5 m below the eyes
-const MAX_DESIGNS = 5 // decoded splats kept per portal (memory)
+const MAX_DESIGNS = 4 // decoded splats kept per portal (memory)
+const MAX_TOTAL_DESIGNS = 8 // 12-11: budget mode makes dreams 2-2.5x bigger (300-500k splats): cap all portals together
 
 const TEX_RING: Texture = requireAsset("../Icons/portal_ring.png") as Texture
 const TEX_ARCS1: Texture = requireAsset("../Icons/portal_arcs1.png") as Texture
@@ -230,6 +231,25 @@ export class Portal {
 }
 
 export class Portals {
+  /** Drops the oldest stored (not shown) designs across all portals until at most MAX_TOTAL_DESIGNS remain. */
+  trimMemory(keep: Portal): void {
+    let total = 0
+    for (const p of this.list) total += p.designs.length
+    while (total > MAX_TOTAL_DESIGNS) {
+      let victim: Portal = null
+      for (const p of this.list) {
+        if (p.designs.length < 2) continue
+        if (!victim || (p !== keep && (victim === keep || p.designs.length > victim.designs.length))) victim = p
+      }
+      if (!victim) return // every portal is down to its one visible dream
+      const drop = victim.current === 0 ? 1 : 0
+      victim.designs.splice(drop, 1)
+      if (victim.current > drop) victim.current--
+      total--
+      print("[WP] memory: dropped an old design of portal #" + victim.id + " (" + total + " stored)")
+    }
+  }
+
   readonly list: Portal[] = []
   /** Pinch-and-drag inside a portal: dir -1 = dragged left (next design), +1 = dragged right (previous). */
   onSwipe: (p: Portal, dir: number) => void = null
