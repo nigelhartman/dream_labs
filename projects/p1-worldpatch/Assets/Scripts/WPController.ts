@@ -67,10 +67,10 @@ const LIVE_CHUNK_S = 0.5
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
 const CAPTURE_DELAY_S = 5.0 // countdown ring: lower your arms, look at the spot, hold still
 const SERVER_TIMEOUT_S = 120
-const MAX_SPLATS = 600000 // hard cap; the server's perf budget decides the real count (12-11 night: ~250-500k)
+const MAX_SPLATS = 100000 // hard cap (12-11 day: was 600k; the 65 ms budget gave ~250-500k). Server keeps the best 100k by picture value per ms
 // Predicted SPECS frame time budget for one dream in view (cost model from the 12-11 on-device bench:
 // ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats). 65 ms ~ 15 fps; old grid thinning was ~285 ms (3.5 fps).
-const PERF_BUDGET_MS = 65
+const PERF_BUDGET_MS = 40 // 12-11 day: was 65 (~15 fps); 40 ~ 25 fps predicted. With the 100k cap the count part is only ~8 ms
 // Image edit model (12-11 A/B, see knowledge/IMAGE-EDIT-MODELS.md). "" = server default (gemini-2.5-flash-image).
 // "google/gemini-nano-banana-3": edit ~5 s instead of ~8 s and great full indoor swaps, but outdoors it tends to replace
 // the whole place; 2.5 keeps the street recognisable (docs/pitch/prompt_test_grid.jpg). Default stays 2.5.

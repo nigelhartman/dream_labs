@@ -45,4 +45,5 @@ your fingertip. With `autoTestInEditor` on, the whole flow plays by itself (~60 
 | Calmer, juicier intro | DONE+P | `WPIntro.ts` (easeOutBack pops, text fade-rise) |
 | Draw calls | intro peaks at 33 | Preview counter in the demo video |
 | Demo video | DONE | `docs/video/worldpatch-comic-run-sound.mp4` (Preview capture, laptop fps, not committed) |
+| Splat budget | 40 ms, cap 100k (was 65 ms, ~250-500k) | `WPController.ts` PERF_BUDGET_MS / MAX_SPLATS, sent per request; predicted ~25 fps, not measured on device |
 | Lens size | NOT EXPORTED | Assets 9.9 MB on disk, so very likely < 25 MB; check in Project Settings / on push |
