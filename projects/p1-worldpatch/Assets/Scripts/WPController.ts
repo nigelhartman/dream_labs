@@ -31,7 +31,20 @@ const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_int
 const LIVE_MODE = true
 // Splat performance benchmark (12-11 night): set true for ONE device run, then back to false.
 const BENCH_MODE = false
-const BENCH_STEPS: string[][] = [[], ["bench-150000"], ["bench-300000"], ["bench-500000"], ["bench-750000"], ["bench-1000000"], ["bench-1000000", "bench-500000"]]
+// jobs = server /files/<job>.spz; nosort = GaussianSplattingVisual.skipSorting (files "-far" are pre-sorted back-to-front)
+const BENCH_STEPS: {jobs: string[]; nosort: boolean; label: string}[] = [
+  {jobs: [], nosort: false, label: "empty"},
+  {jobs: ["bench-300000"], nosort: false, label: "210k sorted"},
+  {jobs: ["bench-500000"], nosort: false, label: "345k sorted"},
+  {jobs: ["bench-500000-far"], nosort: true, label: "345k NO-SORT far-first"},
+  {jobs: ["bench-1000000"], nosort: false, label: "630k sorted"},
+  {jobs: ["bench-1000000-far"], nosort: true, label: "630k NO-SORT far-first"},
+  {jobs: ["bench-1000000-near"], nosort: true, label: "630k NO-SORT near-first"},
+  {jobs: ["bench-1000000", "bench-500000"], nosort: false, label: "975k sorted"},
+  {jobs: ["bench-1000000-far", "bench-500000-far"], nosort: true, label: "975k NO-SORT"},
+  {jobs: ["bench-1000000", "bench-1000000-far"], nosort: false, label: "1.26M sorted"},
+  {jobs: ["bench-1000000-far", "bench-1000000-near"], nosort: true, label: "1.26M NO-SORT"}
+]
 const LIVE_CHUNK_S = 0.5
 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
@@ -438,7 +451,8 @@ export class WPController extends BaseScriptComponent {
     print(TAG + " BENCH start: " + BENCH_STEPS.length + " steps, 8 s each. Look straight ahead.")
     let live: Patch[] = []
     for (let si = 0; si < BENCH_STEPS.length; si++) {
-      const step = BENCH_STEPS[si]
+      const stepDef = BENCH_STEPS[si]
+      const step = stepDef.jobs
       for (const p of live) this.patches.removePatch(p)
       live = []
       await this.wait(2.5)
@@ -453,8 +467,7 @@ export class WPController extends BaseScriptComponent {
           dlMs += (getTime() - t0) * 1000
           const r = await this.patches.decodeSplat(bytes, 60)
           decMs += r.ms
-          const m = /bench-(\d+)/.exec(job)
-          cache[job] = {asset: r.asset, n: m ? Number(m[1]) : 0}
+          cache[job] = {asset: r.asset, n: r.asset.getSplatCount()}
           print(TAG + " BENCH loaded " + job + " " + (bytes.length / 1048576).toFixed(1) + " MB, download " + ((getTime() - t0) * 1000 - r.ms).toFixed(0) + " ms, decode " + r.ms.toFixed(0) + " ms")
         }
       }
@@ -465,11 +478,16 @@ export class WPController extends BaseScriptComponent {
       let off = 0
       for (const job of step) {
         const shifted = {position: pose.position.add(new vec3(off, 0, 0)), rotation: pose.rotation}
-        live.push(this.patches.addPatch(cache[job].asset, shifted, 1, 1, 250, true, false))
+        const pt = this.patches.addPatch(cache[job].asset, shifted, 1, 1, 250, true, false)
+        const gv = pt.splatObj.getComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
+        if (gv) gv.skipSorting = stepDef.nosort
+        live.push(pt)
         off += 30
       }
-      const label = step.length === 0 ? "0 (empty scene)" : step.join(" + ")
-      this.fx.caption(this.camTr, "Benchmark " + (si + 1) + "/" + BENCH_STEPS.length + ": " + label + "\nLook at it, hold still", 10.5)
+      let nSplats = 0
+      for (const job of step) nSplats += cache[job].n
+      const label = stepDef.label + " (" + nSplats + " splats; " + (step.join(" + ") || "-") + ")"
+      this.fx.caption(this.camTr, "Benchmark " + (si + 1) + "/" + BENCH_STEPS.length + ": " + stepDef.label + "\nLook at it, hold still", 10.5)
       await this.wait(2)
       this.benchDts = []
       this.benchSampling = true
