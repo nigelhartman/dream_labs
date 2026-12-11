@@ -97,15 +97,17 @@ Nodes:
             	vec2 uv = system.getSurfaceUVCoord0();
             	vec2 p = (uv - 0.5) * 2.0;
             	float t = system.getTimeElapsed();
-            	float seed = showIn.w;
+            	float seed = abs(showIn.w);
+            	float cm = step(0.0, showIn.w); // Style switch: 1 = comic (white ink, light pastels), 0 = classic
+            	float gk = 1.0 - 0.7 * cm; // comic: almost no glow, crisp ink
             	float tq = floor(t * 8.0) / 8.0;
             	p += 0.02 * vec2(sin(p.y * 9.0 + tq * 17.0 + seed), cos(p.x * 8.0 + tq * 13.0 + seed * 1.3));
             	float k = clamp(showIn.y, 0.0, 1.0);
             	float r = length(p);
             	float ang = atan(p.y, p.x);
-            	vec3 lime = vec3(0.78, 1.0, 0.38);
-            	vec3 violet = vec3(0.55, 0.38, 1.0);
-            	vec3 pink = vec3(1.0, 0.55, 0.85);
+            	vec3 lime = mix(vec3(0.78, 1.0, 0.38), vec3(0.78, 0.9, 1.0), cm);
+            	vec3 violet = mix(vec3(0.55, 0.38, 1.0), vec3(1.0, 0.93, 0.7), cm);
+            	vec3 pink = mix(vec3(1.0, 0.55, 0.85), vec3(1.0, 0.82, 0.86), cm);
             	vec3 col = vec3(0.0);
             	if (liveIn < 0.5) {
             		float lvl = clamp(showIn.z, 0.0, 1.0);
@@ -118,9 +120,9 @@ Nodes:
             			float a = step(0.02, ri) * (1.0 - smoothstep(0.55, 0.95, ri));
             			float w = 0.035 - fi * 0.006;
             			float line = smoothstep(w, w * 0.4, d) * arc * a;
-            			float glow = exp(-d * 14.0) * 0.3 * arc * a;
+            			float glow = exp(-d * 14.0) * 0.3 * arc * a * gk;
             			vec3 c = i == 0 ? lime : (i == 1 ? violet : pink);
-            			col += c * (line * 0.8 + glow) + vec3(1.0) * line * 0.35;
+            			col += c * (line * (0.8 - 0.35 * cm) + glow) + vec3(1.0) * line * (0.35 + 0.5 * cm);
             		}
             		float dl = 9.0;
             		float r0 = 0.3 + k * 0.45;
@@ -142,8 +144,8 @@ Nodes:
             		vec2 q = abs(p);
             		float d = min(seg(q, vec2(c, c), vec2(c - L, c)), seg(q, vec2(c, c), vec2(c, c - L)));
             		float br = smoothstep(0.045, 0.02, d);
-            		float bglow = exp(-d * 12.0) * 0.35;
-            		col += lime * (br * 0.75 + bglow) + vec3(1.0) * br * 0.35;
+            		float bglow = exp(-d * 12.0) * 0.35 * gk;
+            		col += lime * (br * (0.75 - 0.4 * cm) + bglow) + vec3(1.0) * br * (0.35 + 0.5 * cm);
             		float dc = min(seg(p, vec2(-0.07, 0.0), vec2(0.07, 0.0)), seg(p, vec2(0.0, -0.07), vec2(0.0, 0.07)));
             		col += pink * smoothstep(0.025, 0.01, dc) * (0.5 + 0.5 * beat);
             		float f = smoothstep(0.88, 1.0, k);

@@ -3,6 +3,7 @@
 //  - captureFlash: countdown viewfinder - 4 corner brackets snap in over the countdown, halftone flash = shutter,
 //    then fade. Head-locked (parented to the camera while it plays).
 // Cost: 2 quads created once, disabled when idle; a couple of uniform writes per frame while playing.
+import {WPStyle} from "./WPStyle"
 import {getQuadMesh} from "./WPSpriteKit"
 
 const MAT: Material = requireAsset("../WorldPatch/Materials/WP_StageFx.mat") as Material
@@ -61,7 +62,7 @@ export class StageFx {
     this.burstShow.x = 1
     this.burstShow.y = 0
     this.burstShow.z = this.level
-    this.burstShow.w = Math.random() * 10
+    this.burstShow.w = (WPStyle.comic ? 1 : -1) * (0.01 + Math.random() * 10) // shader: w < 0 = classic look
     this.burstMat.mainPass.show = this.burstShow
     this.burstT0 = getTime()
     this.burstSo.enabled = true
@@ -80,7 +81,7 @@ export class StageFx {
     this.capShow.x = 1
     this.capShow.y = 0
     this.capShow.z = 0
-    this.capShow.w = Math.random() * 10
+    this.capShow.w = (WPStyle.comic ? 1 : -1) * (0.01 + Math.random() * 10) // shader: w < 0 = classic look
     this.capMat.mainPass.show = this.capShow
     this.capT0 = getTime()
     this.capSo.enabled = true
