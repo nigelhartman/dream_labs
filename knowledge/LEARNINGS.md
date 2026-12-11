@@ -419,3 +419,8 @@ Template:
 - **Tested, no gain (04:10):** pruning needle splats (SHARP output has none with axis ratio > 10) and growing all splats 1.15x/1.3x before selection (PSNR -0.7 to -3.8 dB, more holes). Keep: knapsack on raw splats + opacity boost.
 - **Importance viewpoints (04:20, offline, 3 scenes, 65 ms):** current 5 views within ±25 cm vs 7 views within ±50 cm. Walking views (up to 60 cm off): holes 5.8-6.6 % → 3.3-5.4 % with wide views, but from the capture pose quality drops (bath: PSNR 26.7 → 20.6, holes 2.3 → 7.3 %). Kept ±25 cm: the reveal and the filming happen near the capture pose. Idea for later: weight the capture view higher instead of a plain max.
 - **Deployed (04:30):** 10 importance views = the 5 near ones at weight 1 + 5 "walking" views (±50 cm, diagonal) at weight 0.5, max over views. Walking holes 5.8/6.5/6.6 % → 3.9/5.5/5.1 %, capture view −0.3..−0.6 dB. Selection takes ~0.85 s per dream.
+
+## 12-11 · Device logs + fps come through even over a Snap-cloud wireless push
+- **Problem:** "Device settings and lens messages aren't available over this wireless connection" warning, so we assumed no device logs.
+- **Fact:** `print()` lines from the SPECS still land in `~/Library/Preferences/Snap/Lens Studio/logs/LensStudioLog-*.txt` (WebSocketServer handleLogMessage, tagged `[com.example.<lens>]`). grep it for real device fps.
+- **WorldPatch splat result (SPECS, 12-11):** 379-522k splats = 13-24 fps; 600k (close bed) = 2-6 fps -> performance cliff between ~520k and 600k. Cap at 450k. Mesh tile flight: 50x50 quads rewritten per frame = 23 ms/frame CPU on device.

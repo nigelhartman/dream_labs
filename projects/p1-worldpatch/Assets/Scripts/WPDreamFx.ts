@@ -14,13 +14,17 @@ import {getQuadMesh, makeRadialTexture, makeText, Sprite, SpriteTextures} from "
 const SPRITE_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Sprite.mat") as Material
 const GHOST_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Ghost.mat") as Material // opacity mask: soft fade to the edges
 
-const N = 50 // tiles per side for the flight (device: 100x100 cost 105 ms/frame = ~10 fps; 50x50 is ~4x cheaper)
+const N = 72 // tiles per side for the flight (12-11: device 50x50 = 23 ms/frame cpu; 90x90 ~75 ms = choppy; 72x72 ~48 ms)
 const PHOTO_W = 46 // cm, photo width
 const PHOTO_D = 75 // cm in front of the capture pose
 const PHOTO_DROP = 6 // cm below eye line
 const FLOATS = 5 // position3 uv2 (no normals: less to upload per frame)
-const FLY_S = 1.6 // per-tile flight time
-const STAGGER_S = 0.7 // start delay: a wave from the centre outward
+const FLY_S = 1.9 // per-tile flight time (12-11: a bit longer for the swirl)
+const STAGGER_S = 0.8 // start delay: a wave from the centre outward
+const SWIRL_TURNS = 0.55 // flight swirls around the flight axis (fraction of a turn), like a galaxy pulled into the scene
+const GB = 3 // purple glow: one soft glow sprite per GB x GB tiles (30x30 = 900 sprites, one draw call)
+const GN = Math.floor(N / GB)
+const FLY_GLOW = [0.72, 0.42, 1.0] // glow colour while flying (Dream Labs violet)
 const SHRINK_S = 0.9 // tiles shrink after arrival
 const GHOSTS: number[][] = [[0.55, 0.35], [-0.55, -0.35], [0.35, -0.6], [-0.35, 0.6]] // blur copies offset (cm)
 const DREAM_VIOLET = [0.74, 0.58, 1.0] // photo tint while dreaming (Dream Labs palette)
@@ -34,6 +38,13 @@ const G = 16 // halo mesh grid (waves with the photo)
 const MAX_TOUCH = 6 // thumb/index/middle tips of both hands
 const MAX_DROPS = 8 // ripple rings started by touches
 const TOUCH_NEAR_CM = 3 // a fingertip this close to the photo plane (or behind it) touches it
+
+let flyGlowTexC: Texture = null
+/** Soft round glow (bright core, long falloff) for the flying swarm. */
+function flyGlowTex(): Texture {
+  if (!flyGlowTexC) flyGlowTexC = makeRadialTexture(64, (r) => Math.pow(1 - r, 2.2) * 0.9 + (r < 0.25 ? 0.1 * (1 - r / 0.25) : 0))
+  return flyGlowTexC
+}
 
 const glowTexCache: {[k: string]: Texture} = {}
 /** Soft halo hugging a rounded rect of the photo's aspect: transparent inside, fading out over GLOW_CM. */
@@ -111,6 +122,13 @@ export class DreamFx {
   private hasTarget: Uint8Array = new Uint8Array(N * N)
   private delay: Float32Array = new Float32Array(N * N)
   private bump: Float32Array = new Float32Array(N * N * 3)
+  private swirlA: Float32Array = new Float32Array(N * N) // swirl start angle (around the photo centre)
+  private swirlR: Float32Array = new Float32Array(N * N) // swirl radius (cm)
+  private glowFlyMb: MeshBuilder = null
+  private glowFlyVis: RenderMeshVisual = null
+  private glowFlyMat: Material = null
+  private glowFlyVerts: number[] = new Array(GN * GN * 4 * FLOATS).fill(0)
+  private glowFlyCol = new vec4(FLY_GLOW[0], FLY_GLOW[1], FLY_GLOW[2], 0)
   private mode = Mode.Off
   private t0 = 0
   private aspect = 0.75
@@ -798,9 +816,12 @@ export class DreamFx {
         // gentle swirl: sideways around the centre plus a lift, varying smoothly over the image
         const q2 = this.radial[q]
         const ang = Math.atan2(this.start[k + 1] + PHOTO_DROP, this.start[k])
-        this.bump[k] = -Math.sin(ang) * (8 + 14 * q2) + (Math.random() - 0.5) * 4
-        this.bump[k + 1] = Math.cos(ang) * (8 + 14 * q2) + 6 + (Math.random() - 0.5) * 4
-        this.bump[k + 2] = (Math.random() - 0.5) * 6
+        // 12-11: the sideways part now comes from the swirl (writeFly); bump keeps a soft lift + a little scatter
+        this.bump[k] = (Math.random() - 0.5) * 3
+        this.bump[k + 1] = 5 + (Math.random() - 0.5) * 3
+        this.bump[k + 2] = (Math.random() - 0.5) * 5
+        this.swirlA[q] = ang
+        this.swirlR[q] = 5 + 13 * q2 + Math.random() * 2
       }
     }
     if (this.holder) this.holder.getTransform().setLocalPosition(this.holderBase) // exact capture pose for the targets
@@ -808,6 +829,7 @@ export class DreamFx {
     this.writeTiles(0, 1)
     this.flush()
     this.visual.enabled = true
+    this.buildFlyGlow()
     if (this.waveVis) this.waveVis.enabled = false
     for (const g of this.ghosts) {
       g.vis.mesh = this.visual.mesh
@@ -830,6 +852,9 @@ export class DreamFx {
     this.waveVis = null
     this.visual = null
     this.mat = null
+    this.glowFlyMb = null
+    this.glowFlyVis = null
+    this.glowFlyMat = null
     this.ghosts = []
     this.photoGlow = null
     this.glowMb = null
@@ -895,6 +920,17 @@ export class DreamFx {
       // blue dream fades to true colours as the tiles land; ghosts trail as motion blur, then fade
       const k = Math.max(0, Math.min(1, t / (STAGGER_S + FLY_S)))
       this.setLook(1 - k, 1 - k * k)
+      // 12-11: the swarm glows violet while it flies and lands in true colours
+      const bell = Math.sin(Math.PI * k)
+      this.tint.x = 1 - 0.22 * bell
+      this.tint.y = 1 - 0.38 * bell
+      this.tint.z = 1
+      this.tint.w = 1
+      this.mat.mainPass.baseColor = this.tint
+      if (this.glowFlyMat) {
+        this.glowFlyCol.w = 0.55 * Math.min(1, t / 0.4) * Math.max(0, 1 - Math.max(0, t - (STAGGER_S + FLY_S) * 0.85) / 0.6)
+        this.glowFlyMat.mainPass.baseColor = this.glowFlyCol
+      }
       const done = this.writeFly(t)
       if (t >= STAGGER_S + FLY_S && this.flyResolve) {
         const r = this.flyResolve
@@ -924,6 +960,53 @@ export class DreamFx {
     if (n > 0) this.mb.eraseVertices(0, n)
     this.mb.appendVerticesInterleaved(this.verts)
     this.mb.updateMesh()
+    if (this.glowFlyMb) {
+      const g = this.glowFlyMb.getVerticesCount()
+      if (g > 0) this.glowFlyMb.eraseVertices(0, g)
+      this.glowFlyMb.appendVerticesInterleaved(this.glowFlyVerts)
+      this.glowFlyMb.updateMesh()
+    }
+  }
+
+  /** Soft violet glow sprites that travel with the flying tiles (one per GB x GB block, one draw call). */
+  private buildFlyGlow(): void {
+    if (!this.holder || this.glowFlyMb) return
+    this.glowFlyMb = new MeshBuilder([
+      {name: "position", components: 3},
+      {name: "texture0", components: 2}
+    ])
+    this.glowFlyMb.topology = MeshTopology.Triangles
+    this.glowFlyMb.indexType = MeshIndexType.UInt16
+    const uv = [0, 0, 1, 0, 1, 1, 0, 1]
+    for (let b = 0; b < GN * GN; b++) {
+      for (let c = 0; c < 4; c++) {
+        const o = (b * 4 + c) * FLOATS
+        this.glowFlyVerts[o] = 0
+        this.glowFlyVerts[o + 1] = 0
+        this.glowFlyVerts[o + 2] = 0
+        this.glowFlyVerts[o + 3] = uv[c * 2]
+        this.glowFlyVerts[o + 4] = uv[c * 2 + 1]
+      }
+    }
+    this.glowFlyMb.appendVerticesInterleaved(this.glowFlyVerts)
+    const idx: number[] = []
+    for (let b = 0; b < GN * GN; b++) {
+      const a = b * 4
+      idx.push(a, a + 1, a + 2, a, a + 2, a + 3)
+    }
+    this.glowFlyMb.appendIndices(idx)
+    this.glowFlyMb.updateMesh()
+    const so = global.scene.createSceneObject("FlyGlow")
+    so.setParent(this.holder)
+    this.glowFlyVis = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+    this.glowFlyVis.mesh = this.glowFlyMb.getMesh()
+    this.glowFlyMat = SPRITE_MAT.clone()
+    this.glowFlyMat.mainPass.baseTex = flyGlowTex()
+    this.glowFlyCol.w = 0
+    this.glowFlyMat.mainPass.baseColor = this.glowFlyCol
+    this.glowFlyMat.mainPass.depthTest = true
+    this.glowFlyMat.mainPass.depthWrite = false
+    this.glowFlyVis.mainMaterial = this.glowFlyMat
   }
 
   /** One continuous photo surface with rounded corners, used while waiting (pop-in + waves). */
@@ -1206,8 +1289,12 @@ export class DreamFx {
       const p = Math.max(0, Math.min(1, lt))
       const e = easeInOutSine(p)
       const arc = Math.sin(Math.PI * p) * (1 - 0.3 * p)
-      let x = this.start[k] + (this.target[k] - this.start[k]) * e + this.bump[k] * arc
-      let y = this.start[k + 1] + (this.target[k + 1] - this.start[k + 1]) * e + this.bump[k + 1] * arc
+      // flowing flight: each tile spirals around its flight line (galaxy swirl) and rides a soft travelling wave
+      const th = this.swirlA[q] + SWIRL_TURNS * 2 * Math.PI * e
+      const sr = this.swirlR[q] * arc
+      const wave = 2.2 * Math.sin(2 * Math.PI * (1.4 * p) + this.radial[q] * 7) * arc
+      let x = this.start[k] + (this.target[k] - this.start[k]) * e + this.bump[k] * arc + sr * (Math.cos(th) - Math.cos(this.swirlA[q]))
+      let y = this.start[k + 1] + (this.target[k + 1] - this.start[k + 1]) * e + this.bump[k + 1] * arc + sr * (Math.sin(th) - Math.sin(this.swirlA[q])) + wave
       let z = this.start[k + 2] + (this.target[k + 2] - this.start[k + 2]) * e + this.bump[k + 2] * arc
       let hx: number
       let hy: number
@@ -1233,6 +1320,29 @@ export class DreamFx {
       }
       if (hx > 0.001) alive = true
       this.setQuad(q, x, y, z, hx, hy)
+      // glow sprite of this tile's block: rides the centre tile, big while flying, gone at take-off and landing
+      if (this.glowFlyMb) {
+        const ti = q % N
+        const tj = (q - ti) / N
+        if (ti % GB === 1 && tj % GB === 1) {
+          const b = ((tj - 1) / GB) * GN + (ti - 1) / GB
+          const gs = Math.sin(Math.PI * p) * (this.inside[q] ? 1 : 0) * Math.max(this.startHalf.x, hx) * GB * 1.9
+          const o = b * 4 * FLOATS
+          const v = this.glowFlyVerts
+          v[o] = x - gs
+          v[o + 1] = y - gs
+          v[o + 2] = z - 0.2
+          v[o + FLOATS] = x + gs
+          v[o + FLOATS + 1] = y - gs
+          v[o + FLOATS + 2] = z - 0.2
+          v[o + 2 * FLOATS] = x + gs
+          v[o + 2 * FLOATS + 1] = y + gs
+          v[o + 2 * FLOATS + 2] = z - 0.2
+          v[o + 3 * FLOATS] = x - gs
+          v[o + 3 * FLOATS + 1] = y + gs
+          v[o + 3 * FLOATS + 2] = z - 0.2
+        }
+      }
     }
     return !alive && t > STAGGER_S + FLY_S
   }
