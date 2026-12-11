@@ -29,9 +29,11 @@ export interface Patch {
   removeT0: number
   depthCm: number
   settled: boolean
+  fadeIn: number // 1 = fading in after the tile assembly
   slide: number // swipe transition: -1/+1 = side it slides in from / out to (0 = none)
 }
 
+const FADE_IN_S = 0.45 // instant (tile-assembled) dreams fade in under the shrinking tiles
 const SLIDE_IN_S = 0.55
 const SLIDE_OUT_S = 0.4
 const SLIDE_FRAC = 0.55 // slide distance = this * patch depth (sideways, in the capture view)
@@ -134,13 +136,15 @@ export class WPSplatPatches extends BaseScriptComponent {
     const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
     burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
 
-    const patch: Patch = {holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false, slide: 0}
+    const patch: Patch = {holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false, slide: 0, fadeIn: 0}
     if (instant) {
       // the dream FX tiles already assembled it: appear at full size, no bloom
       pivot.getTransform().setLocalScale(vec3.one())
       burst.so.enabled = false
       patch.settled = true
-      patch.appliedVis = 1
+      patch.appliedVis = -1
+      patch.fadeIn = 1 // 12-11 polish: short fade-in while the tiles shrink away (no one-frame pop)
+      this.setOpacity(patch, 0)
     }
     if (slideFrom !== 0) {
       // swipe: full size right away, slides in sideways while fading in (no bloom, no burst)
@@ -235,6 +239,17 @@ export class WPSplatPatches extends BaseScriptComponent {
         }
       } else {
         if (p.settled) {
+          if (p.fadeIn > 0) {
+            const f = Math.min(1, (now - p.t0) / FADE_IN_S)
+            const sv = p.vis * p.vis * (3 - 2 * p.vis)
+            this.setOpacity(p, sv * f * f * (3 - 2 * f))
+            p.splatObj.enabled = p.vis > 0.01
+            if (f >= 1) {
+              p.fadeIn = 0
+              p.appliedVis = -1
+            }
+            continue
+          }
           if (Math.abs(p.vis - p.appliedVis) < 0.002) continue
           p.appliedVis = p.vis
           p.splatObj.enabled = p.vis > 0.01 // fully faded: stop rendering/sorting it

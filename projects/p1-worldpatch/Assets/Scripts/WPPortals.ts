@@ -75,6 +75,7 @@ export class Portal {
   private spin1 = 0
   private spin2 = 0
   private live = 0 // 0..1 smoothed "viewer is inside"
+  showK = 1 // 0..1 outline fade (12-11: other portals fade out/in instead of popping)
   private tmpV = new vec3(0, 0, 0)
   private tmpS = new vec3(1, 1, 1)
   private tmpQ = quat.quatIdentity()
@@ -126,6 +127,7 @@ export class Portal {
     const age = now - this.t0
     this.live += ((here ? 1 : 0) - this.live) * Math.min(1, dt * 3)
     const L = this.live
+    const V = this.showK * this.showK * (3 - 2 * this.showK)
     // open: easeOutBack 0.3 -> 1, white flash on the ring
     let flash = 0
     if (age < OPEN_S + 0.05) {
@@ -141,9 +143,9 @@ export class Portal {
     }
     const pulse = 0.5 + 0.5 * Math.sin(age * 1.8 + this.id)
     // ring texture carries the colours; the tint only warms it towards peach while open/inside
-    this.ring.setColor(1, 0.9 + 0.1 * flash - 0.05 * L * pulse, 1 - 0.12 * L * pulse, Math.min(1, 0.45 + 0.35 * L + 0.2 * pulse + flash))
-    this.glow.setAlpha(0.08 + 0.12 * L + 0.05 * pulse + 0.3 * flash)
-    this.floor.setAlpha(0.05 + 0.1 * L + 0.03 * pulse)
+    this.ring.setColor(1, 0.9 + 0.1 * flash - 0.05 * L * pulse, 1 - 0.12 * L * pulse, Math.min(1, 0.45 + 0.35 * L + 0.2 * pulse + flash) * V)
+    this.glow.setAlpha((0.08 + 0.12 * L + 0.05 * pulse + 0.3 * flash) * V)
+    this.floor.setAlpha((0.05 + 0.1 * L + 0.03 * pulse) * V)
     // counter-rotating arc rings (deg/s: 12-18 inside, ~6 outside)
     this.spin1 += dt * (0.1 + 0.2 * L)
     this.spin2 -= dt * (0.13 + 0.15 * L)
@@ -206,7 +208,7 @@ export class Portal {
       st.setLocalPosition(this.tmpV)
       st.setWorldRotation(camRot)
       const fade = Math.sin(Math.PI * ph) // in and out
-      sp.setAlpha(fade * (0.18 + 0.45 * L + 0.5 * flash))
+      sp.setAlpha(fade * (0.18 + 0.45 * L + 0.5 * flash) * V)
       const sz = 2.5 + 2.5 * fade
       this.tmpS.x = sz
       this.tmpS.y = sz
@@ -324,12 +326,15 @@ export class Portals {
       // target: 1 well inside, fades from REACT_R (just inside the rim) to REACT_R + FADE_CM; smoothed ~0.25 s
       let target = Math.max(0, Math.min(1, 1 - (d - REACT_R) / FADE_CM))
       if (dreaming && (p !== focus || (this.hideAllSplats && this.hideAllSplats()))) target = 0 // a new dream is coming: older splats get out of the way
+      if (!dreaming && active && p !== active) target = 0 // 12-11 perf: never two dreams at once (~2x frame cost)
       p.vis += (target - p.vis) * Math.min(1, dt * (dreaming ? 6 : 4))
       if (this.applyVis) this.applyVis(p)
       // inside (or near) a portal: only its own outline shows; step away and all come back
       const show = (!active && !dreaming) || p === active
-      if (p.root.enabled !== show) p.root.enabled = show
-      if (show) p.animate(now, dt, p === here, camRot)
+      p.showK = Math.max(0, Math.min(1, p.showK + (show ? 1 : -1) * dt * 3.5)) // ~0.3 s fade
+      const on = p.showK > 0.005
+      if (p.root.enabled !== on) p.root.enabled = on
+      if (on) p.animate(now, dt, p === here, camRot)
     }
     this.detectSwipe(cam, now, dt, here)
   }

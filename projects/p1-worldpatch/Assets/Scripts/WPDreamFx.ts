@@ -571,6 +571,17 @@ export class DreamFx {
   private updateCountdown(now: number): void {
     if (!this.cd || !this.cd.enabled) return
     this.placeCountdown()
+    // 12-11 polish: pop in (easeOutBack 0.3 s) instead of appearing in one frame
+    {
+      const k = Math.min(1, (now - this.cdT0) / 0.3)
+      const c1 = 1.70158
+      const e = 1 + (c1 + 1) * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2)
+      const sc = 0.55 + 0.45 * e
+      this.tmpS.x = sc
+      this.tmpS.y = sc
+      this.tmpS.z = 1
+      this.cd.getTransform().setLocalScale(this.tmpS)
+    }
     const k = Math.min(1, (now - this.cdT0) / this.cdDur)
     const left = Math.max(1, Math.ceil(this.cdDur * (1 - k) - 1e-4))
     const txt = String(left)
@@ -682,8 +693,39 @@ export class DreamFx {
   setTexture(tex: Texture): void {
     if (!tex) return
     this.dreamTexT = getTime() // the dreamed image arrives: purple tint fades out so its true colours show
+    if (this.mode === Mode.Off || !this.mat) {
+      this.applyTex(tex)
+      return
+    }
+    // 12-11 polish: soft dip-swap-rise instead of a one-frame cut (photo dims, swaps at the bottom, rises as the dream)
+    this.pendingTex = tex
+    this.swapT0 = getTime()
+  }
+
+  private pendingTex: Texture = null
+  private swapT0 = -10
+  private static readonly DIP_S = 0.22
+  private static readonly RISE_S = 0.45
+
+  private applyTex(tex: Texture): void {
     if (this.mat) this.mat.mainPass.baseTex = tex
     for (const g of this.ghosts) g.mat.mainPass.baseTex = tex
+  }
+
+  /** Brightness multiplier of the dip-swap-rise (1 = normal). */
+  private swapDim(): number {
+    const u = getTime() - this.swapT0
+    if (u < 0 || u > DreamFx.DIP_S + DreamFx.RISE_S) return 1
+    if (u < DreamFx.DIP_S) {
+      const a = u / DreamFx.DIP_S
+      return 1 - 0.8 * a * a
+    }
+    if (this.pendingTex) {
+      this.applyTex(this.pendingTex)
+      this.pendingTex = null
+    }
+    const b = (u - DreamFx.DIP_S) / DreamFx.RISE_S
+    return 0.2 + 0.8 * b * b * (3 - 2 * b)
   }
 
   /** Main tint: dreamy purple (k=1; hue 0 violet .. 1 pink) .. true colours (k=0); ghosts + glow fade with `ghost`. */
@@ -697,9 +739,10 @@ export class DreamFx {
     const r = DREAM_VIOLET[0] + (DREAM_PINK[0] - DREAM_VIOLET[0]) * hue
     const g = DREAM_VIOLET[1] + (DREAM_PINK[1] - DREAM_VIOLET[1]) * hue
     const b = DREAM_VIOLET[2] + (DREAM_PINK[2] - DREAM_VIOLET[2]) * hue
-    this.tint.x = 1 + (r - 1) * k
-    this.tint.y = 1 + (g - 1) * k
-    this.tint.z = 1 + (b - 1) * k
+    const dim = this.swapDim()
+    this.tint.x = (1 + (r - 1) * k) * dim
+    this.tint.y = (1 + (g - 1) * k) * dim
+    this.tint.z = (1 + (b - 1) * k) * dim
     this.tint.w = 1
     this.mat.mainPass.baseColor = this.tint
     if (this.glowMat) {
@@ -774,6 +817,8 @@ export class DreamFx {
 
   /** Removes everything (e.g. on error or a new dream). */
   clear(): void {
+    this.pendingTex = null
+    this.swapT0 = -10
     if (this.holder) this.holder.destroy()
     this.holder = null
     this.mb = null

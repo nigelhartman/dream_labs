@@ -270,6 +270,14 @@ export class WPController extends BaseScriptComponent {
         if (this.intro && this.intro.playing) this.intro.update()
         if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
       })
+      // watchdog (12-11): network drop after the wake phrase must not leave us "listening" forever (dreams hidden)
+      if (this.phase === Phase.Listening && this.liveWakeT > 0) {
+        const now = getTime()
+        if (now - this.liveWakeT > 25 || now - Math.max(this.liveWakeT, this.livePartialT) > 10) {
+          print(TAG + " live: listening watchdog")
+          this.liveTryAgain()
+        }
+      }
     })
     if (this.micTrack) {
       try {
@@ -301,6 +309,7 @@ export class WPController extends BaseScriptComponent {
   private liveErrors = 0
   private liveSeq = 0
   private liveWakeT = 0
+  private livePartialT = 0
 
   private startLive(): void {
     if (!this.mic) {
@@ -408,6 +417,7 @@ export class WPController extends BaseScriptComponent {
       return
     }
     if (this.phase === Phase.Listening && j.state === "dream" && j.partial) {
+      this.livePartialT = getTime()
       this.partial = j.partial
       this.fx.showListening(this.camTr, j.partial, this.liveLevel)
     }
@@ -561,7 +571,8 @@ export class WPController extends BaseScriptComponent {
     if (!a) return
     this.musicTarget = !this.musicOn ? 0 : Math.min(1, (this.tutorialOn ? MUSIC_VOL_TUTORIAL : MUSIC_VOL_BACKGROUND) * this.musicGain)
     if (this.phase === Phase.Listening) this.musicTarget *= 0.15 // duck while you tell the dream: cleaner mic (echo cancellation)
-    const k = Math.min(1, getDeltaTime() * (this.musicTarget > this.musicVol ? 0.8 : 0.5)) // ~1-2 s fades
+    const duck = this.phase === Phase.Listening && this.musicTarget < this.musicVol
+    const k = Math.min(1, getDeltaTime() * (duck ? 6 : this.musicTarget > this.musicVol ? 0.8 : 0.5)) // quick duck, ~1-2 s fades
     this.musicVol += (this.musicTarget - this.musicVol) * k
     if (Math.abs(a.volume - this.musicVol) > 0.002) a.volume = this.musicVol
   }
@@ -728,7 +739,7 @@ export class WPController extends BaseScriptComponent {
       this.stopMic()
       this.phase = Phase.Idle
       this.wrist.setState(WristState.Idle)
-      this.fx.caption(this.camTr, "Hold the watch and speak your dream", 2.5)
+      this.fx.caption(this.camTr, "Say \u201cI dream of \u2026\u201d and your dream", 2.5)
       return
     }
     this.stopListening()
@@ -954,7 +965,7 @@ export class WPController extends BaseScriptComponent {
         print(TAG + " no words understood -> try again")
         this.phase = Phase.Error
         this.wrist.setState(WristState.Error)
-        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
+        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 say \u201cI dream of \u2026\u201d and try again", 4)
         return
       }
       this.beginDream(transcript, asrStopped)
@@ -1406,7 +1417,8 @@ export class WPController extends BaseScriptComponent {
     print(TAG + " ERROR in " + where + ": " + msg + (e && e.stack ? "\n" + e.stack : ""))
     if (getTime() - this.lastErrT < 2) return
     this.lastErrT = getTime()
-    if (this.fx) this.fx.caption(this.camTr, "\u26a0 " + where + ": " + msg.substring(0, 140), 15)
+    // 12-11: friendly words on screen (details stay in the log)
+    if (this.fx) this.fx.caption(this.camTr, "Something went wrong \u2014 say \u201cI dream of \u2026\u201d to try again", 5)
   }
 
   private encodeAndUploadInner(
@@ -1671,7 +1683,19 @@ export class WPController extends BaseScriptComponent {
     })
   }
 
+  /** A re-dream failed: bring the portal's previous dream back (beginDream removed it to make room). */
+  private restorePortalDream(): void {
+    const p = this.flowPortal
+    if (!p || p.patch || !p.photo || p.designs.length === 0) return
+    p.current = Math.max(0, Math.min(p.current, p.designs.length - 1))
+    const d = p.designs[p.current]
+    p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, true, false)
+    this.patches.setVisibility(p.patch, p.vis)
+    print(TAG + " restored portal #" + p.id + " design " + (p.current + 1))
+  }
+
   private fail(msg: string): void {
+    this.restorePortalDream()
     if (/no speech understood|HTTP 422/i.test(msg)) {
       // server Whisper heard nothing either: same friendly "try again", keep the current dream
       if (this.flowPortal && this.flowPortal.designs.length === 0 && this.portals) this.portals.remove(this.flowPortal)
@@ -1679,7 +1703,7 @@ export class WPController extends BaseScriptComponent {
       if (this.fx) {
         this.fx.cancelCountdown()
         this.fx.clear()
-        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 hold the watch and try again", 4)
+        this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 say \u201cI dream of \u2026\u201d and try again", 4)
       }
       this.phase = Phase.Error
       this.wrist.setState(WristState.Error)
@@ -1692,7 +1716,8 @@ export class WPController extends BaseScriptComponent {
     if (this.fx) {
       this.fx.cancelCountdown()
       this.fx.clear()
-      this.fx.caption(this.camTr, "Dream failed: " + msg.substring(0, 90), 6)
+      const why = /402|credit|balance/i.test(msg) ? "the dream server is out of credits" : /timed? ?out|network|fetch|HTTP 5/i.test(msg) ? "the connection dropped" : "it didn\u2019t come through"
+      this.fx.caption(this.camTr, "Sorry \u2014 " + why + ". Say \u201cI dream of \u2026\u201d to try again", 6)
     }
     print(TAG + " ERROR " + msg)
     this.phase = Phase.Error
