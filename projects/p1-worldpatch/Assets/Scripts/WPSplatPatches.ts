@@ -80,6 +80,7 @@ export class WPSplatPatches extends BaseScriptComponent {
   private counter = 0
   private hands = [HandInputData.getInstance().getHand("right"), HandInputData.getInstance().getHand("left")]
   private handW = [0, 0]
+  private vel = new vec3(0, 0, 0) // hand-0 velocity, cm/s (shader param orbPos)
   private handV = [new vec4(0, 0, 0, 0), new vec4(0, 0, 0, 0)]
   private fxWarned = false
   private dbgT = 0
@@ -272,6 +273,7 @@ export class WPSplatPatches extends BaseScriptComponent {
     const k = Math.min(1, (now - m.t0) / m.secs)
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2 // easeInOutCubic
     const s = 1 + (m.scale - 1) * e
+    this.setFx(p, "gather", k < 1 ? Math.sin(Math.PI * Math.min(1, k * 1.15)) : 0) // particle flight, back to 0 on landing
     // centre arcs up a little on the way so it reads as "lifted out of the room"
     const c = vec3.lerp(m.c0, m.target, e).add(new vec3(0, Math.sin(Math.PI * e) * 25, 0))
     const yaw = e * 0.6 + Math.max(0, now - m.t0 - m.secs) * 0.35 // keeps turning slowly once it is a diorama
@@ -357,12 +359,26 @@ export class WPSplatPatches extends BaseScriptComponent {
       this.handW[i] = Math.max(0, Math.min(1, this.handW[i] + (on ? dt : -dt) / HAND_ON_S))
       const v = this.handV[i]
       if (pos) {
+        if (i === 0 && dt > 0 && v.w > 0.5) {
+          // hand velocity (smoothed, clamped): the shader drags nearby splats along with the motion
+          const k = Math.min(1, dt * 10)
+          const vx = (pos.x - v.x) / dt
+          const vy = (pos.y - v.y) / dt
+          const vz = (pos.z - v.z) / dt
+          this.vel.x += (vx - this.vel.x) * k
+          this.vel.y += (vy - this.vel.y) * k
+          this.vel.z += (vz - this.vel.z) * k
+          const len = this.vel.length
+          if (len > 220) this.vel = this.vel.uniformScale(220 / len)
+        }
         v.x = pos.x
         v.y = pos.y
         v.z = pos.z
       }
+      if (i === 0 && (!pos || v.w <= 0.5)) this.vel = this.vel.uniformScale(Math.max(0, 1 - dt * 6))
       v.w = this.handW[i]
       this.setFx(active, i === 0 ? "hand0" : "hand1", v)
+      if (i === 0 && active.gatherT0 < 0) this.setFx(active, "orbPos", this.vel)
     }
   }
 

@@ -1002,7 +1002,6 @@
   ScriptAsset: !<reference> 86f10fe3-35ad-4ccc-9205-2eba0263ff13
   ScriptInputsDefault:
     cameraSmallerSide: true
-    autoTestInEditor: true
     autoTestCycles: true
     showDebug: true
     testPreCaptureInEditor: true
@@ -1014,7 +1013,7 @@
       card: !<MappingBased.AssignableType_2> 1d59ba53-2af1-4c01-a9b3-2edd26ae746a
       patches: !<MappingBased.AssignableType_3> afe84866-c0d7-4483-b7dc-6e68cac9b687
       cameraSmallerSide: !<float> 1024.000000
-      autoTestInEditor: false
+      autoTestInEditor: true
       autoTestCycles: !<float> 1.000000
       demoSplat: !<reference.GaussianSplattingAsset> a2ae4e8e-4ab2-43e5-abea-c9edad4f18db
       showDebug: true

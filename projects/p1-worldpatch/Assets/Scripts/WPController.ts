@@ -6,6 +6,7 @@ import {SkipHold} from "./WPSkipHold"
 import {VoiceOrb} from "./WPVoiceOrb"
 import {PreviewMouse} from "./WPMouse"
 import {Visitors} from "./WPVisitors"
+import {StageFx} from "./WPStageFx"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
@@ -24,7 +25,7 @@ const STILL_SMALLER_SIDE = 1512 // ~2016x1512: 4x the pixels of the 756 stream, 
 const SFX_WHOOSH: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_whoosh.wav") as AudioTrackAsset
 const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wav") as AudioTrackAsset
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
-const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
+const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient_80k.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
 const MUSIC_VOL_TUTORIAL = 0.32
 const SKIP_HOLD_S = 2 // hold the pinch this long to skip the intro
 const MUSIC_VOL_BACKGROUND = 0.05 // 12-11: quieter, the echo canceller garbles speech over music
@@ -42,7 +43,7 @@ const AMB_WORDS: [string, string[]][] = [
 ]
 const AMB_VOL = 0.22
 const SAVE_HOLD_S = 0.9 // pinch held this long saves the dream as a diorama
-const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
+const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.mp3") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
 const LIVE_MODE = true
@@ -314,6 +315,7 @@ export class WPController extends BaseScriptComponent {
           if (this.isEditor && this.autoTestInEditor) this.after(2.5, () => this.visitors && this.visitors.debugPop(1))
         } else if (!dreaming && this.visitors && this.visitors.alive) this.visitors.stop()
         if (this.visitors && this.visitors.alive) this.visitors.update(this.camTr.getWorldRotation())
+        if (this.stageFx && this.stageFx.alive) this.stageFx.update(this.camTr.getWorldRotation())
         if (this.orb && this.orb.alive) {
           if (!this.tutorialOn) this.orb.stop()
           this.orb.update()
@@ -474,6 +476,7 @@ export class WPController extends BaseScriptComponent {
     }
     if (j.event === "dream" && this.phase === Phase.Listening) {
       const t = (j.text || "").trim()
+      this.guard("stageFx", () => this.stage().voiceBurst(this.camTr, Math.max(0.4, Math.min(1, this.liveLevel * 4)))) // step 2: comic "heard you" burst
       print(TAG + " live: dream \"" + t + "\" (" + (getTime() - this.liveWakeT).toFixed(1) + " s after wake)")
       if (t.length < 2) {
         this.liveTryAgain()
@@ -632,11 +635,27 @@ export class WPController extends BaseScriptComponent {
 
   private orb: VoiceOrb = null
   private mouse: PreviewMouse = null
+  private stage(): StageFx {
+    if (!this.stageFx) this.stageFx = new StageFx(this.sceneObject)
+    return this.stageFx
+  }
+
+  /** Runs an effect call inside Promise.all without ever rejecting the capture flow. */
+  private guardP(fn: () => void): Promise<void> {
+    try {
+      fn()
+    } catch (e) {
+      print(TAG + " stage fx failed: " + e)
+    }
+    return Promise.resolve()
+  }
+
   /** Editor demo only when a demo splat is set AND no real server is configured (Secrets.ts offline placeholder). */
   private get demo(): boolean {
     return this.isEditor && !!this.demoSplat && WORLDPATCH_URL.indexOf("offline.invalid") >= 0
   }
   private visitors: Visitors = null
+  private stageFx: StageFx = null
   private ftDts: number[] = []
   private ftT0 = 0
 
@@ -717,7 +736,7 @@ export class WPController extends BaseScriptComponent {
     portal.patch = null // the portal keeps the design; the diorama is no longer tied to standing inside
     this.savedPatch = patch
     const cam = this.camTr
-    const target = cam.getWorldPosition().add(cam.back.uniformScale(62)).add(new vec3(0, -14, 0))
+    const target = cam.getWorldPosition().add(cam.back.uniformScale(55)).add(new vec3(0, -6, 0)) // inside the narrow Specs FOV
     print(TAG + " save: dream -> diorama")
     this.play("gather")
     this.fx.hideCaption()
@@ -1273,6 +1292,7 @@ export class WPController extends BaseScriptComponent {
   private async runCaptureInner(flow: number, asrStopped: Promise<void>): Promise<void> {
     await Promise.all([
       this.fx.countdown(this.camTr, CAPTURE_DELAY_S),
+      this.guardP(() => this.stage().captureFlash(this.camTr, CAPTURE_DELAY_S)), // step 3: viewfinder brackets + shutter flash
       this.withTimeout(asrStopped, 2.0, "ASR stop timed out").catch((e) => {
         this.lastCamError = this.errText(e)
       })

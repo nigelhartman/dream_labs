@@ -19,7 +19,7 @@ const T_C1: Texture = requireAsset("../Intro/intro_cloud1.png") as Texture
 const T_C2: Texture = requireAsset("../Intro/intro_cloud2.png") as Texture
 const T_C3: Texture = requireAsset("../Intro/intro_cloud3.png") as Texture
 const T_TITLE: Texture = requireAsset("../Intro/intro_title.png") as Texture
-const T_VOICE: AudioTrackAsset = requireAsset("../Intro/intro_voice.wav") as AudioTrackAsset
+const T_VOICE: AudioTrackAsset = requireAsset("../Intro/intro_voice.mp3") as AudioTrackAsset
 
 // ---- voice beats (seconds into intro_voice.wav, 14.7 s) - night polish 12-11: 3 sentences, one call to action.
 // The voice is cut from the long ElevenLabs take by tools/gen_audio.py (long take: tools/audio_src/).
