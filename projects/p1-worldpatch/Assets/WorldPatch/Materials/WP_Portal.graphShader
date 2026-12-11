@@ -85,7 +85,8 @@ Nodes:
             	float r = length(p);
             	float a = atan(p.y, p.x);
             	float t = system.getTimeElapsed();
-            	float seed = showIn.w;
+            	float seed = abs(showIn.w);
+            	bool comic = showIn.w >= 0.0; // Style switch: w < 0 = classic violet glow ring
             	float L = liveIn;
             	float tq = floor(t * 8.0) / 8.0; // hand-drawn boil: the line is redrawn 8x per second
             	const float R = 0.89;
@@ -111,6 +112,39 @@ Nodes:
             	float flash = showIn.y;
             	vec3 col = hue * (g * (0.25 + 0.35 * L) + dots * 0.35) + vec3(1.0, 0.94, 1.0) * (lines * (0.75 + 0.25 * L)) + hue * streak * 0.9;
             	col += vec3(1.0, 0.9, 1.0) * flash * g;
+            	if (comic)
+            	{
+            		// comic (Brussels murals): three overlapping pencil loops that never quite close, thick-thin pressure, boiling;
+            		// short action dashes round the outside; blue -> yellow halftone band inside the rim
+            		float ang = a / 6.2832 + 0.5;
+            		float ink = 0.0;
+            		for (int k = 0; k < 3; k++)
+            		{
+            			float fk = float(k);
+            			float wob = 0.011 * sin(a * (3.0 + fk * 2.0) + tq * (11.0 + fk * 3.0) + seed + fk * 1.7) + 0.005 * sin(a * (13.0 + fk * 4.0) - tq * 7.0 + fk);
+            			float u = fract(ang - fract(0.31 * fk + seed * 0.11));
+            			float rr = R - fk * 0.03 + wob + (u - 0.5) * 0.02;
+            			float press = 0.5 + 0.5 * sin(u * 3.1416);
+            			float wd = (0.004 + 0.008 * press) * (1.0 - 0.3 * fk);
+            			float lk = smoothstep(wd, wd * 0.35, abs(r - rr)) * step(u, showIn.z * 1.05);
+            			if (k == 2) lk *= step(0.45, fract(u * 11.0 + tq));
+            			ink = max(ink, lk * (1.0 - 0.25 * fk));
+            		}
+            		float sid = floor(ang * 28.0);
+            		float sec = fract(ang * 28.0 + t * 0.03 * (1.0 + 2.0 * L));
+            		float dl = 0.94 + 0.035 + 0.025 * sin(sid * 7.1 + tq * 3.0);
+            		float dash = smoothstep(0.12, 0.04, abs(sec - 0.5)) * step(0.94, r) * step(r, dl) * step(0.5, fract(sid * 0.37 + 0.2));
+            		float bandc = smoothstep(0.66, 0.72, r) * smoothstep(0.87, 0.82, r);
+            		vec2 cell = fract(uv * 58.0) - 0.5;
+            		float drad = 0.44 * smoothstep(0.66, 0.86, r);
+            		float hdots = smoothstep(0.03, 0.0, length(cell) - drad) * bandc;
+            		vec3 mblue = vec3(0.3, 0.55, 1.0);
+            		vec3 myel = vec3(1.0, 0.84, 0.32);
+            		vec3 tint = mix(mblue, myel, 0.5 + 0.5 * sin(a * 2.0 + t * 0.4));
+            		vec3 cream = vec3(1.0, 0.97, 0.88);
+            		col = cream * ink * (0.8 + 0.2 * L) + tint * hdots * (0.3 + 0.35 * L) + cream * dash * (0.45 + 0.55 * L) * showIn.z + tint * streak * 0.6;
+            		col += cream * flash * smoothstep(0.1, 0.0, abs(r - R));
+            	}
             	result = vec4(col * showIn.x, 1.0);
             }
         CustomCodeNodeAsset:

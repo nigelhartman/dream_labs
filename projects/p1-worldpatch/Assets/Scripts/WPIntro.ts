@@ -132,12 +132,29 @@ const PAL_W = PAL.length * 4
 function clamp01(x: number): number {
   return x < 0 ? 0 : x > 1 ? 1 : x
 }
-function easeOutBack(x: number): number {
-  const c1 = 1.70158
+// gentle overshoot (c1 1.4 instead of the classic 1.70158): juicy but calm
+function easeOutBack(x: number, c1: number = 1.4): number {
   const c3 = c1 + 1
   x = clamp01(x)
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2)
 }
+function easeOutCubic(x: number): number {
+  x = clamp01(x)
+  return 1 - Math.pow(1 - x, 3)
+}
+// text transition tuning (see textVis)
+const TXT_RISE = 2.5 // cm the text rises while fading in
+const TXT_DRIFT = 1.8 // cm it drifts up while dissolving out
+const T_IN = 0.5 // fade-in seconds
+const T_OUT = 0.45 // dissolve-out seconds
+// Text slots (index into DreamIntro.texts)
+const TX_SUB = 0
+const TX_BUBBLE = 1
+const TX_IDX = 2
+const TX_NAME = 3
+const TX_TURN = 4
+const TX_SAY = 5
+const TX_HINT = 6
 function easeInOut(x: number): number {
   x = clamp01(x)
   return x * x * (3 - 2 * x)
@@ -688,6 +705,10 @@ export class DreamIntro {
   private tmpS = new vec3(1, 1, 1)
   private colTmp = new vec4(1, 1, 1, 1)
   private textCol = new vec4(0.97, 0.92, 0.85, 1)
+  private texts: Text[] = [] // transition-managed texts (TX_* slots) with cached base local transform
+  private textT: Transform[] = []
+  private textBP: number[] = [] // base local position x, y, z per text
+  private textBS: number[] = [] // base local scale x, y, z per text
 
   private t0 = 0
   private lastT = 0
@@ -766,21 +787,21 @@ export class DreamIntro {
   // ------------------------------------------------------------------ timeline pieces
   private animTitle(t: number, m: number): void {
     // title pops at 0.15 s, floats up + fades after the clouds blow away
-    const pop = easeOutBack(ramp(t, 0.15, 0.85))
-    const out = easeInOut(ramp(t, B_REVEAL + 1.4, B_REVEAL + 2.8))
+    const pop = easeOutBack(ramp(t, 0.15, 1.0))
+    const out = easeInOut(ramp(t, B_REVEAL + 1.4, B_REVEAL + 3.1))
     const a = clamp01(pop) * (1 - out) * m
     this.tmpS.x = pop
     this.tmpS.y = pop
     this.tmpS.z = 1
     this.titleT.setLocalScale(this.tmpS)
     this.tmp.x = 0
-    this.tmp.y = 17 + out * 8 + Math.sin(t * 1.4) * 0.6
+    this.tmp.y = 17 + out * 8 + Math.sin(t * 1.6 + 0.7) * 0.9 // soft float, ~3.9 s period
     this.tmp.z = 18
     this.titleT.setLocalPosition(this.tmp)
     this.title.setAlpha(a)
-    this.setTextAlpha(this.subtitle, a * ramp(t, 0.6, 1.1))
+    this.textVis(TX_SUB, ramp(t, 0.6, 0.6 + T_IN), ramp(t, B_REVEAL + 1.4, B_REVEAL + 1.4 + T_OUT), m)
     // star twinkle beside the title
-    const tw = 0.75 + 0.25 * Math.sin(t * 7)
+    const tw = 0.75 + 0.25 * Math.sin(t * 6)
     this.star.setAlpha(a * tw)
     const st = this.star.so.getTransform()
     this.tmpS.x = 7 * (0.85 + 0.15 * tw) * pop
@@ -790,11 +811,11 @@ export class DreamIntro {
     for (let k = 0; k < N_CLOUD; k++) {
       const cb = this.cbatch[this.cBat[k]]
       const bx = this.cloudBase[k * 4], by = this.cloudBase[k * 4 + 1], bz = this.cloudBase[k * 4 + 2], sz = this.cloudBase[k * 4 + 3]
-      const pin = easeOutBack(ramp(t, 0.05 * k, 0.05 * k + 0.7))
-      const w = ramp(t, B_REVEAL + 0.04 * k, B_REVEAL + 1.6 + 0.04 * k)
+      const pin = easeOutBack(ramp(t, 0.05 * k, 0.05 * k + 0.85))
+      const w = ramp(t, B_REVEAL + 0.04 * k, B_REVEAL + 1.85 + 0.04 * k)
       const dir = bx >= 0 ? 1 : -1
-      this.tmp.x = bx + dir * w * w * 70 + Math.sin(t * 0.8 + k) * 1.2
-      this.tmp.y = by + w * 6 + Math.cos(t * 0.7 + k * 1.7) * 0.8
+      this.tmp.x = bx + dir * w * w * 70 + Math.sin(t * 0.68 + k) * 1.2
+      this.tmp.y = by + w * 6 + Math.cos(t * 1.7 + k * 1.7) * 0.9 // soft bob, ~3.7 s period
       this.tmp.z = bz
       if (w >= 1) {
         cb.hide(this.cSlot[k])
@@ -809,11 +830,11 @@ export class DreamIntro {
 
   private animCity(t: number, m: number, dt: number): void {
     // the island rises out of the clouds, then hovers (bob + slow drift); dream fade lifts and dissolves it
-    const rise = 1 - Math.pow(1 - ramp(t, B_REVEAL - 0.2, B_REVEAL + 1.8), 3)
-    const dfade = easeInOut(ramp(t, B_TURN, B_TURN + 1.6))
-    const hover = ramp(t, B_REVEAL + 1.2, B_REVEAL + 3.0)
-    const bob = Math.sin(t * 1.25) * 1.5 * hover
-    this.tmp.x = Math.sin(t * 0.23) * 1.2 * hover
+    const rise = easeOutBack(ramp(t, B_REVEAL - 0.2, B_REVEAL + 2.1), 1.3) // soft overshoot = a little bounce on arrival
+    const dfade = easeInOut(ramp(t, B_TURN, B_TURN + 1.85))
+    const hover = ramp(t, B_REVEAL + 1.2, B_REVEAL + 3.3)
+    const bob = Math.sin(t * 1.6) * 1.1 * hover // ~3.9 s period
+    this.tmp.x = Math.sin(t * 0.2) * 1.2 * hover
     this.tmp.y = -30 * (1 - rise) + bob + dfade * 10
     this.tmp.z = 0
     this.dioT.setLocalPosition(this.tmp)
@@ -821,13 +842,14 @@ export class DreamIntro {
     this.tmpS.y = 1 + dfade * 0.35
     this.tmpS.z = 1 - dfade * 0.08
     this.dioT.setLocalScale(this.tmpS)
-    // skyline groups pop up from the island surface, centre first
+    // skyline groups pop up from the island surface, centre first (gentle overshoot + slight squash on the overshoot)
     for (let g = 0; g < this.groups.length; g++) {
       const st = this.groupStart[g]
-      const p = easeOutBack(ramp(t, st, st + 0.75))
-      this.tmpS.x = 1
+      const p = easeOutBack(ramp(t, st, st + 0.9))
+      const sq = p > 1 ? 1 - 0.3 * (p - 1) : 1
+      this.tmpS.x = sq
       this.tmpS.y = Math.max(0.01, p)
-      this.tmpS.z = 1
+      this.tmpS.z = sq
       this.groups[g].setLocalScale(this.tmpS)
     }
     const a = clamp01(ramp(t, B_REVEAL - 0.1, B_REVEAL + 0.6)) * (1 - dfade) * m
@@ -842,13 +864,13 @@ export class DreamIntro {
     this.otherMat.mainPass.live = lv
     this.cityA = a
     this.diorama.enabled = a > 0.003
-    this.underGlow.setAlpha(a * (0.3 + 0.06 * Math.sin(t * 1.7)))
-    this.tipGlow.setAlpha(a * (0.55 + 0.25 * Math.sin(t * 2.1)))
+    this.underGlow.setAlpha(a * (0.3 + 0.06 * Math.sin(t * 1.45)))
+    this.tipGlow.setAlpha(a * (0.55 + 0.25 * Math.sin(t * 1.8)))
     // floating rock fragments: two sets bob in counter-phase under the island
     for (let k = 0; k < this.rocks.length; k++) {
       const ph = k === 0 ? 0 : Math.PI
-      this.tmp.x = Math.sin(t * 0.31 + ph) * 1.2
-      this.tmp.y = Math.sin(t * 0.9 + ph) * 1.6 - 6 * (1 - rise)
+      this.tmp.x = Math.sin(t * 0.26 + ph) * 1.2
+      this.tmp.y = Math.sin(t * 1.9 + ph) * 1.1 - 6 * (1 - rise) // ~3.3 s period
       this.tmp.z = 0
       this.rocks[k].setLocalPosition(this.tmp)
     }
@@ -863,20 +885,20 @@ export class DreamIntro {
     for (let k = 0; k < N_WISP; k++) {
       const wb = this.cbatch[this.wBat[k]]
       const bx = this.wispBase[k * 4], by = this.wispBase[k * 4 + 1], bz = this.wispBase[k * 4 + 2], sz = this.wispBase[k * 4 + 3]
-      const win = easeInOut(ramp(t, B_REVEAL + 0.4 + k * 0.15, B_REVEAL + 1.8 + k * 0.15))
-      this.tmp.x = bx + Math.sin(t * 0.17 + k * 1.9) * 4
-      this.tmp.y = by - 10 * (1 - win) + Math.sin(t * 0.5 + k) * 0.8 + dfade * 8
+      const win = easeInOut(ramp(t, B_REVEAL + 0.4 + k * 0.17, B_REVEAL + 2.05 + k * 0.17))
+      this.tmp.x = bx + Math.sin(t * 0.145 + k * 1.9) * 4
+      this.tmp.y = by - 10 * (1 - win) + Math.sin(t * 1.75 + k * 1.7) * 0.9 + dfade * 8 // ~3.6 s bob
       this.tmp.z = bz
       const wa = win * (1 - dfade) // fade = shrink (batch alpha is shared with the clouds)
       if (wa * m <= 0.003) wb.hide(this.wSlot[k])
       else {
-        const ws = sz * (1 + 0.05 * Math.sin(t * 0.4 + k)) * (0.35 + 0.65 * wa)
+        const ws = sz * (1 + 0.05 * Math.sin(t * 0.34 + k)) * (0.35 + 0.65 * wa)
         wb.set(this.wSlot[k], this.tmp.x, this.tmp.y, this.tmp.z, ws, ws * 0.5)
       }
     }
     // gentle sparkles around the spire tips while the city is up
     if (a > 0.5 && t > B_REVEAL + 1.5 && t < B_TURN && this.skipT0 < 0 && this.tops.length > 0) {
-      this.ambAcc += dt * 2.2
+      this.ambAcc += dt * 1.9
       while (this.ambAcc >= 1) {
         this.ambAcc -= 1
         const i = Math.floor(Math.random() * (this.tops.length / 3)) * 3
@@ -897,8 +919,8 @@ export class DreamIntro {
       moving = w > 0 && w < 1
     } else if (t < OUT_T0) {
       x = 0
-      const turnIn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.2)) // to the building
-      const faceV = easeInOut(ramp(t, B_PARK - 0.3, B_PARK + 0.3)) // turn round to the viewer: cheer + swipe
+      const turnIn = easeInOut(ramp(t, B_WALK + 3.6, B_WALK + 4.3)) // to the building
+      const faceV = easeInOut(ramp(t, B_PARK - 0.3, B_PARK + 0.4)) // turn round to the viewer: cheer + swipe
       const turnOut = easeInOut(ramp(t, OUT_T0 - 0.45, OUT_T0)) // to +x, walk out
       yaw = Math.PI * 0.5 + turnIn * Math.PI * 0.5 + faceV * Math.PI + turnOut * Math.PI * 0.5
     } else if (t < VIS_T0) {
@@ -915,19 +937,25 @@ export class DreamIntro {
     }
     this.px = x
     this.pz = z
-    const ph = t * 8.5
+    const ph = t * 7.2 // walk-cycle frequency -15%
     const bob = moving ? Math.abs(Math.sin(ph)) * 0.45 : 0
     this.person.setLocalRotation(quat.fromEulerAngles(0, yaw, Math.sin(ph) * (moving ? 0.07 : 0)))
     this.person.getSceneObject().enabled = t > B_WALK - 0.1
+    // the person pops in with a gentle overshoot
+    const pp = Math.max(0.01, easeOutBack(ramp(t, B_WALK - 0.1, B_WALK + 0.65)))
+    this.tmpS.x = pp
+    this.tmpS.y = pp
+    this.tmpS.z = pp
+    this.person.setLocalScale(this.tmpS)
     // limbs: walk cycle (arm swing + knee bend), idle breathing + look-around, cheers, raised pinch arm
     const sw = moving ? Math.sin(ph) : 0
-    const cheer1 = easeOutBack(ramp(t, B_PARK + 0.1, B_PARK + 0.5)) * (1 - easeInOut(ramp(t, B_PARK + 2.2, B_PARK + 2.8)))
-    const cheer2 = easeOutBack(ramp(t, VIS_T1 + 0.5, VIS_T1 + 0.9)) * (1 - easeInOut(ramp(t, VIS_T1 + 2.6, VIS_T1 + 3.2)))
+    const cheer1 = easeOutBack(ramp(t, B_PARK + 0.1, B_PARK + 0.6)) * (1 - easeInOut(ramp(t, B_PARK + 2.2, B_PARK + 2.9)))
+    const cheer2 = easeOutBack(ramp(t, VIS_T1 + 0.5, VIS_T1 + 1.0)) * (1 - easeInOut(ramp(t, VIS_T1 + 2.6, VIS_T1 + 3.3)))
     const cheer = Math.max(cheer1, cheer2)
     const c = clamp01(cheer)
     const cT = cheer2 > cheer1 ? VIS_T1 + 0.5 : B_PARK + 0.1
     const raise = easeInOut(ramp(t, B_SWIPE - 0.6, B_SWIPE - 0.1)) * (1 - easeInOut(ramp(t, SW3 + 1.0, SW3 + 1.5)))
-    const hop = c > 0.05 ? Math.max(0, Math.sin((t - cT) * 7)) * 0.7 * c : 0
+    const hop = c > 0.05 ? Math.max(0, Math.sin((t - cT) * 6)) * 0.7 * c : 0
     this.tmp.x = x
     this.tmp.y = bob + hop
     this.tmp.z = z
@@ -937,7 +965,7 @@ export class DreamIntro {
     this.pShinL.setLocalRotation(quat.fromEulerAngles(moving ? 0.1 + Math.max(0, sw) * 0.85 : hop * 0.5, 0, 0))
     this.pShinR.setLocalRotation(quat.fromEulerAngles(moving ? 0.1 + Math.max(0, -sw) * 0.85 : hop * 0.5, 0, 0))
     const idle = moving ? 0 : 1
-    const breathe = Math.sin(t * 2.3) * idle
+    const breathe = Math.sin(t * 1.95) * idle
     // left arm: swing / rest -> cheer up-left
     this.pArmL.setLocalRotation(quat.fromEulerAngles(sw * 0.55 * (1 - c), 0, -0.1 - 0.03 * breathe - 2.55 * c))
     this.pForeL.setLocalRotation(quat.fromEulerAngles(-0.25 - 0.2 * c, 0, 0))
@@ -950,44 +978,51 @@ export class DreamIntro {
     this.tmpS.z = this.tmpS.x
     this.pBody.setLocalScale(this.tmpS)
     this.pBody.setLocalRotation(quat.fromEulerAngles(moving ? 0.06 : -0.08 * c, moving ? Math.sin(ph) * 0.08 : 0, 0))
-    const look = idle * (1 - raise) * (1 - c) * 0.4 * Math.sin(t * 0.75) * ramp(t, B_WALK + 4.2, B_WALK + 5)
-    this.pHead.setLocalRotation(quat.fromEulerAngles(-0.15 * c + (moving ? 0.05 : 0), look, moving ? Math.sin(ph) * 0.05 : 0.04 * Math.sin(t * 0.9)))
+    const look = idle * (1 - raise) * (1 - c) * 0.4 * Math.sin(t * 0.64) * ramp(t, B_WALK + 4.2, B_WALK + 5)
+    this.pHead.setLocalRotation(quat.fromEulerAngles(-0.15 * c + (moving ? 0.05 : 0), look, moving ? Math.sin(ph) * 0.05 : 0.04 * Math.sin(t * 0.77)))
     // like the app: a dream shows only while you stand inside its circle
     const dOwn = Math.sqrt((x - PX) * (x - PX) + (z - PZ) * (z - PZ))
     this.ownVis = 1 - clamp01((dOwn - RING_R * 0.85) / 4.5)
     const dOth = Math.sqrt((x - OX) * (x - OX) + (z - OZ) * (z - OZ))
     this.otherVis = 1 - clamp01((dOth - RING_R * 0.85) / 4.5)
     // thought bubble with the example dream
-    const bIn = easeOutBack(ramp(t, B_EXAMPLE, B_EXAMPLE + 0.5))
-    const bOut = ramp(t, B_PARK + 1.2, B_PARK + 1.8)
+    const bIn = easeOutBack(ramp(t, B_EXAMPLE, B_EXAMPLE + 0.6))
+    const bOutT = ramp(t, B_PARK + 1.2, B_PARK + 1.8)
+    const bOut = easeInOut(bOutT)
     const ba = clamp01(bIn) * (1 - bOut)
     this.bubble.enabled = ba > 0.01
     if (this.bubble.enabled) {
       const bt = this.bubble.getTransform()
-      this.tmpS.x = Math.max(0.01, bIn)
+      this.tmpS.x = Math.max(0.01, bIn) * (1 + 0.04 * bOut)
       this.tmpS.y = this.tmpS.x
       this.tmpS.z = 1
       bt.setLocalScale(this.tmpS)
-      this.setTextAlpha(this.bubbleText, ba)
+      // soft float: 0.8 cm bob (~3.2 s) + a rise while it dissolves
+      this.tmp.x = PX
+      this.tmp.y = 17 + Math.sin(t * 1.95) * 0.8 + bOut * 1.5
+      this.tmp.z = PZ + 2
+      bt.setLocalPosition(this.tmp)
+      // text: fades in a beat after the bubble pops, dissolves with it
+      this.textVis(TX_BUBBLE, ramp(t, B_EXAMPLE + 0.15, B_EXAMPLE + 0.15 + T_IN), ramp(t, B_PARK + 1.2, B_PARK + 1.2 + T_OUT), 1)
       this.bubbleBg.setAlpha(ba * 0.8)
     }
   }
 
   private animPortalPark(t: number, m: number, dt: number): void {
     // portal ring opens on the ground around the person
-    const pin = easeOutBack(ramp(t, B_PORTAL, B_PORTAL + 0.9))
+    const pin = easeOutBack(ramp(t, B_PORTAL, B_PORTAL + 1.05))
     const dfade = ramp(t, B_TURN, B_TURN + 1.4)
     const pa = clamp01(pin) * (1 - 0.3 * ramp(t, B_PARK + 1.5, B_PARK + 2.5)) * (0.4 + 0.6 * this.ownVis) * (1 - dfade) * m
     this.portal.so.enabled = pa > 0.003
     this.portalGlow.so.enabled = this.portal.so.enabled
     if (this.portal.so.enabled) {
       const pt = this.portal.so.getTransform()
-      const s = RING_S * Math.max(0.01, pin) * (1 + 0.03 * Math.sin(t * 3))
+      const s = RING_S * Math.max(0.01, pin) * (1 + 0.03 * Math.sin(t * 2.5))
       this.tmpS.x = s
       this.tmpS.y = s
       this.tmpS.z = 1
       pt.setLocalScale(this.tmpS)
-      pt.setLocalRotation(quat.fromEulerAngles(-Math.PI * 0.5, t * 0.9, 0))
+      pt.setLocalRotation(quat.fromEulerAngles(-Math.PI * 0.5, t * 0.77, 0))
       this.portal.setAlpha(pa)
       this.portalGlow.setAlpha(pa * 0.45)
       const gt = this.portalGlow.so.getTransform()
@@ -999,7 +1034,7 @@ export class DreamIntro {
     for (let k = 0; k < this.grow.length; k++) {
       const g = this.grow[k]
       const st = B_PARK + g.start
-      const p = easeOutBack(ramp(t, st, st + 0.6))
+      const p = easeOutBack(ramp(t, st, st + 0.72))
       g.so.enabled = t >= st
       if (!g.so.enabled) continue
       const s = Math.max(0.01, p)
@@ -1077,8 +1112,8 @@ export class DreamIntro {
       }
     }
     // --- "1/3" indicator above the person
-    const ia = ramp(t, B_SWIPE - 0.2, B_SWIPE + 0.3) * (1 - ramp(t, OUT_T0, OUT_T0 + 0.5)) * m
-    this.setTextAlpha(this.idxText, ia)
+    const ia = ramp(t, B_SWIPE - 0.2, B_SWIPE - 0.2 + T_IN) * (1 - ramp(t, OUT_T0, OUT_T0 + T_OUT)) * m
+    this.textVis(TX_IDX, ramp(t, B_SWIPE - 0.2, B_SWIPE - 0.2 + T_IN), ramp(t, OUT_T0, OUT_T0 + T_OUT), m)
     if (ia > 0.003) {
       let idx = 0
       if (t >= SW3 + SW_T * 0.3) idx = 0
@@ -1132,7 +1167,7 @@ export class DreamIntro {
       this.other.setLocalScale(this.tmpS)
     }
     const na = r2 * (0.75 + 0.25 * this.otherVis)
-    this.setTextAlpha(this.nameText, na)
+    this.textVis(TX_NAME, ramp(t, B_LEAVE - 0.2, B_LEAVE - 0.2 + T_IN), ramp(t, B_TURN, B_TURN + T_OUT), (0.75 + 0.25 * this.otherVis) * m)
     this.nameBg.so.enabled = false
     if (this.nameBg.so.enabled) this.nameBg.setAlpha(na * 0.75)
     // sparkles around the other ring while someone is inside
@@ -1168,16 +1203,9 @@ export class DreamIntro {
       }
     }
     // "Now it's your turn" + instruction
-    const ta = easeOutBack(ramp(t, B_TURN + 0.5, B_TURN + 1.1))
-    this.setTextAlpha(this.turnText, clamp01(ta) * m)
-    const tt = this.turnText.getSceneObject().getTransform()
-    this.tmpS.x = Math.max(0.01, ta)
-    this.tmpS.y = this.tmpS.x
-    this.tmpS.z = 1
-    tt.setLocalScale(this.tmpS)
-    const sa = ramp(t, B_SAY - 0.2, B_SAY + 0.5)
-    this.setTextAlpha(this.sayText, sa * m)
-    this.setTextAlpha(this.hint, ramp(t, 1.0, 1.8) * (1 - ramp(t, B_TURN, B_TURN + 0.5)) * 0.7 * m)
+    this.textVis(TX_TURN, ramp(t, B_TURN + 0.5, B_TURN + 0.5 + T_IN), 0, m)
+    this.textVis(TX_SAY, ramp(t, B_SAY - 0.2, B_SAY - 0.2 + T_IN), 0, m)
+    this.textVis(TX_HINT, ramp(t, 1.0, 1.0 + T_IN), ramp(t, B_TURN, B_TURN + T_OUT), 0.7 * m)
   }
 
   // ------------------------------------------------------------------ sparkles
@@ -1204,7 +1232,7 @@ export class DreamIntro {
       }
       const u = age / life
       const sz = this.spSize[k] * (u < 0.2 ? u / 0.2 : 1 - (u - 0.2) * 0.8) // fade = shrink
-      g.set(k, this.spX[k] + Math.sin(age * 5 + k) * 0.8, this.spY[k] + this.spVy[k] * age, this.spZ[k], sz)
+      g.set(k, this.spX[k] + Math.sin(age * 4.2 + k) * 0.8, this.spY[k] + this.spVy[k] * 0.85 * age, this.spZ[k], sz) // sparkle rise/sway -15%
     }
     g.setAlpha(m)
   }
@@ -1220,6 +1248,30 @@ export class DreamIntro {
     this.colTmp.z = c.z
     this.colTmp.w = a
     txt.textFill.color = this.colTmp
+  }
+
+  /**
+   * Text transition. tin / tout = raw 0..1 progress of the fade-in / dissolve-out (use ramp over T_IN / T_OUT seconds).
+   * In: fade + rise TXT_RISE cm + scale 0.94 -> 1 (easeOutCubic). Out: fade + drift up TXT_DRIFT cm + scale 1 -> 1.03.
+   * amp = extra alpha factor (master fade etc). Uses the base local position / scale cached at build time; no allocations.
+   */
+  private textVis(idx: number, tin: number, tout: number, amp: number): void {
+    const txt = this.texts[idx]
+    if (!txt) return
+    const i = easeOutCubic(tin)
+    const o = easeOutCubic(tout)
+    this.setTextAlpha(txt, i * (1 - o) * amp)
+    if (!txt.getSceneObject().enabled) return
+    const k = idx * 3
+    this.tmp.x = this.textBP[k]
+    this.tmp.y = this.textBP[k + 1] - (1 - i) * TXT_RISE + o * TXT_DRIFT
+    this.tmp.z = this.textBP[k + 2]
+    this.textT[idx].setLocalPosition(this.tmp)
+    const s = (0.94 + 0.06 * i) * (1 + 0.03 * o)
+    this.tmpS.x = this.textBS[k] * s
+    this.tmpS.y = this.textBS[k + 1] * s
+    this.tmpS.z = this.textBS[k + 2] * s
+    this.textT[idx].setLocalScale(this.tmpS)
   }
 
   private finish(): void {
@@ -2281,6 +2333,19 @@ export class DreamIntro {
     this.setTextAlpha(this.turnText, 0)
     this.setTextAlpha(this.sayText, 0)
     this.setTextAlpha(this.hint, 0)
+    // cache base local transforms for the text transitions (TX_* order)
+    this.texts = [this.subtitle, this.bubbleText, this.idxText, this.nameText, this.turnText, this.sayText, this.hint]
+    this.textT = []
+    this.textBP = []
+    this.textBS = []
+    for (const tx of this.texts) {
+      const tr = tx.getSceneObject().getTransform()
+      const p = tr.getLocalPosition()
+      const s = tr.getLocalScale()
+      this.textT.push(tr)
+      this.textBP.push(p.x, p.y, p.z)
+      this.textBS.push(s.x, s.y, s.z)
+    }
 
     // --- sparkle pool
     // one mesh, GPU camera-facing star glints (WP_Particles mode 3)

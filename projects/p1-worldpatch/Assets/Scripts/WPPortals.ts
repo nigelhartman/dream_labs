@@ -4,6 +4,7 @@
 // Inside a portal, a new prompt re-dreams the portal's original photo, and a pinch-and-drag sideways
 // cycles through the portal's designs. Session-only (no persistence, no multiplayer).
 
+import {WPStyle} from "./WPStyle"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {getQuadMesh, makeRadialTexture, Sprite} from "./WPSpriteKit"
 import {GpuParticles} from "./WPGpuParticles"
@@ -185,6 +186,7 @@ export class Portal {
       this.fxShow.x = V * (0.8 + 0.2 * pulse)
       this.fxShow.y = flash
       this.fxShow.z = Math.min(1, age / 1.1) // ink stroke draws itself around once
+      this.fxShow.w = WPStyle.comic ? this.id * 1.7 : -(this.id * 1.7) - 0.01 // shader: w < 0 = classic glow ring
       this.fxMat.mainPass.show = this.fxShow
       this.fxMat.mainPass.live = L
     }

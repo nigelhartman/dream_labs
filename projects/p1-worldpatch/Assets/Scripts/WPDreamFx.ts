@@ -8,6 +8,7 @@
 //     and assembles where the splat appears; empty tiles fly away and dissolve; then all tiles shrink away.
 // One RenderMeshVisual for all tiles (one draw call); vertices are rewritten while animating only.
 import {PreviewMouse} from "./WPMouse"
+import {WPStyle} from "./WPStyle"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {CapturePose} from "./WPSplatPatches"
 import {getQuadMesh, makeRadialTexture, makeText, Sprite, SpriteTextures} from "./WPSpriteKit"
@@ -98,6 +99,12 @@ function easeInOutSine(t: number): number {
 }
 
 export class DreamFx {
+  // comic/classic Style switch: materials swapped when a countdown / listening panel starts
+  private cdPrm: Material = null
+  private cdBgm: Material = null
+  private cdVig: Sprite = null
+  private lsBack: Sprite = null
+
   private root: SceneObject
   // tiles
   private holder: SceneObject
@@ -280,7 +287,10 @@ export class DreamFx {
     const fresh = !this.ls.enabled
     if (fresh || this.lsHideT >= 0) {
       this.ls.enabled = true
-      if (fresh) this.lsT0 = getTime()
+      if (fresh) {
+        this.lsT0 = getTime()
+        this.applyStyle()
+      }
       this.lsHideT = -1
     }
     if (fresh) this.follow(this.ls.getTransform(), cam, 58, 6.5, true)
@@ -304,6 +314,7 @@ export class DreamFx {
     const W = 36
     const H = W * (LS_TEX_H / LS_TEX_W)
     const back = new Sprite(this.ls, "Back", listeningBackTex(), 1, new vec4(1, 1, 1, 1), 0)
+    this.lsBack = back
     back.so.getTransform().setLocalScale(new vec3(W, H, 1))
     back.material.mainPass.depthTest = false
     back.visual.setRenderOrder(RO_HUD + 20)
@@ -395,6 +406,20 @@ export class DreamFx {
 
   // ------------------------------------------------------------------ countdown
 
+  /** Comic (hand-drawn ink, mural blue/yellow) or classic (violet gradient) look for the HUD rings + panel. */
+  private applyStyle(): void {
+    const c = WPStyle.comic
+    if (this.cdPrm) {
+      this.cdPrm.mainPass.baseTex = c ? comicStrokeTex() : gradientTex()
+      this.cdBgm.mainPass.baseTex = c ? comicTrackTex() : SpriteTextures.disc
+      this.cdBgm.mainPass.baseColor = c ? new vec4(1, 0.97, 0.9, 0.5) : new vec4(0.72, 0.64, 1.0, 0.25)
+      this.cdVig.material.mainPass.baseTex = c ? comicVignetteTex() : vignetteTex()
+      this.cdHalo.so.enabled = !c
+      this.cdText.outlineSettings.fill.color = c ? new vec4(0.16, 0.27, 0.6, 0.95) : new vec4(0.33, 0.2, 0.7, 0.9)
+    }
+    if (this.lsBack) this.lsBack.material.mainPass.baseTex = c ? comicListeningTex() : listeningBackTex()
+  }
+
   /** Head-locked 3-2-1 ring; resolves after `seconds`. */
   countdown(cam: Transform, seconds: number): Promise<void> {
     this.ensureCountdown()
@@ -402,6 +427,7 @@ export class DreamFx {
     this.cdDur = seconds
     this.cdT0 = getTime()
     this.cdLastSegs = -1
+    this.applyStyle()
     this.cd.enabled = true
     this.placeCountdown()
     return new Promise<void>((resolve) => (this.cdResolve = resolve))
@@ -480,7 +506,7 @@ export class DreamFx {
     hud(new Sprite(this.cd, "CamBack", SpriteTextures.disc, CAM_R * 2, new vec4(0.11, 0.09, 0.26, 0.7), 0), RO_HUD + 1)
     // live camera cutout (RO_HUD + 2) is created in applyCameraTexture()
     // dreamy inner vignette over the camera edge: violet -> transparent towards the centre
-    hud(new Sprite(this.cd, "Vignette", vignetteTex(), CAM_R * 2, new vec4(1, 1, 1, 0.9), 0.04), RO_HUD + 3)
+    this.cdVig = hud(new Sprite(this.cd, "Vignette", vignetteTex(), CAM_R * 2, new vec4(1, 1, 1, 0.9), 0.04), RO_HUD + 3)
     // track ring (dim lavender)
     const bg = global.scene.createSceneObject("Track")
     bg.setParent(this.cd)
@@ -492,6 +518,7 @@ export class DreamFx {
     bgm.mainPass.baseColor = new vec4(0.72, 0.64, 1.0, 0.25)
     bgm.mainPass.depthTest = false
     bgv.mainMaterial = bgm
+    this.cdBgm = bgm
     bgv.setRenderOrder(RO_HUD + 4)
     // progress ring: violet -> pink -> peach gradient along the ring (uv.x = angle)
     const pr = global.scene.createSceneObject("Progress")
@@ -505,6 +532,7 @@ export class DreamFx {
     prm.mainPass.baseColor = new vec4(1, 1, 1, 1)
     prm.mainPass.depthTest = false
     prv.mainMaterial = prm
+    this.cdPrm = prm
     prv.setRenderOrder(RO_HUD + 5)
     // cream star riding the head of the progress ring
     this.cdTip = hud(new Sprite(this.cd, "Tip", TEX_STAR, 3.2, new vec4(1, 1, 1, 1), 0.1), RO_HUD + 6)
@@ -1393,4 +1421,113 @@ function listeningBackTex(): Texture {
     })
   }
   return _lsBack
+}
+
+// ---- comic look (Brussels comic-route murals): hand-drawn cream ink strokes + blue/yellow halftone. Additive
+// display: bright = ink, dark = clear. Static textures (no per-frame cost); the ink wobble is drawn into them.
+const C_INK = [1.0, 0.97, 0.88]
+const C_MBLUE = [0.3, 0.55, 1.0]
+const C_MYELLOW = [1.0, 0.84, 0.32]
+const TAU = Math.PI * 2
+
+let _cStroke: Texture = null
+/** Progress ring as one pencil stroke: wobbly centre line, thick-thin pressure, a broken second pass. */
+function comicStrokeTex(): Texture {
+  if (!_cStroke) {
+    const W = 256
+    const H = 32
+    _cStroke = makeRGBATexture(W, H, (x, y, o) => {
+      const u = x / W
+      const v = y / H
+      const c1 = 0.5 + 0.11 * Math.sin(u * TAU * 5 + 1.3) + 0.05 * Math.sin(u * TAU * 13)
+      const w1 = 0.13 + 0.09 * Math.pow(Math.sin(u * TAU * 3 + 0.4), 2)
+      const a1 = 1 - smoothstep(w1 * 0.6, w1, Math.abs(v - c1))
+      const c2 = 0.45 + 0.16 * Math.sin(u * TAU * 4 + 2.1)
+      const a2 = (1 - smoothstep(0.03, 0.06, Math.abs(v - c2))) * (Math.sin(u * TAU * 9) > -0.3 ? 1 : 0)
+      const k = smoothstep(0.2, 1, u)
+      for (let c = 0; c < 3; c++) o[c] = C_INK[c] + (C_MYELLOW[c] - C_INK[c]) * k * 0.6
+      o[3] = Math.max(a1, a2 * 0.75)
+    })
+  }
+  return _cStroke
+}
+
+let _cTrack: Texture = null
+/** Countdown track: thin dashed pencil line. */
+function comicTrackTex(): Texture {
+  if (!_cTrack) {
+    const W = 256
+    const H = 32
+    _cTrack = makeRGBATexture(W, H, (x, y, o) => {
+      const u = x / W
+      const v = y / H
+      const c = 0.5 + 0.06 * Math.sin(u * TAU * 7 + 0.5)
+      const dash = (u * 40) % 1 < 0.55 ? 1 : 0
+      o[0] = o[1] = o[2] = 1
+      o[3] = (1 - smoothstep(0.04, 0.08, Math.abs(v - c))) * dash
+    })
+  }
+  return _cTrack
+}
+
+let _cVig: Texture = null
+/** Camera cutout rim: comic halftone dots (blue -> yellow round the circle) + a hand-drawn ink circle. */
+function comicVignetteTex(): Texture {
+  if (!_cVig) {
+    const S = 160
+    _cVig = makeRGBATexture(S, S, (x, y, o) => {
+      const dx = (x - S / 2) / (S / 2)
+      const dy = (y - S / 2) / (S / 2)
+      const r = Math.sqrt(dx * dx + dy * dy)
+      const ang = Math.atan2(dy, dx)
+      const g = 18
+      const cx = ((x / S) * g) % 1 - 0.5
+      const cy = ((y / S) * g) % 1 - 0.5
+      const rad = 0.46 * smoothstep(0.6, 0.97, r)
+      const dot = (1 - smoothstep(rad - 0.06, rad, Math.sqrt(cx * cx + cy * cy))) * (r < 1 ? 1 : 0)
+      const ring = 1 - smoothstep(0.012, 0.03, Math.abs(r - 0.95 - 0.012 * Math.sin(ang * 5 + 0.8) - 0.006 * Math.sin(ang * 13)))
+      const h = 0.5 + 0.5 * Math.sin(ang)
+      for (let c = 0; c < 3; c++) {
+        const tint = C_MBLUE[c] + (C_MYELLOW[c] - C_MBLUE[c]) * h
+        o[c] = tint + (C_INK[c] - tint) * ring
+      }
+      o[3] = Math.max(dot * 0.55, ring)
+    })
+  }
+  return _cVig
+}
+
+let _cLs: Texture = null
+/** Listening panel as a hand-drawn speech bubble: dark fill, double wobbly ink outline, halftone by the orb. */
+function comicListeningTex(): Texture {
+  if (!_cLs) {
+    const W = LS_TEX_W
+    const H = LS_TEX_H
+    const R = 26
+    _cLs = makeRGBATexture(W, H, (x, y, o) => {
+      const qx = Math.abs(x - W / 2) - (W / 2 - R)
+      const qy = Math.abs(y - H / 2) - (H / 2 - R)
+      const out = Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0))
+      const d = out + Math.min(Math.max(qx, qy), 0) - R
+      const ang = Math.atan2((y - H / 2) / H, (x - W / 2) / W)
+      const wob = 1.4 * Math.sin(ang * 7 + 0.7) + 0.7 * Math.sin(ang * 17 + 2.0)
+      const press = 1.3 + 0.9 * Math.pow(Math.sin(ang * 3 + 1.1), 2)
+      const l1 = 1 - smoothstep(press * 0.6, press + 0.6, Math.abs(d + 4.5 - wob))
+      const wob2 = 1.2 * Math.sin(ang * 5 - 1.3) + 0.6 * Math.sin(ang * 23)
+      const l2 = (1 - smoothstep(0.4, 1.1, Math.abs(d + 8.5 - wob2))) * (Math.sin(ang * 11 + 0.5) > -0.2 ? 1 : 0)
+      const inside = 1 - smoothstep(-6, -3.5, d - wob)
+      const g = 9
+      const cx = ((x / H) * g) % 1 - 0.5
+      const cy = ((y / H) * g) % 1 - 0.5
+      const near = Math.max(0, 1 - (x / W) * 2.4)
+      const dot = (1 - smoothstep(0.42 * near - 0.06, 0.42 * near, Math.sqrt(cx * cx + cy * cy))) * inside
+      const ink = Math.max(l1, l2 * 0.7)
+      for (let c = 0; c < 3; c++) {
+        const fill = 0.06 + (C_MBLUE[c] - 0.06) * dot * 0.6
+        o[c] = fill + (C_INK[c] - fill) * ink
+      }
+      o[3] = Math.max(inside * 0.78, ink)
+    })
+  }
+  return _cLs
 }

@@ -384,6 +384,7 @@ export class WPSplatPatches extends BaseScriptComponent {
     m.ringShow.x = 0.9 * a * breathe
     m.ringShow.z = a // ink stroke draws itself around as the pedestal appears
     m.ringShow.y = k >= 1 ? Math.max(0, 1 - (now - m.t0 - m.secs) * 2) : 0 // flash on landing
+    m.ringShow.w = WPStyle.comic ? 4.2 : -4.2 // shader: w < 0 = classic glow ring
     m.ringMat.mainPass.show = m.ringShow
     m.glints.set(0.8 * a, 22, 30, 6.6)
     if (k >= 1 && !m.shimmered) {
