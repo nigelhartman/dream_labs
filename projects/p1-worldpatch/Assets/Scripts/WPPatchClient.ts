@@ -108,7 +108,7 @@ export class PatchClient {
       {name: "max_splats", value: String(req.maxSplats)},
       {name: "perf_budget_ms", value: String(req.perfBudgetMs || 0)},
       {name: "edit_model", value: req.editModel || ""},
-      {name: "max_depth_m", value: "30"} // big halls: 10 m cut away the back of dreams (12-10 playground hole)
+      {name: "max_depth_m", value: "60"} // 12-10: 10 m cut big halls; 12-11: 30 m still cut a far playground dream
     ]
     if (req.focalPx > 0) fields.push({name: "focal_px", value: req.focalPx.toFixed(2)})
     if (req.jobId) fields.push({name: "job_id", value: req.jobId})
