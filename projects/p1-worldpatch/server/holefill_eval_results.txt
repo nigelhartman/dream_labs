@@ -1,0 +1,38 @@
+garden 65 base 370952 walk PSNR 24.9 holes 3.86% | capture PSNR 27.4 holes 1.53%
+garden 65 fill lam2.0 x1.0 370319 walk PSNR 25.0 holes 3.86% | capture PSNR 27.4 holes 1.61%
+garden 65 fill lam5.0 x1.0 370769 walk PSNR 24.4 holes 4.66% | capture PSNR 26.5 holes 2.36%
+garden 65 fill lam2.0 x1.1 350278 walk PSNR 24.9 holes 3.98% | capture PSNR 27.2 holes 1.70%
+garden 65 fill lam5.0 x1.1 351116 walk PSNR 24.0 holes 5.10% | capture PSNR 25.9 holes 2.74%
+garden 65 enlarge x1.1 351152 walk PSNR 24.8 holes 3.96% | capture PSNR 27.1 holes 1.60%
+garden 80 base 506852 walk PSNR 28.4 holes 2.10% | capture PSNR 32.2 holes 0.33%
+garden 80 fill lam2.0 x1.0 506429 walk PSNR 28.5 holes 2.05% | capture PSNR 32.3 holes 0.32%
+garden 80 fill lam5.0 x1.0 506290 walk PSNR 28.5 holes 2.08% | capture PSNR 32.2 holes 0.34%
+garden 80 fill lam2.0 x1.1 479735 walk PSNR 28.3 holes 2.08% | capture PSNR 32.0 holes 0.33%
+garden 80 fill lam5.0 x1.1 479528 walk PSNR 28.3 holes 2.09% | capture PSNR 31.9 holes 0.36%
+garden 80 enlarge x1.1 480111 walk PSNR 28.2 holes 2.12% | capture PSNR 31.8 holes 0.35%
+bath 65 base 327098 walk PSNR 23.3 holes 5.52% | capture PSNR 26.1 holes 2.45%
+bath 65 fill lam2.0 x1.0 325626 walk PSNR 23.3 holes 5.44% | capture PSNR 26.1 holes 2.44%
+bath 65 fill lam5.0 x1.0 329271 walk PSNR 22.3 holes 6.86% | capture PSNR 24.7 holes 3.83%
+bath 65 fill lam2.0 x1.1 308592 walk PSNR 23.7 holes 5.58% | capture PSNR 26.5 holes 2.67%
+bath 65 fill lam5.0 x1.1 311174 walk PSNR 21.7 holes 7.64% | capture PSNR 23.5 holes 4.67%
+bath 65 enlarge x1.1 309976 walk PSNR 23.4 holes 5.70% | capture PSNR 26.0 holes 2.70%
+bath 80 base 442068 walk PSNR 27.1 holes 3.05% | capture PSNR 31.8 holes 0.72%
+bath 80 fill lam2.0 x1.0 441053 walk PSNR 27.5 holes 2.94% | capture PSNR 32.5 holes 0.63%
+bath 80 fill lam5.0 x1.0 440932 walk PSNR 27.2 holes 3.03% | capture PSNR 31.9 holes 0.73%
+bath 80 fill lam2.0 x1.1 418101 walk PSNR 27.0 holes 2.97% | capture PSNR 31.3 holes 0.68%
+bath 80 fill lam5.0 x1.1 417697 walk PSNR 26.8 holes 3.06% | capture PSNR 31.0 holes 0.78%
+bath 80 enlarge x1.1 419323 walk PSNR 26.7 holes 3.09% | capture PSNR 30.9 holes 0.79%
+bed 65 base 356447 walk PSNR 24.0 holes 5.12% | capture PSNR 27.5 holes 1.92%
+bed 65 fill lam2.0 x1.0 354428 walk PSNR 24.9 holes 4.73% | capture PSNR 28.9 holes 1.60%
+bed 65 fill lam5.0 x1.0 354717 walk PSNR 24.3 holes 5.17% | capture PSNR 27.9 holes 2.01%
+bed 65 fill lam2.0 x1.1 336884 walk PSNR 24.8 holes 4.98% | capture PSNR 28.5 holes 1.78%
+bed 65 fill lam5.0 x1.1 336978 walk PSNR 23.9 holes 5.45% | capture PSNR 27.3 holes 2.22%
+bed 65 enlarge x1.1 338680 walk PSNR 23.8 holes 5.35% | capture PSNR 27.0 holes 2.09%
+bed 80 base 483210 walk PSNR 27.5 holes 3.42% | capture PSNR 32.4 holes 0.84%
+bed 80 fill lam2.0 x1.0 482417 walk PSNR 27.8 holes 3.27% | capture PSNR 32.9 holes 0.72%
+bed 80 fill lam5.0 x1.0 482210 walk PSNR 27.6 holes 3.37% | capture PSNR 32.5 holes 0.82%
+bed 80 fill lam2.0 x1.1 458408 walk PSNR 27.8 holes 3.37% | capture PSNR 32.9 holes 0.71%
+bed 80 fill lam5.0 x1.1 458195 walk PSNR 27.9 holes 3.48% | capture PSNR 33.0 holes 0.80%
+bed 80 enlarge x1.1 459569 walk PSNR 26.7 holes 3.58% | capture PSNR 31.1 holes 0.88%
+
+[exited with code 0]

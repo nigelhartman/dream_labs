@@ -49,7 +49,7 @@ const SERVER_TIMEOUT_S = 120
 const MAX_SPLATS = 600000 // hard cap; the server's perf budget decides the real count (12-11 night: ~250-500k)
 // Predicted SPECS frame time budget for one dream in view (cost model from the 12-11 on-device bench:
 // ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats). 65 ms ~ 15 fps; old grid thinning was ~285 ms (3.5 fps).
-const PERF_BUDGET_MS = 65
+const PERF_BUDGET_MS = 80 // 12-11 morning: 65 left even pinholes on device; 80 = half the holes, +4 dB (~12 fps predicted)
 // Image edit model (12-11 A/B, see knowledge/IMAGE-EDIT-MODELS.md). "" = server default (gemini-2.5-flash-image).
 // "google/gemini-nano-banana-3": edit ~5 s instead of ~8 s and great full indoor swaps, but outdoors it tends to replace
 // the whole place; 2.5 keeps the street recognisable (docs/pitch/prompt_test_grid.jpg). Default stays 2.5.
