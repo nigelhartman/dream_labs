@@ -7,7 +7,7 @@ import {DreamFx, FxIntrinsics} from "./WPDreamFx"
 import {DreamIntro} from "./WPIntro"
 import {WORLDPATCH_KEY, WORLDPATCH_URL} from "./Secrets"
 import {PatchClient, PatchResponse, buildMultipart} from "./WPPatchClient"
-import {CapturePose, WPSplatPatches} from "./WPSplatPatches"
+import {CapturePose, Patch, WPSplatPatches} from "./WPSplatPatches"
 import {Portal, Portals} from "./WPPortals"
 import {WPStatusCard} from "./WPStatusCard"
 import {WristState, WPWristButton} from "./WPWristButton"
@@ -26,6 +26,9 @@ const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_int
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
 const LIVE_MODE = true
+// Splat performance benchmark (12-11 night): set true for ONE device run, then back to false.
+const BENCH_MODE = false
+const BENCH_STEPS: string[][] = [[], ["bench-150000"], ["bench-300000"], ["bench-500000"], ["bench-750000"], ["bench-1000000"], ["bench-1000000", "bench-500000"]]
 const LIVE_CHUNK_S = 0.5
 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
@@ -235,6 +238,7 @@ export class WPController extends BaseScriptComponent {
       this.guard("debug", () => this.updateDebug())
       this.guard("mic", () => this.pumpMic())
       this.guard("music", () => this.updateMusic())
+      if (this.benchSampling) this.benchDts.push(getDeltaTime())
       this.guard("intro", () => {
         if (this.intro && this.intro.playing) this.intro.update()
         if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
@@ -255,7 +259,8 @@ export class WPController extends BaseScriptComponent {
     if (LIVE_MODE) {
       this.wrist.getSceneObject().enabled = false // no watch in live mode: voice only
       this.startLive()
-      if (!(this.isEditor && this.autoTestInEditor)) this.after(1.5, () => this.playTutorial())
+      if (BENCH_MODE) this.after(3, () => this.runBench().catch((e) => print(TAG + " BENCH failed: " + this.errText(e))))
+      else if (!(this.isEditor && this.autoTestInEditor)) this.after(1.5, () => this.playTutorial())
     }
   }
 
@@ -399,6 +404,80 @@ export class WPController extends BaseScriptComponent {
     this.play("error")
     this.fx.hideListening()
     this.fx.caption(this.camTr, "I didn\u2019t catch that \u2014 say \u201cI dream of \u2026\u201d and your dream", 4)
+  }
+
+  // ---------------------------------------------------------------- splat benchmark
+
+  private benchSampling = false
+  private benchDts: number[] = []
+
+  private wait(s: number): Promise<void> {
+    return new Promise<void>((res) => this.after(s, () => res()))
+  }
+
+  /** Loads the same dream at growing splat counts in front of you and logs frame times (BENCH lines). */
+  private async runBench(): Promise<void> {
+    this.musicOn = false
+    const cache: {[k: string]: {asset: GaussianSplattingAsset; n: number}} = {}
+    print(TAG + " BENCH start: " + BENCH_STEPS.length + " steps, 8 s each. Look straight ahead.")
+    let live: Patch[] = []
+    for (let si = 0; si < BENCH_STEPS.length; si++) {
+      const step = BENCH_STEPS[si]
+      for (const p of live) this.patches.removePatch(p)
+      live = []
+      await this.wait(2.5)
+      let total = 0
+      let dlMs = 0
+      let decMs = 0
+      for (const job of step) {
+        if (!cache[job]) {
+          this.fx.caption(this.camTr, "Benchmark " + (si + 1) + "/" + BENCH_STEPS.length + ": loading " + job + "…", 30)
+          const t0 = getTime()
+          const bytes = await this.client.downloadBytes("/files/" + job + ".spz")
+          dlMs += (getTime() - t0) * 1000
+          const r = await this.patches.decodeSplat(bytes, 60)
+          decMs += r.ms
+          const m = /bench-(\d+)/.exec(job)
+          cache[job] = {asset: r.asset, n: m ? Number(m[1]) : 0}
+          print(TAG + " BENCH loaded " + job + " " + (bytes.length / 1048576).toFixed(1) + " MB, download " + ((getTime() - t0) * 1000 - r.ms).toFixed(0) + " ms, decode " + r.ms.toFixed(0) + " ms")
+        }
+      }
+      const pos = this.camTr.getWorldPosition()
+      const fwd = this.camTr.back // camera looks along -z: back = view direction
+      const yaw = Math.atan2(-fwd.x, -fwd.z)
+      const pose = {position: pos, rotation: quat.angleAxis(yaw, vec3.up())}
+      let off = 0
+      for (const job of step) {
+        const shifted = {position: pose.position.add(new vec3(off, 0, 0)), rotation: pose.rotation}
+        live.push(this.patches.addPatch(cache[job].asset, shifted, 1, 1, 250, true, false))
+        off += 30
+      }
+      const label = step.length === 0 ? "0 (empty scene)" : step.join(" + ")
+      this.fx.caption(this.camTr, "Benchmark " + (si + 1) + "/" + BENCH_STEPS.length + ": " + label + "\nLook at it, hold still", 10.5)
+      await this.wait(2)
+      this.benchDts = []
+      this.benchSampling = true
+      await this.wait(8)
+      this.benchSampling = false
+      const d = this.benchDts.slice().sort((a, b) => a - b)
+      if (d.length === 0) continue
+      let sum = 0
+      let over = 0
+      for (const x of d) {
+        sum += x
+        if (x > 1 / 45) over++
+      }
+      const avg = (sum / d.length) * 1000
+      const p95 = d[Math.min(d.length - 1, Math.floor(d.length * 0.95))] * 1000
+      const mx = d[d.length - 1] * 1000
+      print(
+        TAG + " BENCH step=" + (si + 1) + " jobs=" + label + " frames=" + d.length + " avg=" + avg.toFixed(1) + "ms (" + (1000 / avg).toFixed(0) +
+          " fps) p95=" + p95.toFixed(1) + "ms max=" + mx.toFixed(1) + "ms over22ms=" + over
+      )
+    }
+    for (const p of live) this.patches.removePatch(p)
+    this.fx.caption(this.camTr, "Benchmark done — thank you! You can take the glasses off.", 8)
+    print(TAG + " BENCH done")
   }
 
   // ---------------------------------------------------------------- background music
