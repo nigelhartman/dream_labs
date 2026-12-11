@@ -2,6 +2,7 @@
 // Press #1: listen (on-device ASR). Press #2: stop; exactly 1.0 s later capture the camera frame + pose,
 // POST it with the prompt to the WorldPatch server, download the .spz and anchor it at the captured pose.
 
+import {SkipHold} from "./WPSkipHold"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
@@ -22,6 +23,7 @@ const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wa
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
 const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
 const MUSIC_VOL_TUTORIAL = 0.32
+const SKIP_HOLD_S = 2 // hold the pinch this long to skip the intro
 const MUSIC_VOL_BACKGROUND = 0.05 // 12-11: quieter, the echo canceller garbles speech over music
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
@@ -561,7 +563,7 @@ export class WPController extends BaseScriptComponent {
       this.play("tutorial")
       this.after(26.5, () => this.endTutorial())
     }
-    this.fx.caption(this.camTr, "Pinch to skip the intro", 5)
+    this.fx.caption(this.camTr, "Pinch and hold to skip the intro", 5)
   }
 
   // the mic is nearly silent while the intro voice plays (Specs echo cancellation), so voice "skip" can't work
@@ -570,17 +572,38 @@ export class WPController extends BaseScriptComponent {
   private pinchT = 0
   private tutorialT0 = 0
 
+  private skipUi: SkipHold = null
+  private pinchLost = 0
+
+  /** Hold a pinch for SKIP_HOLD_S during the intro: a progress ring with a skip icon follows the pinch point. */
   private checkPinchSkip(): void {
     if (!this.tutorialOn || getTime() - this.tutorialT0 < 1.5) {
       this.pinchT = 0
+      if (this.skipUi) this.skipUi.hide()
       return
     }
-    let pinching = false
-    for (const h of this.skipHands) if (h && h.isTracked() && h.isPinching()) pinching = true
-    this.pinchT = pinching ? this.pinchT + getDeltaTime() : 0
-    if (this.pinchT > 0.2) {
+    let hand = null
+    for (const h of this.skipHands) if (h && h.isTracked() && h.isPinching()) hand = h
+    const dt = getDeltaTime()
+    if (!hand) {
+      // short tracking dropouts (< 0.15 s) don't reset the hold
+      this.pinchLost += dt
+      if (this.pinchLost > 0.15) {
+        this.pinchT = 0
+        if (this.skipUi) this.skipUi.hide()
+      }
+      return
+    }
+    this.pinchLost = 0
+    this.pinchT += dt
+    if (!this.skipUi) this.skipUi = new SkipHold(this.sceneObject)
+    const pos = hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5)
+    const toCam = this.camTr.getWorldPosition().sub(pos).normalize()
+    this.skipUi.show(pos.add(toCam.uniformScale(2)), this.camTr.getWorldRotation(), Math.min(1, this.pinchT / SKIP_HOLD_S), this.pinchT)
+    if (this.pinchT >= SKIP_HOLD_S) {
       this.pinchT = 0
-      print(TAG + " pinch: skip intro")
+      this.skipUi.hide()
+      print(TAG + " pinch held: skip intro")
       this.play("press")
       this.stopTutorial()
     }
