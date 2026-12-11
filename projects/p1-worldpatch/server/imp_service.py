@@ -9,7 +9,10 @@ import torch
 from gsplat import rasterization
 
 DEV = "cuda"
-VIEWS = [(0, 0, 0), (-0.25, 0, 0), (0.25, 0, 0), (0, 0, 0.25), (0, -0.15, 0)]
+# (x, y, z, weight): capture pose + 4 near views at full weight, 5 "walking inside the circle" views at half weight
+# (12-11 eval, 3 scenes, 65 ms: walking holes 5.8-6.6 % -> 3.9-5.5 %, capture view -0.3..-0.6 dB)
+VIEWS = [(0, 0, 0, 1), (-0.25, 0, 0, 1), (0.25, 0, 0, 1), (0, 0, 0.25, 1), (0, -0.15, 0, 1),
+         (-0.5, 0, 0, 0.5), (0.5, 0, 0, 0.5), (0, 0, 0.5, 0.5), (0.35, 0, 0.35, 0.5), (-0.35, 0, 0.35, 0.5)]
 LOCK = threading.Lock()
 
 
@@ -21,13 +24,13 @@ def importance(xyz, rot, ls, op, K, scale=0.5):
     means, quats, scales = t(xyz), t(rot), torch.exp(t(ls))
     ops = torch.sigmoid(t(op))
     best = torch.zeros(len(ops), device=DEV)
-    for (x, y, z) in VIEWS:
+    for (x, y, z, wv) in VIEWS:
         vm = torch.eye(4, device=DEV)
         vm[0, 3], vm[1, 3], vm[2, 3] = -x, -y, -z
         ones = torch.ones(len(ops), 1, device=DEV, requires_grad=True)
         col, _, _ = rasterization(means, quats, scales, ops, ones, vm[None], Km[None], w, h, packed=True)
         col.sum().backward()
-        best = torch.maximum(best, ones.grad[:, 0])
+        best = torch.maximum(best, ones.grad[:, 0] * wv)
     return best.cpu().numpy().astype(np.float32)
 
 
