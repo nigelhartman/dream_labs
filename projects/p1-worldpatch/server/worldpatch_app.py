@@ -645,12 +645,18 @@ def mask_weight(xyz, mask, intr):
 IMP_URL = os.environ.get("IMP_URL", "http://wp-imp:8190/importance")
 # SPECS cost model (on-device bench 12-11, 6 points, ~3 % fit): ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats
 COST_BASE_MS, COST_OD_MS, COST_SPLAT_MS = 21.9, 1.86, 78.7e-6
+# 12-11 morning (device): close dreams (bed 1-2 m) lagged at the budget, far ones were fine -> price splats as if the
+# viewer stepped WALK_IN_M closer (footprint ~1/z^2), enlarge kept splats a little, fill walking holes (sidecar).
+WALK_IN_M = 0.3
+GROW = 1.05
+HOLE_LAMBDA = 2.0
 
 
 def splat_cost_ms(xyz, log_scale, opacity_logit, intr):
     """Per-splat device frame-time cost: screen footprint share (renderer cutoff alpha 1/255) + fixed per-splat cost."""
     W, H, F = intr["width"], intr["height"], intr["fx"]
     z = np.abs(xyz[:, 2]).astype(np.float64).clip(0.05)
+    z = np.maximum(z - WALK_IN_M, 0.6 * z)  # cost as seen after stepping closer: close dreams get fewer splats
     s = np.sort(np.exp(log_scale.astype(np.float64)), 1)
     a = 1 / (1 + np.exp(-opacity_logit.astype(np.float64)))
     k2 = np.clip(2 * np.log(np.maximum(255 * a, 1.0001)), 0, 9)
@@ -659,17 +665,18 @@ def splat_cost_ms(xyz, log_scale, opacity_logit, intr):
     return COST_OD_MS * area * inview / (W * H) + COST_SPLAT_MS
 
 
-def splat_importance(d, idx, intr):
+def splat_importance(d, idx, intr, fill=None):
     """Blend weight of every splat from 5 viewpoints around the capture pose (gsplat sidecar). None if unavailable."""
     import urllib.request
     buf = io.BytesIO()
     np.savez(buf, xyz=d["xyz"][idx].astype(np.float32), rot=d["rot"][idx].astype(np.float32),
              ls=d["scale"][idx].astype(np.float32), op=d["opacity"][idx].astype(np.float32),
-             K=np.array([intr["width"], intr["height"], intr["fx"], intr["fy"], intr["cx"], intr["cy"]], np.float32))
+             K=np.array([intr["width"], intr["height"], intr["fx"], intr["fy"], intr["cx"], intr["cy"]], np.float32),
+             **(fill or {}))
     try:
         req = urllib.request.Request(IMP_URL, data=buf.getvalue(), method="POST",
                                      headers={"Content-Type": "application/octet-stream"})
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.urlopen(req, timeout=30) as r:
             imp = np.frombuffer(r.read(), dtype=np.float32)
         return imp if len(imp) == len(idx) else None
     except Exception as e:
@@ -693,8 +700,13 @@ def budget_select(d, idx, intr, budget_ms, max_splats=0, pixel_mask=None):
         wt = np.clip(mask_weight(d["xyz"][idx], pixel_mask, intr), 0.0, 1.0).astype(np.float64)
         a_fin = a_fin * np.clip(wt, 0.02, 1.0)
     a_fin = np.clip(a_fin, 1e-4, 0.999)
-    c = splat_cost_ms(d["xyz"][idx], d["scale"][idx], np.log(a_fin / (1 - a_fin)), intr)
-    imp = splat_importance(d, idx, intr)
+    ls_fin = d["scale"][idx] + np.float32(np.log(GROW))
+    op_fin = np.log(a_fin / (1 - a_fin))
+    c = splat_cost_ms(d["xyz"][idx], ls_fin, op_fin, intr)
+    fill = {"opf": op_fin.astype(np.float32), "lsf": ls_fin.astype(np.float32), "cost": c.astype(np.float32),
+            "wt": (np.ones(len(idx)) if wt is None else wt).astype(np.float32),
+            "budget": np.array([budget_ms, COST_BASE_MS, HOLE_LAMBDA], np.float32)}
+    imp = splat_importance(d, idx, intr, fill)
     proxy = imp is None
     if proxy:
         area = (c - COST_SPLAT_MS) / COST_OD_MS * intr["width"] * intr["height"]
@@ -750,6 +762,8 @@ def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale
             a_sel = np.clip(1 - (1 - 1 / (1 + np.exp(-d["opacity"][idx].astype(np.float64)))) ** BOOST_K, 1e-4, 0.999)
             d["opacity"] = d["opacity"].copy()
             d["opacity"][idx] = np.log(a_sel / (1 - a_sel)).astype(np.float32)  # opacity boost: closes see-through holes
+            d["scale"] = d["scale"].copy()
+            d["scale"][idx] += np.float32(np.log(GROW))  # small growth, already priced in budget_select
             stats.update(info)
             stats["budget_s"] = round(time.time() - t_b, 2)
         else:
