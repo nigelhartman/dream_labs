@@ -1,3 +1,4 @@
+import {WPStyle} from "./WPStyle"
 // GPU particle field: N quads in ONE static mesh (= one draw call). The CPU builds the mesh once; the shader
 // graph (WP_Particles / WP_Leaves) moves, orients and draws every particle from its index (uv.x = 2*i + u).
 // Per frame the CPU only writes two uniforms (live, show). Vertex positions only define the culling bounds.
@@ -51,6 +52,8 @@ export class GpuParticles {
 
   /** alpha 0..1 (0 = collapsed, costs only the vertex pass), radius cm, height cm or energy, seed */
   set(alpha: number, radius: number, z: number, seed: number = this.show.w): void {
+    const base = seed < 0 ? -seed - 0.01 : seed
+    seed = WPStyle.comic ? base : -base - 0.01 // shader: seed < 0 = classic dreamy palette, >= 0 = comic light + white ink
     if (this.show.x === alpha && this.show.y === radius && this.show.z === z && this.show.w === seed) return
     this.show.x = alpha
     this.show.y = radius
@@ -146,8 +149,10 @@ export class CpuGlints {
   }
 
   setAlpha(a: number): void {
-    if (this.show.x === a) return
+    const w = WPStyle.comic ? 0 : -0.01 // Style switch (see GpuParticles.set)
+    if (this.show.x === a && this.show.w === w) return
     this.show.x = a
+    this.show.w = w
     this.material.mainPass.show = this.show
   }
 

@@ -239,7 +239,7 @@ export class Portal {
     // GPU: rim glints rise, leaves swirl around you (circular + diagonal), faster and brighter inside
     if (this.glints) this.glints.set((0.3 + 0.55 * L + 0.6 * flash) * V, PORTAL_R, -SPARK_RISE * 1.6, this.id * 3.1)
     if (this.leaves) {
-      this.leaves.set(V * (0.55 + 0.45 * L), PORTAL_R * 1.05, 0, this.id * 1.7)
+      this.leaves.set(V * (0.55 + 0.45 * L), PORTAL_R * 1.05, 0, this.id * 1.7) // seed sign = Style (GpuParticles.set)
       this.leaves.setMode(L)
     }
     // sparkles rising from the rim (sprite fallback only)

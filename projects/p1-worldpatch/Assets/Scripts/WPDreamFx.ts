@@ -389,7 +389,8 @@ export class DreamFx {
     this.tmpS.y = orbS
     this.tmpS.z = 1
     this.lsOrb.so.getTransform().setLocalScale(this.tmpS)
-    this.lsOrb.setColor(0.58 + 0.4 * L, 0.42 + 0.15 * L, 1 - 0.12 * L, 0.65 + 0.35 * L)
+    if (WPStyle.comic) this.lsOrb.setColor(0.78 + 0.22 * L, 0.88 + 0.08 * L, 1, 0.55 + 0.35 * L) // light blue -> white
+    else this.lsOrb.setColor(0.58 + 0.4 * L, 0.42 + 0.15 * L, 1 - 0.12 * L, 0.65 + 0.35 * L)
     const coreS = 2.2 + 0.4 * breath + 1.4 * L
     this.tmpS.x = coreS
     this.tmpS.y = coreS

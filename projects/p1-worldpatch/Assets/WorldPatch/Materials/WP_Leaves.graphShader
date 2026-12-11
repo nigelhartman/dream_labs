@@ -102,9 +102,15 @@ Nodes:
             		if (pick > 0.45) col = vec3(0.6, 0.45, 1.0);
             		if (pick > 0.75) col = vec3(1.0, 0.55, 0.85);
             		if (pick > 0.92) col = vec3(1.0, 0.85, 0.45);
+            		float cm = step(0.0, showIn.w); // Style: 1 comic (light colours, white ink outline), 0 classic
+            		vec3 lc = vec3(0.86, 1.0, 0.72);
+            		if (pick > 0.45) lc = vec3(0.8, 0.9, 1.0);
+            		if (pick > 0.75) lc = vec3(1.0, 0.84, 0.9);
+            		if (pick > 0.92) lc = vec3(1.0, 0.93, 0.68);
+            		col = mix(col, lc, cm);
             		float hf = fract(rnd(i, 4.0) + t * (0.012 + 0.02 * rnd(i, 5.0)) * (1.0 + liveIn));
             		float fade = smoothstep(0.0, 0.12, hf) * smoothstep(1.0, 0.82, hf);
-            		vec3 c = col * (outline * 0.85 + vein + fill) + vec3(1.0) * outline * 0.25;
+            		vec3 c = col * (outline * (0.85 - 0.45 * cm) + vein + fill * (1.0 + cm)) + vec3(1.0, 0.98, 0.92) * outline * (0.25 + 0.55 * cm);
             		result = vec4(c * fade * showIn.x * (0.75 + 0.25 * liveIn), 1.0);
             	}
         CustomCodeNodeAsset:
