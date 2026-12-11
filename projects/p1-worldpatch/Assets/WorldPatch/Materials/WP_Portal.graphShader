@@ -1,0 +1,236 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 2
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: live
+        SortIndex:
+          Variable: 0
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Live
+        Tooltip:
+          String: "0..1: viewer is inside (brighter, faster swirl)."
+      PositionX: -380
+      PositionY: 54
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Live
+    Node1:
+      DependencyIndex: 1
+      LevelID: 1
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: show
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Show
+        Tooltip:
+          String: "x = overall alpha, y = open flash, z = draw-in (0..1 ring drawn around), w = seed"
+      PositionX: -313
+      PositionY: 176
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Show
+    Node2:
+      DependencyIndex: 2
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            // Dream Labs portal floor ring: one quad, all procedural. Comic "ink" strokes are BRIGHT (Specs display is
+            // additive: dark = invisible), boiling at 8 fps like hand-drawn animation; glow with halftone dots; swirl.
+            input_float liveIn;
+            input_vec4 showIn;
+            output_vec4 result;
+            
+            void main()
+            {
+            	vec2 uv = system.getSurfaceUVCoord0();
+            	vec2 p = (uv - 0.5) * 2.0;
+            	float r = length(p);
+            	float a = atan(p.y, p.x);
+            	float t = system.getTimeElapsed();
+            	float seed = showIn.w;
+            	float L = liveIn;
+            	float tq = floor(t * 8.0) / 8.0; // hand-drawn boil: the line is redrawn 8x per second
+            	const float R = 0.89;
+            	float w1 = 0.010 * sin(a * 7.0 + tq * 13.0 + seed) + 0.006 * sin(a * 17.0 - tq * 9.0);
+            	float w2 = 0.012 * sin(a * 5.0 - tq * 11.0 + seed * 2.0) + 0.005 * sin(a * 23.0 + tq * 7.0);
+            	// draw-in: the stroke sweeps around once when the portal opens
+            	float sweep = step(fract((a / 6.2832) + 0.25 + 1.0), showIn.z + 0.001);
+            	float l1 = smoothstep(0.016, 0.006, abs(r - R - w1));
+            	float l2 = smoothstep(0.010, 0.003, abs(r - (R - 0.04) - w2)) * (0.5 + 0.5 * sin(a * 3.0 + tq * 5.0)); // sketchy second pass, broken
+            	float lines = max(l1, l2 * 0.8) * sweep;
+            	// soft glow around the rim + comic halftone dots in the glow
+            	float gx = (r - R) / (0.07 + 0.03 * L);
+            	float g = exp(-gx * gx); // (pow() of a negative base is undefined in GLSL)
+            	vec2 cell = fract(uv * 64.0) - 0.5;
+            	float dots = smoothstep(0.02, 0.0, length(cell) - 0.45 * sqrt(g)) * g;
+            	// light streaks swirling just inside the rim (faster when you stand inside)
+            	float sw = sin(a * 6.0 - t * (0.8 + 1.6 * L) + 9.0 * r + sin(a * 2.0 + t * 0.7) * 1.5);
+            	float band = smoothstep(0.62, 0.8, r) * smoothstep(0.9, 0.82, r);
+            	float streak = smoothstep(0.75, 1.0, sw) * band * (0.25 + 0.75 * L);
+            	vec3 violet = vec3(0.55, 0.38, 1.0);
+            	vec3 pink = vec3(1.0, 0.55, 0.85);
+            	vec3 hue = mix(violet, pink, 0.5 + 0.5 * sin(a * 2.0 + t * 0.5));
+            	float flash = showIn.y;
+            	vec3 col = hue * (g * (0.25 + 0.35 * L) + dots * 0.35) + vec3(1.0, 0.94, 1.0) * (lines * (0.75 + 0.25 * L)) + hue * streak * 0.9;
+            	col += vec3(1.0, 0.9, 1.0) * flash * g;
+            	result = vec4(col * showIn.x, 1.0);
+            }
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Portal Ring
+        UseExternalFile:
+          Variable: false
+        liveIn:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: 0.0
+        showIn:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        result:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 91
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node3:
+      CommentSizeX: 0
+      CommentSizeY: 0
+      DependencyIndex: 3
+      LevelID: 4
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Depth:
+          Variable: 1.0
+        DepthMode:
+          ItemIndex: 0
+          ItemList: "Non-Linear - Normalized [0 to 1] : Linear - Normalized [-1 to 1] : View Space - Non-Normalized [-near to -far]"
+        DontFreezeSpec:
+          Variable: false
+        FinalColor:
+          ClassType1: COLOR
+          Connection0:
+            NodeLevelID: 0
+            PortID: result
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor1:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor2:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor3:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        GSplatPointSize:
+          Variable: 0.0
+        GSplatRotation:
+          Variable: [0.0, 0.0, 0.0, 1.0]
+        GSplatScale:
+          Variable: [0.0, 0.0, 0.0]
+        Motion Vector Pass:
+          ItemIndex: 0
+          ItemList: "Write Velocity and Depth : Discard Velocity but Write Depth : Discard Velocity and Depth"
+        Negative:
+          Variable: false
+        PrevWorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        RayDirection:
+          Variable: [0.0, 1.0, 0.0]
+        RayOrigin:
+          Variable: [0.0, 0.0, 0.0]
+        ShowPrevPos:
+          Variable: false
+        Targets:
+          ItemIndex: 0
+          ItemList: "1 : 2 : 3 : 4"
+        Type:
+          ItemIndex: 0
+          ItemList: "3D : Post Effect : Hair : Gaussian Splatting"
+        WorldNormal:
+          Variable: [0.0, 1.0, 0.0]
+        WorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        WorldTangent:
+          Variable: [0.0, 0.0, 1.0]
+        WriteDepth:
+          Variable: false
+      PositionX: 220
+      PositionY: 90
+      TemplateID: nodes_main_graph
+      Title1: Shader
+      Title2: 3D
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.shaders

@@ -5,7 +5,7 @@
 // cycles through the portal's designs. Session-only (no persistence, no multiplayer).
 
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
-import {makeRadialTexture, Sprite} from "./WPSpriteKit"
+import {getQuadMesh, makeRadialTexture, Sprite} from "./WPSpriteKit"
 import {CapturePose, Patch} from "./WPSplatPatches"
 
 export const PORTAL_R = 98 // cm (~2.0 m diameter; 12-11 Nigel: another 10 % smaller)
@@ -22,7 +22,8 @@ const TEX_CRACKLE: Texture = requireAsset("../Icons/portal_crackle.png") as Text
 const TEX_FLOOR: Texture = requireAsset("../Icons/portal_floor.png") as Texture
 const TEX_SPARK: Texture = requireAsset("../Icons/portal_spark.png") as Texture
 const BAND = 0.89 // bright band of the ring textures sits at r = 0.89 of the quad half-size
-const SPARKS = 16
+const SPARKS = 8 // night polish: 16 -> 8 (the procedural ring carries the magic now)
+const PORTAL_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Portal.mat") as Material
 const CRACKLES = 3
 const OPEN_S = 0.8 // open animation
 const SPARK_RISE = 60 // cm
@@ -80,6 +81,9 @@ export class Portal {
   private tmpV = new vec3(0, 0, 0)
   private tmpS = new vec3(1, 1, 1)
   private tmpQ = quat.quatIdentity()
+  // night polish: one procedural quad (WP_Portal.graphShader) = ink ring + glow + halftone + swirl
+  private fxMat: Material = null
+  private fxShow = new vec4(1, 0, 0, 0)
 
   constructor(id: number, center: vec3, parent: SceneObject) {
     this.id = id
@@ -98,6 +102,23 @@ export class Portal {
     this.arcs1 = new Sprite(root, "PortalArcs1", TEX_ARCS1, size, new vec4(0.78, 0.68, 1, 0.6), 0.2)
     this.arcs2 = new Sprite(root, "PortalArcs2", TEX_ARCS2, size, new vec4(1, 0.62, 0.88, 0.5), 0.3)
     for (const sp of [this.glow, this.floor, this.ring, this.arcs1, this.arcs2]) sp.visual.setRenderOrder(ro++)
+    try {
+      const q = global.scene.createSceneObject("PortalFx")
+      q.setParent(root)
+      q.getTransform().setLocalScale(new vec3(size, size, 1))
+      const v = q.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+      v.mesh = getQuadMesh()
+      this.fxMat = PORTAL_MAT.clone()
+      v.mainMaterial = this.fxMat
+      v.setRenderOrder(ro++)
+      this.fxShow.w = id * 1.7
+      this.glow.so.enabled = false
+      this.floor.so.enabled = false
+      this.ring.so.enabled = false
+    } catch (e) {
+      print("[WP] portal shader unavailable, sprite ring stays: " + e)
+      this.fxMat = null
+    }
     // 12-11 Nigel: the jagged arc rings read as thunder -> off (ring + glow + sparkles stay)
     this.arcs1.so.enabled = false
     this.arcs2.so.enabled = false
@@ -143,6 +164,13 @@ export class Portal {
       flash = 1 - k
     }
     const pulse = 0.5 + 0.5 * Math.sin(age * 1.8 + this.id)
+    if (this.fxMat && this.fxMat.mainPass) {
+      this.fxShow.x = V * (0.8 + 0.2 * pulse)
+      this.fxShow.y = flash
+      this.fxShow.z = Math.min(1, age / 1.1) // ink stroke draws itself around once
+      this.fxMat.mainPass.show = this.fxShow
+      this.fxMat.mainPass.live = L
+    }
     // ring texture carries the colours; the tint only warms it towards peach while open/inside
     this.ring.setColor(1, 0.9 + 0.1 * flash - 0.05 * L * pulse, 1 - 0.12 * L * pulse, Math.min(1, 0.45 + 0.35 * L + 0.2 * pulse + flash) * V)
     this.glow.setAlpha((0.08 + 0.12 * L + 0.05 * pulse + 0.3 * flash) * V)

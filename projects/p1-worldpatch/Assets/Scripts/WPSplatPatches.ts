@@ -316,11 +316,6 @@ export class WPSplatPatches extends BaseScriptComponent {
       if (!p.removing && p.vis > 0.01 && p.splatObj.enabled && (!active || p.vis > active.vis)) active = p
     }
     if (!active) return
-    if (global.deviceInfoSystem.isEditor() && now - this.dbgT > 1.5) {
-      this.dbgT = now
-      const mp: any = active.mat.mainPass
-      print("[WP] fx readback reveal=" + mp.reveal + " origin=" + mp.revealOrigin + " hand0=" + mp.hand0 + " opacity=" + mp.opacity)
-    }
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i]
       let on = false

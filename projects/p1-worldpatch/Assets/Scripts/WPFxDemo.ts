@@ -2,6 +2,7 @@
 // Drop on a SceneObject, set `splat` to any small .ply/.spz, press play in the Preview. Does nothing on device
 // or when `splat` is empty. Logs "[FXDEMO] <phase>" so tests can screenshot each phase.
 import {WPSplatPatches} from "./WPSplatPatches"
+import {Portals} from "./WPPortals"
 
 @component
 export class WPFxDemo extends BaseScriptComponent {
@@ -19,12 +20,13 @@ export class WPFxDemo extends BaseScriptComponent {
   loop: boolean = true
 
   @input
-  @hint("0 = full cycle, 1 = hold reveal, 2 = hold touch, 3 = hold mid-gather, 4 = save as diorama (for screenshots on a slow PC)")
+  @hint("0 = full cycle, 1 = hold reveal, 2 = hold touch, 3 = hold mid-gather, 4 = save as diorama, 5 = portal ring (for screenshots on a slow PC)")
   hold: number = 0
 
   private t0 = 0
   private phase = ""
   private patch: any = null
+  private portals: Portals = null
 
   onAwake(): void {
     if (!global.deviceInfoSystem.isEditor() || !this.splat || !this.patches || !this.camera) return
@@ -42,6 +44,16 @@ export class WPFxDemo extends BaseScriptComponent {
     const t = getTime() - this.t0
     if (t < 0) return
     const cam = this.camera.getTransform()
+    if (this.hold === 5) {
+      // portal shader check: open a portal ~2.4 m ahead so the floor ring is in view
+      if (!this.portals) {
+        this.portals = new Portals(this.getSceneObject())
+        this.portals.create(cam.getWorldPosition().add(cam.back.uniformScale(260)).add(new vec3(0, 110, 0)))
+        this.mark("portal")
+      }
+      this.portals.update(cam)
+      return
+    }
     if (!this.patch) {
       this.mark("reveal")
       this.patch = this.patches.addPatch(this.splat, {position: cam.getWorldPosition(), rotation: cam.getWorldRotation()}, 1, 1, 150, true, true)

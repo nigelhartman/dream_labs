@@ -56,4 +56,4 @@
     - // @input AssignableType_1 patches
     - // @input SceneObject camera
     - // @input bool loop = true
-    - '// @input float hold {"hint":"0 = full cycle, 1 = hold reveal, 2 = hold touch, 3 = hold mid-gather (for screenshots on a slow PC)"}'
+    - '// @input float hold {"hint":"0 = full cycle, 1 = hold reveal, 2 = hold touch, 3 = hold mid-gather, 4 = save as diorama, 5 = portal ring (for screenshots on a slow PC)"}'
