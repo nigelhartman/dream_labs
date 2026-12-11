@@ -35,18 +35,25 @@ Prompt tips from the test: flower park and cherry blossoms look great; say "fres
 - Music ducks fast when you start speaking (cleaner mic).
 - Robustness: listening watchdog (network drop no longer leaves you stuck), a failed re-dream brings the old dream back,
   friendly error captions (no raw errors, no "hold the watch").
+- Swipe: the new dream starts 0.25 s after the old one leaves (two dreams at once doubles frame time).
+- Splat selection now also considers viewpoints up to 50 cm away: fewer holes when walking inside the circle.
 - Memory: max 8 stored dreams across all circles (dreams are 2× bigger now). Use "full restart" between judge groups.
 - Intro: windows/doors on all houses, street trees, benches + lanterns; duplicate skip hint removed.
 
 ## 4. Device test (one push, glasses on, ~5 min)
 1. (If you switched #1) Say 2 dreams: a full swap ("I dream of a beach with palm trees") and a small one ("…a red bicycle here").
 2. Smooth enough? Holes or a cut-out edge? Wait time? → adjust `PERF_BUDGET_MS`.
-3. Step in/out of a circle, swipe once, make a 2nd circle 3 m away and walk between them.
+3. Step in/out of a circle, walk around inside it (holes?), swipe once (smooth?), make a 2nd circle 3 m away and walk between them.
 4. Watch the captions and the photo → dream moment: calm, no flashes?
 
-## 5. Film + submit (details `docs/pitch/TRAILER.md`)
+## 5. Table demo (judges 15:15, People's Choice 13:45)
+- `docs/DEMO-RUNBOOK.md`: per-visitor flow, voice commands, tested prompts, what to do when something fails.
+- `tools/health.sh`: one command checks tunnel, dream server, splat helper and OpenRouter balance.
+
+## 6. Film + submit (details `docs/pitch/TRAILER.md`)
 - Shot list in 4 blocks (phone-only cold open "same place, different screens" → device POV → passing the glasses → heads-up ending).
 - Fallback: `docs/pitch/footage/dream_labs_preview_trailer.mp4` (58 s cut from Lens Studio Preview captures, title + end card,
   lens music) plus raw `preview_intro.mp4` / `preview_dream.mp4` for CapCut. Rebuild with `build_preview_trailer.sh`.
+- Devpost cover image: `docs/pitch/footage/devpost_cover.jpg` (Preview frames; swap in a device frame if you get one).
 - Deck: https://claude.ai/artifact/F4LZ1q7iWARvuqYmTFS5ZN (checked visually, no overflow; fill MaryAnn art, footage still, ask).
 - Devpost text: `docs/pitch/DEVPOST.md`. Upload video by ~12:15, submit by 12:30.
