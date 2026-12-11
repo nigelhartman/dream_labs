@@ -2140,7 +2140,7 @@ export class DreamIntro {
     this.sayText.setRenderOrder(45)
     this.sayText.getSceneObject().getTransform().setLocalPosition(new vec3(0, -10, 0.3))
     this.hint = makeText(this.root, "SkipHint", 48, new vec4(0.9, 0.85, 1, 1), Rect.create(-35, 35, -2.5, 2.5), 0)
-    this.hint.text = "pinch & hold to skip"
+    this.hint.text = "" // the controller shows a fading "Pinch and hold to skip the intro" caption
     this.hint.depthTest = false
     this.hint.setRenderOrder(45)
     this.hint.getSceneObject().getTransform().setLocalPosition(new vec3(0, -4, 36))

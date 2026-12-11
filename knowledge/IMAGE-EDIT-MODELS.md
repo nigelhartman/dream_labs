@@ -15,6 +15,14 @@ Current: `google/gemini-2.5-flash-image` via OpenRouter (~$0.039/image, ~20 s in
 
 Sources: EdiVal-Bench (arXiv 2602.13344), arXiv 2606.15570, openrouter.ai image-model comparison blog, stepfun-ai/Step1X-Edit, HF Boogu-Image-0.1-Edit-Turbo.
 
-**Recommendation for the demo:** keep gemini-2.5-flash-image (known good). After the hackathon, A/B `gemini-3.1-flash-image`
-with `server/../outputs/exp/cmp_models.py` (2 photos x 4 models, ~$0.40; it measures latency and changed-pixel fraction
-after alignment). A planned A/B tonight was blocked by the OpenRouter key limit (see LEARNINGS).
+## A/B result (12-11 03:00, 2 photos x 4 models, total cost $0.22)
+| Model | Small edit "add a red bicycle": time / pixels changed outside | Big edit "summer garden" over a bedroom |
+|---|---|---|
+| gemini-2.5-flash-image (current) | 8.1 s / 1.2 % | half edit: bed stays on the left, garden on the right |
+| gemini-3.1-flash-image | 8.9 s / 0.9 % | full realistic garden, new framing |
+| nano-banana-2.1 | 6.7 s / 1.8 % | full garden, very realistic |
+| nano-banana-3 | **5.0 s / 0.5 %** | full garden, very realistic, natural light |
+All four keep the rest of the image untouched for small edits. Images: `outputs/exp/models/` on the gpu host.
+
+**Recommendation:** try `EDIT_MODEL = "google/gemini-nano-banana-3"` in WPController.ts (per-request, server whitelist;
+no server restart). Faster wait + more convincing whole-scene dreams. Keep "" (2.5) if it misbehaves.

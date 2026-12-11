@@ -457,14 +457,18 @@ def _openrouter_key():
     return k
 
 
-def edit_openrouter(img: Image.Image, prompt: str):
+EDIT_MODELS_OK = {"google/gemini-2.5-flash-image", "google/gemini-3.1-flash-image",
+                  "google/gemini-nano-banana-2.1", "google/gemini-nano-banana-3"}
+
+
+def edit_openrouter(img: Image.Image, prompt: str, model: str = ""):
     """Gemini image edit through OpenRouter (code path ready; needs OPENROUTER_API_KEY in the env)."""
     import requests
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=92)
     data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
     r = requests.post(OPENROUTER_URL, timeout=180, headers={"Authorization": f"Bearer {_openrouter_key()}"}, json={
-        "model": OPENROUTER_EDIT_MODEL, "modalities": ["image", "text"],
+        "model": model if model in EDIT_MODELS_OK else OPENROUTER_EDIT_MODEL, "modalities": ["image", "text"],
         "image_config": {"image_size": OPENROUTER_IMAGE_SIZE, "aspect_ratio": min(
             ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
             key=lambda a: abs(np.log(img.size[0] / img.size[1]) - np.log(int(a.split(":")[0]) / int(a.split(":")[1]))))},
@@ -507,7 +511,7 @@ def align_to_input(img, ed):
     return ed.convert("RGB").resize((W, H), Image.BICUBIC), 0
 
 
-def edit_any(img, prompt, seed=0, steps=EDIT_STEPS, provider="qwen", bright=True):
+def edit_any(img, prompt, seed=0, steps=EDIT_STEPS, provider="qwen", bright=True, model=""):
     """Returns (edited image, effective prompt). provider: qwen | openrouter | none."""
     eff = brighten_prompt(prompt) if bright else prompt
     if provider == "none" or not prompt.strip():
@@ -516,12 +520,12 @@ def edit_any(img, prompt, seed=0, steps=EDIT_STEPS, provider="qwen", bright=True
         provider = "openrouter" if os.environ.get("OPENROUTER_API_KEY") else "qwen"
         if provider == "openrouter":
             try:
-                return edit_openrouter(img, eff), eff
+                return edit_openrouter(img, eff, model), eff
             except Exception as e:  # cloud hiccup -> local model
                 print("openrouter edit failed, falling back to qwen:", str(e)[:200], flush=True)
                 provider = "qwen"
     if provider == "openrouter":
-        return edit_openrouter(img, eff), eff
+        return edit_openrouter(img, eff, model), eff
     if provider != "qwen":
         raise HTTPException(400, "edit_provider must be qwen | openrouter | none")
     return edit(img, eff, seed, steps), eff
@@ -1199,7 +1203,7 @@ def patch(image: UploadFile = File(...), prompt: str = Form(""), audio: UploadFi
           min_luminance: float = Form(0.012), brightness: float = Form(1.0), gamma: float = Form(1.0),
           ambient: bool = Form(False), ambient_seconds: float = Form(15.0), ambient_bg: bool = Form(False),
           only_changed: bool = Form(True), change_threshold: float = Form(0.12), job_id: str = Form(""),
-          perf_budget_ms: float = Form(0.0)):
+          perf_budget_ms: float = Form(0.0), edit_model: str = Form("")):
     """photo + prompt (or spoken audio) -> [bright] edit -> SHARP -> optimise [-> ambient loop]. Empty prompt skips the edit."""
     if not S["sharp_loaded"]:
         raise HTTPException(503, "SHARP still loading")
@@ -1228,7 +1232,7 @@ def patch(image: UploadFile = File(...), prompt: str = Form(""), audio: UploadFi
             # neither the device nor Whisper understood anything: never dream a random edit
             raise HTTPException(422, "no speech understood")
         t = time.time()
-        ed, eff = edit_any(img, prompt, seed, steps, edit_provider, bright)
+        ed, eff = edit_any(img, prompt, seed, steps, edit_provider, bright, edit_model)
         if eff is not None:
             timings["edit"] = round(time.time() - t, 2)
             f = f * ed.size[0] / img.size[0]  # keep the same field of view after the edit's resize

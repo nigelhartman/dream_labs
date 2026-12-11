@@ -186,6 +186,24 @@ export class DreamFx {
   private capText: Text
   private capCam: Transform = null
   private capUntil = -1
+  private capA = 0 // current fade 0..1
+  private capHiding = false
+  private capCol = new vec4(0.85, 0.93, 1, 1)
+
+  /** Soft head follow (12-11 polish): HUD trails the head with a short lag instead of being welded to it. */
+  private follow(t: Transform, cam: Transform, dist: number, down: number, snap: boolean): void {
+    const p = cam.getWorldPosition()
+    const target = p.sub(cam.forward.uniformScale(dist)).sub(cam.up.uniformScale(down))
+    const rot = cam.getWorldRotation()
+    if (snap) {
+      t.setWorldPosition(target)
+      t.setWorldRotation(rot)
+      return
+    }
+    const k = 1 - Math.exp(-Math.min(0.1, getDeltaTime()) * 10)
+    t.setWorldPosition(vec3.lerp(t.getWorldPosition(), target, k))
+    t.setWorldRotation(quat.slerp(t.getWorldRotation(), rot, k))
+  }
 
   /** Small head-locked line below the view centre. secs > 0: hides after that many seconds. */
   caption(cam: Transform, text: string, secs: number = 0): void {
@@ -197,22 +215,39 @@ export class DreamFx {
     }
     this.capCam = cam
     this.capText.text = text
+    const fresh = !this.cap.enabled
     this.cap.enabled = true
+    this.capHiding = false
+    if (fresh) this.capA = 0
     this.capUntil = secs > 0 ? getTime() + secs : -1
-    this.placeCaption()
+    this.placeCaption(fresh)
   }
 
+  /** Fades the caption out (0.35 s) instead of popping it away. */
   hideCaption(): void {
-    if (this.cap) this.cap.enabled = false
+    if (this.cap && this.cap.enabled) this.capHiding = true
     this.capUntil = -1
   }
 
-  private placeCaption(): void {
+  private placeCaption(snap: boolean = false): void {
     if (!this.cap || !this.capCam) return
-    const p = this.capCam.getWorldPosition()
-    const t = this.cap.getTransform()
-    t.setWorldPosition(p.sub(this.capCam.forward.uniformScale(60)).sub(this.capCam.up.uniformScale(15)))
-    t.setWorldRotation(this.capCam.getWorldRotation())
+    this.follow(this.cap.getTransform(), this.capCam, 60, 15, snap)
+  }
+
+  private updateCaption(now: number, dt: number): void {
+    if (!this.cap || !this.cap.enabled) return
+    if (this.capUntil > 0 && now > this.capUntil) this.hideCaption()
+    const target = this.capHiding ? 0 : 1
+    const rate = this.capHiding ? 1 / 0.35 : 1 / 0.2
+    this.capA = target > this.capA ? Math.min(1, this.capA + dt * rate) : Math.max(0, this.capA - dt * rate)
+    this.capCol.w = this.capA * this.capA * (3 - 2 * this.capA)
+    this.capText.textFill.color = this.capCol
+    if (this.capHiding && this.capA <= 0) {
+      this.cap.enabled = false
+      this.capHiding = false
+      return
+    }
+    this.placeCaption()
   }
 
   // ------------------------------------------------------------------ listening panel (head-locked, prominent)
@@ -225,6 +260,7 @@ export class DreamFx {
   private lsT0 = 0
   private lsLevel = 0
   private lsTarget = 0
+  private lsHideT = -1 // >= 0: closing animation started at this time
 
   /**
    * Shows / updates the "I'm listening" panel with the live transcript. level 0..1 = mic loudness (drives the orb).
@@ -236,19 +272,23 @@ export class DreamFx {
     const body = text && text.trim().length > 0 ? "\u201C" + text.trim() + "\u201D" : "\u2026"
     if (this.lsBody.text !== body) this.lsBody.text = body
     this.lsTarget = Math.max(0, Math.min(1, level || 0))
-    if (!this.ls.enabled) {
+    const fresh = !this.ls.enabled
+    if (fresh || this.lsHideT >= 0) {
       this.ls.enabled = true
-      this.lsT0 = getTime()
+      if (fresh) this.lsT0 = getTime()
+      this.lsHideT = -1
     }
+    if (fresh) this.follow(this.ls.getTransform(), cam, 58, 6.5, true)
     this.placeListening(getTime())
   }
 
+  /** Shrinks + closes the panel (0.22 s) instead of popping it away. */
   hideListening(): void {
-    if (this.ls) this.ls.enabled = false
+    if (this.ls && this.ls.enabled && this.lsHideT < 0) this.lsHideT = getTime()
   }
 
   get listening(): boolean {
-    return !!this.ls && this.ls.enabled
+    return !!this.ls && this.ls.enabled && this.lsHideT < 0
   }
 
   private ensureListening(): void {
@@ -292,15 +332,22 @@ export class DreamFx {
 
   private placeListening(now: number): void {
     if (!this.ls || !this.lsCam) return
-    const p = this.lsCam.getWorldPosition()
     const t = this.ls.getTransform()
-    t.setWorldPosition(p.sub(this.lsCam.forward.uniformScale(58)).sub(this.lsCam.up.uniformScale(6.5))) // 12-11: a bit lower
-    t.setWorldRotation(this.lsCam.getWorldRotation())
+    this.follow(t, this.lsCam, 58, 6.5, false) // 12-11: a bit lower, soft follow
     // pop in (easeOutBack, 0.3 s)
     const k = Math.min(1, (now - this.lsT0) / 0.3)
     const c1 = 1.70158
     const e = 1 + (c1 + 1) * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2)
-    const sc = 0.6 + 0.4 * e
+    let sc = 0.6 + 0.4 * e
+    if (this.lsHideT >= 0) {
+      const h = Math.min(1, (now - this.lsHideT) / 0.22)
+      sc *= 1 - h * h
+      if (h >= 1) {
+        this.ls.enabled = false
+        this.lsHideT = -1
+        return
+      }
+    }
     this.tmpS.x = sc
     this.tmpS.y = sc
     this.tmpS.z = sc
@@ -310,6 +357,7 @@ export class DreamFx {
   private updateListening(now: number, dt: number): void {
     if (!this.ls || !this.ls.enabled) return
     this.placeListening(now)
+    if (!this.ls.enabled) return
     // level: fast attack, slow release; idle breathing so the orb never looks dead
     const a = this.lsTarget > this.lsLevel ? Math.min(1, dt * 18) : Math.min(1, dt * 3)
     this.lsLevel += (this.lsTarget - this.lsLevel) * a
@@ -755,10 +803,7 @@ export class DreamFx {
     const now = getTime()
     this.updateCountdown(now)
     this.updateListening(now, getDeltaTime())
-    if (this.cap && this.cap.enabled) {
-      if (this.capUntil > 0 && now > this.capUntil) this.hideCaption()
-      else this.placeCaption()
-    }
+    this.updateCaption(now, Math.min(0.1, getDeltaTime()))
     if (this.mode === Mode.Off || !this.mb) return
     this.frame++
     const t = now - this.t0

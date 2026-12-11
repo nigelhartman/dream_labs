@@ -50,6 +50,9 @@ const MAX_SPLATS = 600000 // hard cap; the server's perf budget decides the real
 // Predicted SPECS frame time budget for one dream in view (cost model from the 12-11 on-device bench:
 // ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats). 65 ms ~ 15 fps; old grid thinning was ~285 ms (3.5 fps).
 const PERF_BUDGET_MS = 65
+// Image edit model (12-11 A/B, see knowledge/IMAGE-EDIT-MODELS.md). "" = server default (gemini-2.5-flash-image).
+// Try "google/gemini-nano-banana-3": ~5 s instead of ~8 s, more complete + realistic scene swaps, same keep-the-rest.
+const EDIT_MODEL = ""
 
 enum Phase {
   Idle,
@@ -1535,7 +1538,7 @@ export class WPController extends BaseScriptComponent {
     poll()
     try {
       const r = await this.withTimeout(
-        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, perfBudgetMs: PERF_BUDGET_MS, focalPx: cap.fxCam, jobId}),
+        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, perfBudgetMs: PERF_BUDGET_MS, editModel: EDIT_MODEL, focalPx: cap.fxCam, jobId}),
         SERVER_TIMEOUT_S,
         "The dream server did not answer within " + SERVER_TIMEOUT_S + " s."
       )
