@@ -770,9 +770,32 @@ export class WPController extends BaseScriptComponent {
     if (!this.micOn || !this.mic) return
     const n = this.mic.maxFrameSize
     if (!this.micBuf || this.micBuf.length !== n) this.micBuf = new Float32Array(n)
-    const shape = this.mic.getAudioFrame(this.micBuf)
-    const got = Math.floor(shape.x)
-    if (got <= 0) return
+    // drain everything buffered since the last frame: one getAudioFrame per frame lost audio whenever fps dropped
+    // (heavy intro -> server heard chopped "epepep" instead of "skip", 12-11)
+    for (let guard = 0; guard < 32; guard++) {
+      const shape = this.mic.getAudioFrame(this.micBuf)
+      const got = Math.floor(shape.x)
+      if (got <= 0) break
+      this.micStatSamples += got
+      this.takeMic(got)
+    }
+    this.micCalls++
+    const now = getTime()
+    if (this.liveOn && now - this.micStatT > 5) {
+      const dtS = now - this.micStatT
+      if (this.micStatT > 0) print(TAG + " mic " + (this.micStatSamples / dtS).toFixed(0) + " samples/s (want " + this.micRate + "), fps " + ((this.micCalls - this.micStatFrames) / dtS).toFixed(0) + (this.tutorialOn ? " [intro]" : ""))
+      this.micStatT = now
+      this.micStatSamples = 0
+      this.micStatFrames = this.micCalls
+    }
+  }
+
+  private micStatT = 0
+  private micStatSamples = 0
+  private micStatFrames = 0
+  private micCalls = 0
+
+  private takeMic(got: number): void {
     if (this.liveOn) {
       this.liveQueue.push(this.micBuf.slice(0, got))
       this.liveSamples += got

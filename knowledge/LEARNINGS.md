@@ -393,3 +393,8 @@ Template:
 - **Problem:** "a clean bath" came out as "the clean bag" / "a clean bed"; "skip" during the intro never produced a server event.
 - **Cause:** parakeet-ctc-1.1b is fast but weak on short content words. Tutorial skip cause still unknown (no tutorial transcripts were logged).
 - **Fix:** on the `dream` event the server re-decodes the whole utterance with faster-whisper large-v3-turbo (en, beam 5), ~0.3-0.6 s, falls back to Parakeet if /patch holds the lock. Log lines `DREAM parakeet ... -> whisper ...`. Tutorial now logs `TUT heard '...'` once per second, and SKIP_RE accepts skipped/skit/kip/"stop the intro". New voice events `restart` / `full_restart`. Backup: `worldpatch_app.py.bak-restart`.
+
+### MicrophoneAudioProvider: read ALL frames each update, or audio gets chopped when fps drops (p1-worldpatch, 12-11)
+- **Problem:** voice "skip" never recognised during the heavy 3D intro; server heard "epepepep", "yup yup yup" at rms 0.0. Outside the intro ASR was fine.
+- **Cause:** one `getAudioFrame()` call per UpdateEvent. When the frame rate drops, buffered audio between calls is lost -> choppy PCM.
+- **Fix:** loop `getAudioFrame` until it returns 0 samples (guard 32) every update. The lens now logs `mic N samples/s (want 16000), fps F [intro]` every 5 s to verify on device.
