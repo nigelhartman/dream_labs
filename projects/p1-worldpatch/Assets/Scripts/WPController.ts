@@ -36,9 +36,9 @@ const BENCH_MODE = false
 const BENCH_STEPS: {jobs: string[]; nosort: boolean; label: string}[] = [
   {jobs: [], nosort: false, label: "empty"},
   {jobs: ["b3-prod300k"], nosort: false, label: "OLD method 182k (pred 285 ms)"},
-  {jobs: ["b3-budget50"], nosort: false, label: "NEW 50 ms budget (244k)"},
-  {jobs: ["b3-budget65"], nosort: false, label: "NEW 65 ms budget (383k)"},
-  {jobs: ["b3-budget80"], nosort: false, label: "NEW 80 ms budget (521k)"},
+  {jobs: ["b3-budget50"], nosort: false, label: "NEW 50 ms budget (234k)"},
+  {jobs: ["b3-budget65"], nosort: false, label: "NEW 65 ms budget (371k)"},
+  {jobs: ["b3-budget80"], nosort: false, label: "NEW 80 ms budget (507k)"},
   {jobs: ["b3-budget65", "b3-budget50"], nosort: false, label: "two dreams 65+50 ms"}
 ]
 const LIVE_CHUNK_S = 0.5
