@@ -22,7 +22,6 @@ const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") 
 const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
 const MUSIC_VOL_TUTORIAL = 0.32
 const MUSIC_VOL_BACKGROUND = 0.07
-const AMBIENT_VOL = 0.55 // dream soundscape when standing inside its portal
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
@@ -114,7 +113,6 @@ export class WPController extends BaseScriptComponent {
   private asr: AsrModule = require("LensStudio:AsrModule")
   private cameraModule: CameraModule = require("LensStudio:CameraModule")
   private internet: InternetModule = require("LensStudio:InternetModule")
-  private remoteMedia: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
   private intro: DreamIntro = null
   private liveLevel = 0
   private client: PatchClient
@@ -241,7 +239,6 @@ export class WPController extends BaseScriptComponent {
         if (this.intro && this.intro.playing) this.intro.update()
         if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
       })
-      this.guard("ambient", () => this.updateAmbient())
     })
     if (this.micTrack) {
       try {
@@ -1412,9 +1409,7 @@ export class WPController extends BaseScriptComponent {
       const pt = cap.portal
       if (pt.patch) this.patches.removePatch(pt.patch)
       pt.patch = patch
-      const design = {asset, kx, ky, depthCm, prompt: json.prompt || cap.prompt, ambient: null as AudioTrackAsset}
-      pt.addDesign(design)
-      if (json.ambient_wav_url) this.fetchAmbient(json.ambient_wav_url, design)
+      pt.addDesign({asset, kx, ky, depthCm, prompt: json.prompt || cap.prompt})
       this.patches.setVisibility(patch, pt.vis)
       print(TAG + " portal #" + pt.id + " now has " + pt.designs.length + " design(s)")
     }
@@ -1460,67 +1455,6 @@ export class WPController extends BaseScriptComponent {
         this.after(6.0, () => this.portals.onSwipe(p, 1))
       }
     }
-  }
-
-  // ---------------------------------------------------------------- per-dream ambient sound (server TangoFlux)
-
-  private ambAudio: AudioComponent = null
-  private ambTrack: AudioTrackAsset = null
-  private ambVol = 0
-
-  /** Polls the server until the dream's ambient loop exists (7-12 s after /patch), then attaches it to the design. */
-  private fetchAmbient(path: string, design: {ambient: AudioTrackAsset; prompt: string}, tries = 0): void {
-    if (tries > 12) {
-      print(TAG + " ambient: gave up on " + path)
-      return
-    }
-    const url = this.client.resolve(path) + (path.indexOf("?") >= 0 ? "&" : "?") + "key=" + WORLDPATCH_KEY
-    this.after(tries === 0 ? 6 : 3, () => {
-      try {
-        const res = this.internet.makeResourceFromUrl(url)
-        this.remoteMedia.loadResourceAsAudioTrackAsset(
-          res,
-          (track) => {
-            design.ambient = track
-            print(TAG + " ambient ready for \"" + design.prompt + "\" (try " + (tries + 1) + ")")
-          },
-          () => this.fetchAmbient(path, design, tries + 1)
-        )
-      } catch (e) {
-        print(TAG + " ambient load error: " + e)
-      }
-    })
-  }
-
-  /** Every frame: the ambient of the dream you're standing in, volume following its fade. */
-  private updateAmbient(): void {
-    if (!this.portals) return
-    let best: Portal = null
-    for (const p of this.portals.list) if (p.vis > 0.02 && p.current >= 0 && p.designs[p.current].ambient && (!best || p.vis > best.vis)) best = p
-    const track = best ? best.designs[best.current].ambient : null
-    const target = best ? best.vis * AMBIENT_VOL : 0
-    if (!this.ambAudio) {
-      if (!track) return
-      const so = global.scene.createSceneObject("WP_Ambient")
-      so.setParent(this.sceneObject)
-      this.ambAudio = so.createComponent("Component.AudioComponent") as AudioComponent
-      this.ambAudio.playbackMode = Audio.PlaybackMode.LowPower
-    }
-    if (track && track !== this.ambTrack) {
-      try {
-        if (this.ambAudio.isPlaying()) this.ambAudio.stop(false)
-        this.ambAudio.audioTrack = track
-        this.ambAudio.volume = 0
-        this.ambVol = 0
-        this.ambAudio.play(-1)
-        this.ambTrack = track
-      } catch (e) {
-        print(TAG + " ambient play failed: " + e)
-        this.ambTrack = track
-      }
-    }
-    this.ambVol += (target - this.ambVol) * Math.min(1, getDeltaTime() * 2)
-    if (Math.abs(this.ambAudio.volume - this.ambVol) > 0.003) this.ambAudio.volume = this.ambVol
   }
 
   /** Downloads an image with the API key header and decodes it to a texture. */

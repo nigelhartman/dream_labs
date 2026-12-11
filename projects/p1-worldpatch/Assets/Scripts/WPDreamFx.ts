@@ -7,6 +7,7 @@
 //  4. fly(): every tile flies back along its view ray to its 3D target (depth grid from the server)
 //     and assembles where the splat appears; empty tiles fly away and dissolve; then all tiles shrink away.
 // One RenderMeshVisual for all tiles (one draw call); vertices are rewritten while animating only.
+import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {CapturePose} from "./WPSplatPatches"
 import {getQuadMesh, makeRadialTexture, makeText, Sprite, SpriteTextures} from "./WPSpriteKit"
 
@@ -29,6 +30,10 @@ const GHOST_INSET = 0.9 // blur copies at 90 % size: max drift (~2 cm) stays ins
 const M = 40 // continuous photo surface while waiting: (M+1)^2 = 1681 verts, no visible cuts
 const CORNER_R = 3.2 // cm, rounded photo corners
 const GLOW_CM = 4.5 // halo width around the photo edge
+const G = 16 // halo mesh grid (waves with the photo)
+const MAX_TOUCH = 6 // thumb/index/middle tips of both hands
+const MAX_DROPS = 8 // ripple rings started by touches
+const TOUCH_NEAR_CM = 3 // a fingertip this close to the photo plane (or behind it) touches it
 
 const glowTexCache: {[k: string]: Texture} = {}
 /** Soft halo hugging a rounded rect of the photo's aspect: transparent inside, fading out over GLOW_CM. */
@@ -142,7 +147,24 @@ export class DreamFx {
   private cdHalo: Sprite = null
   private tmpV = new vec3(0, 0, 0)
   private tmpS = new vec3(1, 1, 1)
-  private photoGlow: Sprite = null
+  private photoGlow: Sprite = null // (unused now: the halo is a waving mesh, see glowMb)
+  private glowMb: MeshBuilder = null
+  private glowMat: Material = null
+  private glowVerts: number[] = new Array((G + 1) * (G + 1) * FLOATS).fill(0)
+  private glowCol = new vec4(0.6, 0.42, 1, 0)
+  // touch: fingertips near the photo dent it and send ripples (something to play with while waiting)
+  private hands = [HandInputData.getInstance().getHand("right"), HandInputData.getInstance().getHand("left")]
+  private touchX: number[] = new Array(MAX_TOUCH).fill(0)
+  private touchY: number[] = new Array(MAX_TOUCH).fill(0)
+  private touchD: number[] = new Array(MAX_TOUCH).fill(0) // dent depth (cm)
+  private touchN = 0
+  private dropX: number[] = new Array(MAX_DROPS).fill(0)
+  private dropY: number[] = new Array(MAX_DROPS).fill(-999)
+  private dropT: number[] = new Array(MAX_DROPS).fill(-999)
+  private dropNext = 0
+  private lastDropT = 0
+  private waveT = 0
+  private dOut = new vec3(0, 0, 0)
   private glowScale = new vec3(1, 1, 1)
 
   constructor(parent: SceneObject) {
@@ -584,14 +606,10 @@ export class DreamFx {
     this.ghosts = []
     // soft violet glow behind the photo (one extra draw call), pulses with the waves
     // halo has the photo's own rounded-rect shape (was a round blob), only GLOW_CM wide around the edges
-    this.photoGlow = new Sprite(this.holder, "PhotoGlow", photoGlowTex(this.aspect), 1, new vec4(0.6, 0.42, 1, 0), 0)
-    this.glowScale.x = PHOTO_W + 2 * GLOW_CM
-    this.glowScale.y = PHOTO_W * this.aspect + 2 * GLOW_CM
-    this.glowScale.z = 1
-    const gt = this.photoGlow.so.getTransform()
-    gt.setLocalScale(this.glowScale)
-    gt.setLocalPosition(new vec3(0, -PHOTO_DROP, -PHOTO_D - 2))
-    this.photoGlow.visual.setRenderOrder(-1)
+    // ... as a grid mesh that gets the same wave/touch displacement as the photo, so both move together
+    this.buildGlow()
+    this.touchN = 0
+    for (let d = 0; d < MAX_DROPS; d++) this.dropT[d] = -999
     for (let gi = 0; gi < GHOSTS.length; gi++) {
       const g = GHOSTS[gi]
       const gc = gi % 2 === 0 ? DREAM_VIOLET : DREAM_PINK
@@ -636,7 +654,13 @@ export class DreamFx {
     this.tint.z = 1 + (b - 1) * k
     this.tint.w = 1
     this.mat.mainPass.baseColor = this.tint
-    if (this.photoGlow) this.photoGlow.setColor(0.55 + 0.4 * hue, 0.4 + 0.1 * hue, 1 - 0.1 * hue, 0.6 * ghost * Math.min(1, k * 2))
+    if (this.glowMat) {
+      this.glowCol.x = 0.55 + 0.4 * hue
+      this.glowCol.y = 0.4 + 0.1 * hue
+      this.glowCol.z = 1 - 0.1 * hue
+      this.glowCol.w = 0.6 * ghost * Math.min(1, k * 2)
+      this.glowMat.mainPass.baseColor = this.glowCol
+    }
     for (const g of this.ghosts) {
       const c = g.mat.mainPass.baseColor
       c.w = 0.36 * ghost
@@ -711,6 +735,8 @@ export class DreamFx {
     this.mat = null
     this.ghosts = []
     this.photoGlow = null
+    this.glowMb = null
+    this.glowMat = null
     this.mode = Mode.Off
     if (this.flyResolve) {
       const r = this.flyResolve
@@ -749,6 +775,7 @@ export class DreamFx {
       return
     } else if (this.mode === Mode.Waves) {
       // waves run through the photo surface; the blue blur copies drift in slow circles and breathe
+      this.senseTouch(now)
       this.writeWave(t + 0.6, 1, 1)
       // purple wash breathes and drifts violet <-> pink in step with the ripples
       this.setLook(0.8 + 0.2 * Math.sin(t * 1.6), 0.7 + 0.3 * Math.sin(t * 2.3), 0.5 + 0.5 * Math.sin(t * 0.9))
@@ -845,24 +872,164 @@ export class DreamFx {
     this.waveVis.mainMaterial = this.mat
   }
 
-  /** Gentle concentric rings from the centre outward, like a drop in water (t s, pop-in scale, amp 0..1). */
+  /**
+   * Surface displacement at photo-plane point (x0, y0) (photo-centred cm): gentle concentric rings from the centre
+   * outward, plus touch dents and the ripple rings they start. Result in this.dOut (in-plane dx, dy; depth dz).
+   */
+  private disp(x0: number, y0: number, t: number, amp: number): vec3 {
+    const r = Math.sqrt(x0 * x0 + y0 * y0) + 0.0001
+    const ph = r * 0.38 - t * 2.6
+    const fade = Math.min(1, r / 6) // calm centre, rings grow outward
+    const push = amp * fade * 0.35 * Math.cos(ph) // in-plane ripple: the image refracts along the rings
+    let dx = (x0 / r) * push
+    let dy = (y0 / r) * push
+    let dz = amp * fade * 1.2 * Math.sin(ph)
+    // fingertips push the surface away (soft gaussian dent)
+    for (let i = 0; i < this.touchN; i++) {
+      const ex = x0 - this.touchX[i]
+      const ey = y0 - this.touchY[i]
+      dz -= this.touchD[i] * Math.exp(-(ex * ex + ey * ey) / 50)
+    }
+    // ripple rings travelling out from where it was touched
+    for (let d = 0; d < MAX_DROPS; d++) {
+      const age = this.waveT - this.dropT[d]
+      if (age < 0 || age > 3) continue
+      const ex = x0 - this.dropX[d]
+      const ey = y0 - this.dropY[d]
+      const rr = Math.sqrt(ex * ex + ey * ey) + 0.0001
+      const front = age * 28
+      if (rr > front + 4) continue
+      const env = Math.exp(-age * 1.1) * Math.exp(-rr / 35) * (1 - Math.max(0, (rr - front) / 4))
+      const w = Math.sin(rr * 0.55 - age * 9)
+      dz += 2.2 * env * w
+      dx += (ex / rr) * 0.6 * env * Math.cos(rr * 0.55 - age * 9)
+      dy += (ey / rr) * 0.6 * env * Math.cos(rr * 0.55 - age * 9)
+    }
+    this.dOut.x = dx
+    this.dOut.y = dy
+    this.dOut.z = dz
+    return this.dOut
+  }
+
   private writeWaveVerts(t: number, scale: number, amp: number): void {
+    this.waveT = t
     const v = this.waveVerts
     const n = (M + 1) * (M + 1)
     for (let i = 0; i < n; i++) {
       const x0 = this.waveBase[i * 2]
       const y0 = this.waveBase[i * 2 + 1]
-      const r = Math.sqrt(x0 * x0 + y0 * y0) + 0.0001
-      const ph = r * 0.38 - t * 2.6
-      const wave = Math.sin(ph)
-      const fade = Math.min(1, r / 6) // calm centre, rings grow outward
-      const push = amp * fade * 0.35 * Math.cos(ph) // in-plane ripple: the image refracts along the rings
+      const d = this.disp(x0, y0, t, amp)
       const o = i * FLOATS
-      v[o] = (x0 + (x0 / r) * push) * scale
-      v[o + 1] = (y0 + (y0 / r) * push) * scale - PHOTO_DROP
-      v[o + 2] = -PHOTO_D + amp * fade * 1.2 * wave
+      v[o] = (x0 + d.x) * scale
+      v[o + 1] = (y0 + d.y) * scale - PHOTO_DROP
+      v[o + 2] = -PHOTO_D + d.z
+    }
+    this.writeGlowVerts(t, scale, amp)
+  }
+
+  /** Halo grid behind the photo: same displacement as the photo surface (extends past its edges). */
+  private buildGlow(): void {
+    this.glowMb = new MeshBuilder([
+      {name: "position", components: 3},
+      {name: "texture0", components: 2}
+    ])
+    this.glowMb.topology = MeshTopology.Triangles
+    this.glowMb.indexType = MeshIndexType.UInt16
+    for (let b = 0; b <= G; b++) {
+      for (let a = 0; a <= G; a++) {
+        const o = (b * (G + 1) + a) * FLOATS
+        this.glowVerts[o + 3] = a / G
+        this.glowVerts[o + 4] = 1 - b / G
+      }
+    }
+    this.writeGlowVerts(0, 0.001, 0)
+    this.glowMb.appendVerticesInterleaved(this.glowVerts)
+    const idx: number[] = []
+    for (let b = 0; b < G; b++) {
+      for (let a = 0; a < G; a++) {
+        const i0 = b * (G + 1) + a
+        const i2 = i0 + G + 1
+        idx.push(i2, i2 + 1, i0 + 1, i2, i0 + 1, i0)
+      }
+    }
+    this.glowMb.appendIndices(idx)
+    this.glowMb.updateMesh()
+    const so = global.scene.createSceneObject("PhotoGlow")
+    so.setParent(this.holder)
+    const vis = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+    vis.mesh = this.glowMb.getMesh()
+    this.glowMat = SPRITE_MAT.clone()
+    this.glowMat.mainPass.baseTex = photoGlowTex(this.aspect)
+    this.glowMat.mainPass.depthTest = true
+    this.glowMat.mainPass.depthWrite = false
+    this.glowCol.w = 0
+    this.glowMat.mainPass.baseColor = this.glowCol
+    vis.mainMaterial = this.glowMat
+    vis.setRenderOrder(-1)
+  }
+
+  private writeGlowVerts(t: number, scale: number, amp: number): void {
+    if (!this.glowMb) return
+    const qw = PHOTO_W + 2 * GLOW_CM
+    const qh = PHOTO_W * this.aspect + 2 * GLOW_CM
+    const v = this.glowVerts
+    for (let b = 0; b <= G; b++) {
+      for (let a = 0; a <= G; a++) {
+        const x0 = (a / G - 0.5) * qw
+        const y0 = (0.5 - b / G) * qh
+        const d = this.disp(x0, y0, t, amp)
+        const o = (b * (G + 1) + a) * FLOATS
+        v[o] = (x0 + d.x) * scale
+        v[o + 1] = (y0 + d.y) * scale - PHOTO_DROP
+        v[o + 2] = -PHOTO_D - 1.5 + d.z
+      }
+    }
+    const n = this.glowMb.getVerticesCount()
+    if (n > 0) this.glowMb.eraseVertices(0, n)
+    this.glowMb.appendVerticesInterleaved(v)
+    this.glowMb.updateMesh()
+  }
+
+  /** Fingertips near the waiting photo: dents + ripple rings (photo-centred coordinates). */
+  private senseTouch(now: number): void {
+    this.touchN = 0
+    if (!this.holder) return
+    const inv = this.holder.getTransform().getInvertedWorldTransform()
+    const hw = PHOTO_W / 2 + 3
+    const hh = (PHOTO_W * this.aspect) / 2 + 3
+    let any = false
+    for (const h of this.hands) {
+      if (!h || !h.isTracked()) continue
+      const tips = [h.indexTip, h.middleTip, h.thumbTip]
+      for (const kp of tips) {
+        if (!kp || this.touchN >= MAX_TOUCH) continue
+        const l = inv.multiplyPoint(kp.position)
+        const x = l.x
+        const y = l.y + PHOTO_DROP
+        const dz = l.z + PHOTO_D // > 0: in front of the photo (towards the viewer)
+        if (Math.abs(x) > hw || Math.abs(y) > hh || dz > TOUCH_NEAR_CM || dz < -12) continue
+        this.touchX[this.touchN] = x
+        this.touchY[this.touchN] = y
+        this.touchD[this.touchN] = Math.min(6, 1.5 + Math.max(0, -dz) * 0.8)
+        this.touchN++
+        any = true
+        if (now - this.lastDropT > 0.22) {
+          this.lastDropT = now
+          const d = this.dropNext
+          this.dropNext = (this.dropNext + 1) % MAX_DROPS
+          this.dropX[d] = x
+          this.dropY[d] = y
+          this.dropT[d] = this.waveT
+        }
+      }
+    }
+    if (any && now - this.lastTouchLog > 2) {
+      this.lastTouchLog = now
+      print("[WP] photo touched (" + this.touchN + " fingertips)")
     }
   }
+
+  private lastTouchLog = 0
 
   private writeWave(t: number, scale: number, amp: number): void {
     if (!this.waveMb) return
