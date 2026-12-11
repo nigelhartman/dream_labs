@@ -36,6 +36,7 @@ export interface Patch {
 const FADE_IN_S = 0.45 // instant (tile-assembled) dreams fade in under the shrinking tiles
 const SLIDE_IN_S = 0.55
 const SLIDE_OUT_S = 0.4
+const SLIDE_IN_DELAY_S = 0.25 // 12-11 perf: incoming dream starts when the outgoing one is mostly gone (2 splats ~ 2x frame time)
 const SLIDE_FRAC = 0.55 // slide distance = this * patch depth (sideways, in the capture view)
 
 @component
@@ -152,6 +153,8 @@ export class WPSplatPatches extends BaseScriptComponent {
       burst.so.enabled = false
       patch.slide = slideFrom > 0 ? 1 : -1
       patch.settled = false
+      patch.t0 = getTime() + SLIDE_IN_DELAY_S
+      splatObj.enabled = false
       this.setOpacity(patch, 0)
     }
     this.patches.push(patch)
@@ -208,6 +211,8 @@ export class WPSplatPatches extends BaseScriptComponent {
       if (p.slide !== 0) {
         // swipe transition: sideways slide + fade (two splats render together for ~0.5 s)
         const out = p.removing
+        if (!out && now < p.t0) continue // waiting for the outgoing dream to clear
+        if (!out && !p.splatObj.enabled) p.splatObj.enabled = true
         const k = Math.min(1, (now - (out ? p.removeT0 : p.t0)) / (out ? SLIDE_OUT_S : SLIDE_IN_S))
         const e = out ? k * k : 1 - Math.pow(1 - k, 3)
         const off = p.slide * p.depthCm * SLIDE_FRAC * (out ? e : 1 - e)
