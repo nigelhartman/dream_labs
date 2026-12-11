@@ -63,3 +63,28 @@ wav in tools/audio_src/ and re-run tools/gen_audio.py (it rebuilds the orb envel
 STATUS LOG (updated as steps land)
 ------------------------------------------------------------------------------------------
 - plan pushed
+- 0d64bf1  plan + voice script pushed
+- 658a3cf  GPU splat FX shader: reveal wavefront, breathing, fingertip "magic flashlight" (eye->fingertip ray
+           pushes splats + iridescent rainbow ripples), gather. 3-sentence intro voice (14.7 s), intro beats
+           retimed, night audio beds (orb hum, nature/city/bar ambience, gather/saved/tweak SFX).
+           VERIFIED in Preview: reveal ramps, rainbow touch rings visible (perf/night_splat_touch.jpg).
+- cf07af8  Ending: after a dream -> "one change? say I dream of..." (one voice tweak) or pinch & hold to save.
+           Save = the dream lifts and shrinks into a ~42 cm turning DIORAMA on a glowing ring pedestal,
+           shimmer + chime/choir, "Dream saved - share it with your circle". Prompt-picked ambience bed.
+           VERIFIED in Preview via test bench (perf/night_diorama.jpg). Full controller flow needs the dream
+           server (not reachable tonight) -> UNVERIFIED end-to-end.
+- 8c9ef2c  Voice orb: glowing narrator orb beside the intro island, pulses/leans with the voice loudness
+           envelope (precomputed 30 Hz, zero runtime analysis), angelic hum swells in pauses.
+           VERIFIED in Preview (perf/night_voice_orb.jpg).
+- ab4bc9e  Procedural portal ring (WP_Portal.graphShader): hand-drawn ink double stroke boiling at 8 fps,
+           draws itself on open, halftone glow, swirl streaks faster when inside. One quad replaces 3 sprites,
+           sparks 16 -> 8. VERIFIED in Preview (perf/night_portal.jpg).
+
+NOT DONE / NOT VERIFIED (honest list)
+- On-device perf (>43 fps, p95 <20 ms): not measured. No Specs connected and the in-lens BENCH needs the dream
+  server. Changes are GPU-cheap by design (per-splat vertex math, fewer CPU sprites) but run BENCH on device.
+- Exported lens size: raw shipped assets ~17 MB (music mp3 6.7 MB is the big one). Export in LS to confirm <20 MB;
+  if over, drop music bitrate (e.g. 96 kbps) first.
+- Step 4 comic "visitor" doodles and per-stage extra 2D animations: skipped for time.
+- MaryAnn human voice: script in docs/VOICE-SCRIPT.txt; current intro uses the existing take, trimmed.
+- Scene.scene NOT committed: the only local change is LS's AiPreviewAgent helper (editor tooling).
