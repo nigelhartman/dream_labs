@@ -11,8 +11,8 @@ Nodes:
           ClassType1: COLOR
           IOType: 1
           Variable: [0.0, 0.0, 0.0, 0.0]
-      PositionX: -103
-      PositionY: 33
+      PositionX: -600
+      PositionY: 0
       TemplateID: node_effect_global_surface_color
       Title1: Surface Color
       Title2: GSplat Color
@@ -28,8 +28,8 @@ Nodes:
         Space:
           ItemIndex: 1
           ItemList: "Object : World : Camera : Screen ( NDC )"
-      PositionX: -103
-      PositionY: 121
+      PositionX: -600
+      PositionY: 90
       TemplateID: node_effect_global_surface_position
       TemplateVersionMinor: 1
       Title1: Surface Position
@@ -37,7 +37,7 @@ Nodes:
     Node2:
       CommentSizeX: 0
       CommentSizeY: 0
-      DependencyIndex: 4
+      DependencyIndex: 20
       LevelID: 4
       NodeCount: 0
       NodeType: 1
@@ -47,14 +47,14 @@ Nodes:
         DepthMode:
           ItemIndex: 0
           ItemList: |2-
-            		Non-Linear - Normalized [0 to 1] ) :		Linear - Normalized [-1 to 1] :		View Space - Non-Normalized [-near to -far]	
+            		Non-Linear - Normalized [0 to 1] ) :		Linear - Normalized [-1 to 1] :		View Space - Non-Normalized [-near to -far]
         DontFreezeSpec:
           Variable: false
         FinalColor:
           ClassType1: COLOR
           Connection0:
-            NodeLevelID: 6
-            PortID: Output
+            NodeLevelID: 7
+            PortID: outColor
           Variable: [1.0, 1.0, 1.0, 1.0]
         FinalColor1:
           ClassType1: COLOR
@@ -83,15 +83,15 @@ Nodes:
           Variable: [0.0, 1.0, 0.0]
         WorldPosition:
           Connection0:
-            NodeLevelID: 1
-            PortID: Position
+            NodeLevelID: 7
+            PortID: outPos
           Variable: [0.0, 0.0, 0.0]
         WorldTangent:
           Variable: [0.0, 0.0, 1.0]
         WriteDepth:
           Variable: false
-      PositionX: 163
-      PositionY: 104
+      PositionX: 400
+      PositionY: 100
       TemplateID: nodes_main_graph
       Title1: Shader
       Title2: Gaussian Splatting
@@ -129,43 +129,353 @@ Nodes:
           String: Opacity
         Tooltip:
           String: Fades the splats (premultiplied colour x opacity).
-      PositionX: -103
-      PositionY: -40
+      PositionX: -600
+      PositionY: -90
       TemplateID: nodes_inputs_parameters_float
       Title1: Float Parameter
       Title2: Opacity
     Node4:
       DependencyIndex: 3
-      LevelID: 6
+      LevelID: 8
       NodeCount: 0
       NodeType: 1
       Ports:
-        Input0:
-          Connection0:
-            NodeLevelID: 0
-            PortID: Color
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
           Variable: [1.0, 1.0, 1.0, 1.0]
-        Input1:
-          Connection0:
-            NodeLevelID: 5
-            PortID: Output
-          Variable: [1.0, 1.0, 1.0, 1.0]
-        Inputs:
-          ItemIndex: 0
-          ItemList: "2 : 3 : 4 : 5 : 6"
+        Group:
+          String: Dream FX
         Output:
           IOType: 1
           Variable: [0.0, 0.0, 0.0, 0.0]
-        Type0:
+        ScriptName:
+          String: reveal
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Reveal
+        Tooltip:
+          String: "0 = nothing, 1 = fully materialised. A glowing wavefront grows from revealOrigin."
+      PositionX: -600
+      PositionY: 180
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Reveal
+    Node5:
+      DependencyIndex: 4
+      LevelID: 9
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 2
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Dream FX
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: revealOrigin
+        SortIndex:
+          Variable: 2
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Reveal Origin
+        Tooltip:
+          String: World position (cm) the reveal wavefront starts from.
+      PositionX: -600
+      PositionY: 270
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Reveal Origin
+    Node6:
+      DependencyIndex: 5
+      LevelID: 10
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
           ItemIndex: 0
-          ItemList: "auto : xyzw : rgba : xyz : rgb : xy : x"
-        Type1:
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Dream FX
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: hand0
+        SortIndex:
+          Variable: 3
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Hand 0
+        Tooltip:
+          String: "xyz = fingertip world position (cm), w = strength 0..1"
+      PositionX: -600
+      PositionY: 360
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Hand 0
+    Node7:
+      DependencyIndex: 6
+      LevelID: 11
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
           ItemIndex: 0
-          ItemList: "auto : xyzw : rgba : xyz : rgb : xy : x"
-      PositionX: 30
-      PositionY: 0
-      TemplateID: nodes_math_multiply
-      Title1: Multiply
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Dream FX
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: hand1
+        SortIndex:
+          Variable: 4
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Hand 1
+        Tooltip:
+          String: "xyz = fingertip world position (cm), w = strength 0..1"
+      PositionX: -600
+      PositionY: 450
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Hand 1
+    Node8:
+      DependencyIndex: 7
+      LevelID: 12
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 2
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Dream FX
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: orbPos
+        SortIndex:
+          Variable: 5
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Orb Position
+        Tooltip:
+          String: World position (cm) the dream gathers into when saved.
+      PositionX: -600
+      PositionY: 540
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Orb Position
+    Node9:
+      DependencyIndex: 8
+      LevelID: 13
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Dream FX
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: gather
+        SortIndex:
+          Variable: 6
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Gather
+        Tooltip:
+          String: "0 = in place, 1 = every splat has spiralled into orbPos."
+      PositionX: -600
+      PositionY: 630
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Gather
+    Node10:
+      DependencyIndex: 9
+      LevelID: 7
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            // Dream Labs splat FX: per-splat, all GPU. Defaults (reveal 1, gather 0, hands w 0) = untouched splat.
+            input_vec4 splatColor;
+            input_vec3 splatCenter;
+            input_float opacityIn;
+            input_float revealIn;
+            input_vec3 revealOriginIn;
+            input_vec4 hand0In;
+            input_vec4 hand1In;
+            input_vec3 orbPosIn;
+            input_float gatherIn;
+            output_vec3 outPos;
+            output_vec4 outColor;
+
+            // Fingertip as a "magic flashlight": distance to the ray eye -> fingertip, so pointing at a far part of
+            // the dream works too (cone widens with distance). Up close it is a plain touch.
+            float touch(vec3 p, vec4 h, float t, inout vec3 off, inout vec3 col)
+            {
+            	vec3 eye = system.getCameraPosition();
+            	vec3 dir = normalize(h.xyz - eye + vec3(0.0001));
+            	vec3 dv = p - eye;
+            	float along = dot(dv, dir);
+            	float reach = max(along - length(h.xyz - eye), 0.0); // 0 within arm's length
+            	vec3 perp = dv - dir * along;
+            	float cone = 1.0 + reach * 0.012;
+            	float r2 = dot(perp, perp) / (cone * cone);
+            	float front = step(0.0, along);
+            	float k = h.w * front * exp(-r2 * 0.0026); // push: ~14 cm soft radius at the fingertip
+            	float c = h.w * front * exp(-r2 * 0.0008); // colour: ~25 cm, wider than the push
+            	vec3 n = perp * inversesqrt(dot(perp, perp) + 1.0);
+            	off += n * (k * 11.0 * cone) + vec3(-n.z, 0.0, n.x) * (k * 5.0 * cone); // push aside + a little swirl
+            	float r = sqrt(r2);
+            	float ring = 0.5 + 0.5 * sin(r * 0.45 - t * 7.0); // waves rolling out from the pointed spot
+            	vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (r * 0.025 - t * 0.6 + vec3(0.0, 0.33, 0.67)));
+            	col += rainbow * (c * (0.35 + 0.65 * ring));
+            	return k;
+            }
+            
+            void main()
+            {
+            	vec3 p = splatCenter;
+            	float h = system.getRandomFloat(p * 0.137);
+            	float t = system.getTimeElapsed();
+            	// 1. reveal: a wavefront grows from the origin; splats rise into place, the front glows
+            	float d = length(p - revealOriginIn);
+            	float front = clamp((revealIn * 650.0 - d + h * 45.0) / 70.0, 0.0, 1.0);
+            	float e = front * front * (3.0 - 2.0 * front);
+            	float band = 1.0 - abs(front * 2.0 - 1.0);
+            	band = band * band * step(0.001, front) * step(revealIn, 0.999);
+            	vec3 off = vec3(0.0, -(1.0 - e) * (18.0 + 30.0 * h), 0.0);
+            	// 2. alive: tiny breathing drift (< 0.4 cm) so the dream never looks frozen
+            	off += 0.35 * vec3(sin(t * 0.9 + h * 6.28), sin(t * 1.13 + h * 4.1), cos(t * 0.77 + h * 5.3));
+            	// 3. hands: fingertips push splats aside and make them glow
+            	vec3 iri = vec3(0.0);
+            	float glow = touch(p, hand0In, t, off, iri) + touch(p, hand1In, t, off, iri);
+            	float iriK = min(max(iri.r, max(iri.g, iri.b)), 1.0);
+            	// 4. gather: staggered spiral into the orb, shrinking to light
+            	float g = clamp(gatherIn * 1.7 - h * 0.7, 0.0, 1.0);
+            	g = g * g * (3.0 - 2.0 * g);
+            	vec3 q = p + off;
+            	vec3 to = orbPosIn - q;
+            	vec3 side = normalize(cross(to, vec3(0.0, 1.0, 0.0)) + vec3(0.0001));
+            	outPos = mix(q, orbPosIn, g) + side * (sin(g * 3.14159) * length(to) * 0.3);
+            	float a = opacityIn * e * (1.0 - smoothstep(0.82, 1.0, g));
+            	vec3 tint = vec3(0.85, 0.7, 1.0) * band * 1.4 + vec3(1.0, 0.9, 1.0) * (min(glow, 1.0) * 0.6 + g * 0.8);
+            	vec3 rgb = mix(splatColor.rgb, min(iri, vec3(1.0)) * splatColor.a, iriK * 0.7); // hand: iridescent shimmer
+            	outColor = vec4(rgb * a + tint * splatColor.a * a, splatColor.a * a);
+            }
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 0
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Splat FX
+        UseExternalFile:
+          Variable: false
+        gatherIn:
+          Connection0:
+            NodeLevelID: 13
+            PortID: Output
+          Variable: 0.0
+        hand0In:
+          Connection0:
+            NodeLevelID: 10
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        hand1In:
+          Connection0:
+            NodeLevelID: 11
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        opacityIn:
+          Connection0:
+            NodeLevelID: 5
+            PortID: Output
+          Variable: 1.0
+        orbPosIn:
+          Connection0:
+            NodeLevelID: 12
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0]
+        outColor:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        outPos:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0]
+        revealIn:
+          Connection0:
+            NodeLevelID: 8
+            PortID: Output
+          Variable: 1.0
+        revealOriginIn:
+          Connection0:
+            NodeLevelID: 9
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0]
+        splatCenter:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Position
+          Variable: [0.0, 0.0, 0.0]
+        splatColor:
+          Connection0:
+            NodeLevelID: 0
+            PortID: Color
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: 0
+      PositionY: 100
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
   IsSubGraph0: true
   IsSubGraph1: true
   IsSubGraph2: true

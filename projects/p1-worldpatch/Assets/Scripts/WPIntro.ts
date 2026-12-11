@@ -21,18 +21,20 @@ const T_C3: Texture = requireAsset("../Intro/intro_cloud3.png") as Texture
 const T_TITLE: Texture = requireAsset("../Intro/intro_title.png") as Texture
 const T_VOICE: AudioTrackAsset = requireAsset("../Intro/intro_voice.wav") as AudioTrackAsset
 
-// ---- voice beats (seconds into intro_voice.wav, 28.7 s) - regenerate with scripts/gen-intro-voice.sh
+// ---- voice beats (seconds into intro_voice.wav, 14.7 s) - night polish 12-11: 3 sentences, one call to action.
+// The voice is cut from the long ElevenLabs take by tools/gen_audio.py (long take: tools/audio_src/).
+// Between the two voice parts the diorama demo plays silently (walk -> "I dream of a flower park" bubble -> park).
 const B_REVEAL = 1.94 // "Here, you can remix the reality around you."
-const B_WALK = 5.16 // "Look at any place, and simply say: I dream of..."
-const B_EXAMPLE = 9.52 // "For example: I dream of a flower park..."
-const B_PORTAL = 11.53 // "...flower park in front of this building."
-const B_PARK = 14.14 // "And your dream appears, right where you are."
-const B_SWIPE = 17.97 // "Pinch and swipe, to flip through different versions."
-const B_LEAVE = 21.86 // "Step out of your circle to leave your dream,"
-const B_VISIT = 24.96 // "and walk into other circles, to visit other people's dreams."
-const B_TURN = 30.44 // "Now, it's your turn."
-const B_SAY = 32.39 // "Say: I dream of, ... watch reality change."
-const B_END = 40.54
+const B_WALK = 4.4 // (silent demo starts)
+const B_EXAMPLE = 5.4 // speech bubble: "I dream of a flower park..."
+const B_PORTAL = 6.6
+const B_PARK = 7.6
+const B_SWIPE = 999 // swipe / leave / visit demos dropped from the short intro
+const B_LEAVE = 999
+const B_VISIT = 999
+const B_TURN = 9.2
+const B_SAY = 9.65 // "Say: I dream of, and tell me how you would change this place."
+const B_END = 14.41
 const END_HOLD = 0.9 // keep the instruction a moment after the voice ends
 const SKIP_FADE = 0.5
 

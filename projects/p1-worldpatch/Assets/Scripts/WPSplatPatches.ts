@@ -3,6 +3,7 @@
 // under a holder at the capture pose with local rotation 180° about X and scale 100 (m -> cm).
 // Reveal = "bloom" from the patch's depth centre + glow burst + chime. Keeps at most `maxPatches`.
 
+import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {Sprite, SpriteTextures} from "./WPSpriteKit"
 
 const SPLAT_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Splat.mat") as Material
@@ -31,7 +32,16 @@ export interface Patch {
   settled: boolean
   fadeIn: number // 1 = fading in after the tile assembly
   slide: number // swipe transition: -1/+1 = side it slides in from / out to (0 = none)
+  // ---- GPU splat FX (Gaussian Splatting.graphShader): reveal wavefront, fingertip push, gather into the orb
+  fxT0: number // reveal start (-1 = no GPU reveal running)
+  fxOrigin: vec3
+  gatherT0: number // -1 = not gathering
+  gatherS: number
+  gatherDone: () => void
 }
+
+const FX_REVEAL_S = 2.4 // GPU wavefront: near splats first, the far room last
+const HAND_ON_S = 0.25 // fingertip influence fades in/out (tracking flicker never pops the splats)
 
 const FADE_IN_S = 0.45 // instant (tile-assembled) dreams fade in under the shrinking tiles
 const SLIDE_IN_S = 0.55
@@ -51,6 +61,15 @@ export class WPSplatPatches extends BaseScriptComponent {
   private tmpScale = new vec3(1, 1, 1)
   private tmpPos = new vec3(0, 0, 0)
   private counter = 0
+  private hands = [HandInputData.getInstance().getHand("right"), HandInputData.getInstance().getHand("left")]
+  private handW = [0, 0]
+  private handV = [new vec4(0, 0, 0, 0), new vec4(0, 0, 0, 0)]
+  private fxWarned = false
+  private dbgT = 0
+  /** Editor tests: fake fingertips (world cm, w = strength) instead of tracked hands. */
+  debugHands: vec4[] = null
+  /** Editor tests: freeze gather progress (0..1); -1 = normal. */
+  holdGather = -1
 
   onAwake(): void {
     this.audio = this.sceneObject.createComponent("Component.AudioComponent") as AudioComponent
@@ -137,7 +156,12 @@ export class WPSplatPatches extends BaseScriptComponent {
     const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
     burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
 
-    const patch: Patch = {holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false, slide: 0, fadeIn: 0}
+    const patch: Patch = {
+      holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false, slide: 0, fadeIn: 0,
+      fxT0: -1, fxOrigin: pose.position, gatherT0: -1, gatherS: 1, gatherDone: null
+    }
+    this.setFx(patch, "reveal", 1)
+    this.setFx(patch, "gather", 0)
     if (instant) {
       // the dream FX tiles already assembled it: appear at full size, no bloom
       pivot.getTransform().setLocalScale(vec3.one())
@@ -146,6 +170,7 @@ export class WPSplatPatches extends BaseScriptComponent {
       patch.appliedVis = -1
       patch.fadeIn = 1 // 12-11 polish: short fade-in while the tiles shrink away (no one-frame pop)
       this.setOpacity(patch, 0)
+      this.startReveal(patch, pose.position) // night polish: GPU wavefront from the viewer outward
     }
     if (slideFrom !== 0) {
       // swipe: full size right away, slides in sideways while fading in (no bloom, no burst)
@@ -160,6 +185,91 @@ export class WPSplatPatches extends BaseScriptComponent {
     this.patches.push(patch)
     if (chime) this.audio.play(1)
     return patch
+  }
+
+  /** GPU materialise: splats rise into place behind a glowing wavefront that grows from `origin`. */
+  startReveal(p: Patch, origin: vec3): void {
+    p.fxT0 = getTime()
+    p.fxOrigin = origin
+    this.setFx(p, "revealOrigin", origin)
+    this.setFx(p, "reveal", 0)
+  }
+
+  /** Save: every splat spirals into `orb` (world cm) and becomes light. Resolves when done; the patch is then hidden. */
+  gather(p: Patch, orb: vec3, seconds: number = 2.2): Promise<void> {
+    return new Promise((resolve) => {
+      if (!p || p.removing) return resolve()
+      this.setFx(p, "orbPos", orb)
+      p.gatherT0 = getTime()
+      p.gatherS = seconds
+      p.gatherDone = resolve
+    })
+  }
+
+  /** Moves the gather target while gathering (the orb floats). */
+  setOrb(p: Patch, orb: vec3): void {
+    if (p && p.gatherT0 >= 0) this.setFx(p, "orbPos", orb)
+  }
+
+  private setFx(p: Patch, name: string, v: any): void {
+    try {
+      ;(p.mat.mainPass as any)[name] = v
+    } catch (e) {
+      if (!this.fxWarned) print("[WP] splat FX param '" + name + "' not settable (old shader?): " + e)
+      this.fxWarned = true
+    }
+  }
+
+  /** Per frame, cheap: reveal/gather progress + 2 fingertip uniforms on the one visible dream. */
+  private updateFx(now: number, dt: number): void {
+    let active: Patch = null
+    for (const p of this.patches) {
+      if (p.fxT0 >= 0) {
+        const k = Math.min(1, (now - p.fxT0) / FX_REVEAL_S)
+        this.setFx(p, "reveal", k)
+        if (k >= 1) p.fxT0 = -1
+      }
+      if (p.gatherT0 >= 0) {
+        const k = this.holdGather >= 0 ? this.holdGather : Math.min(1, (now - p.gatherT0) / p.gatherS)
+        this.setFx(p, "gather", k * k * (3 - 2 * k))
+        if (k >= 1) {
+          p.gatherT0 = -1
+          p.splatObj.enabled = false
+          const done = p.gatherDone
+          p.gatherDone = null
+          if (done) done()
+        }
+      }
+      if (!p.removing && p.vis > 0.01 && p.splatObj.enabled && (!active || p.vis > active.vis)) active = p
+    }
+    if (!active) return
+    if (global.deviceInfoSystem.isEditor() && now - this.dbgT > 1.5) {
+      this.dbgT = now
+      const mp: any = active.mat.mainPass
+      print("[WP] fx readback reveal=" + mp.reveal + " origin=" + mp.revealOrigin + " hand0=" + mp.hand0 + " opacity=" + mp.opacity)
+    }
+    for (let i = 0; i < 2; i++) {
+      const h = this.hands[i]
+      let on = false
+      let pos: vec3 = null
+      if (this.debugHands && this.debugHands[i]) {
+        const d = this.debugHands[i]
+        on = d.w > 0
+        pos = new vec3(d.x, d.y, d.z)
+      } else if (h && h.isTracked()) {
+        on = true
+        pos = h.indexTip.position
+      }
+      this.handW[i] = Math.max(0, Math.min(1, this.handW[i] + (on ? dt : -dt) / HAND_ON_S))
+      const v = this.handV[i]
+      if (pos) {
+        v.x = pos.x
+        v.y = pos.y
+        v.z = pos.z
+      }
+      v.w = this.handW[i]
+      this.setFx(active, i === 0 ? "hand0" : "hand1", v)
+    }
   }
 
   /** Shrinks the patch away and destroys it. */
@@ -205,6 +315,7 @@ export class WPSplatPatches extends BaseScriptComponent {
   private onUpdate(): void {
     if (this.patches.length === 0) return
     const now = getTime()
+    this.updateFx(now, getDeltaTime())
     for (let i = this.patches.length - 1; i >= 0; i--) {
       const p = this.patches[i]
       let s: number

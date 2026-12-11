@@ -58,6 +58,24 @@
     opacity:
       typeIdx: 1
       value: 1.000000
+    reveal:
+      typeIdx: 1
+      value: 1.000000
+    revealOrigin:
+      typeIdx: 4
+      value: {x: 0.000000, y: 0.000000, z: 0.000000}
+    hand0:
+      typeIdx: 5
+      value: {x: 0.000000, y: 0.000000, z: 0.000000, w: 0.000000}
+    hand1:
+      typeIdx: 5
+      value: {x: 0.000000, y: 0.000000, z: 0.000000, w: 0.000000}
+    orbPos:
+      typeIdx: 4
+      value: {x: 0.000000, y: 0.000000, z: 0.000000}
+    gather:
+      typeIdx: 1
+      value: 0.000000
     texCenterXYZScaleX:
       typeIdx: 9
       value:
