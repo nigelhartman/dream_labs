@@ -329,8 +329,10 @@ export class WPSplatPatches extends BaseScriptComponent {
         const sz = mx.sub(mn)
         if (sz.length > 1 && sz.length < 5000) {
           c0 = mn.add(mx).uniformScale(0.5)
-          scale = Math.max(0.03, Math.min(0.25, 40 / Math.max(sz.x, sz.z, sz.y * 1.2)))
+          // fit the real bounds (a demo room splat is ~7 m wide) to a ~55 cm tabletop diorama
+          scale = Math.max(0.03, Math.min(0.25, 55 / Math.max(sz.x, sz.z, sz.y * 1.2)))
           drop = (sz.y * scale) / 2 + 2
+          print("[WP] diorama bounds " + sz.x.toFixed(0) + "x" + sz.y.toFixed(0) + "x" + sz.z.toFixed(0) + " cm -> scale " + scale.toFixed(3))
         }
       } catch (e) {
         print("[WP] diorama bounds unavailable, using pivot: " + e)

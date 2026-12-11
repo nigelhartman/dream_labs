@@ -104,6 +104,8 @@ export class DreamFx {
   private cdBgm: Material = null
   private cdVig: Sprite = null
   private lsBack: Sprite = null
+  private cdTitle: Text = null // titles turn cream in comic, lavender in classic
+  private lsTitle: Text = null
   private photoFrame: Sprite = null
 
   private root: SceneObject
@@ -335,6 +337,7 @@ export class DreamFx {
       this.lsStars.push(st)
     }
     const title = makeText(this.ls, "Title", 34, new vec4(0.82, 0.74, 1, 1), Rect.create(-W / 2 + 11, W / 2 - 1.5, -1.2, 1.2), 0.1)
+    this.lsTitle = title
     title.depthTest = false
     title.horizontalAlignment = HorizontalAlignment.Left
     title.setRenderOrder(RO_HUD + 24)
@@ -419,6 +422,8 @@ export class DreamFx {
       this.cdHalo.so.enabled = !c
       this.cdText.outlineSettings.fill.color = c ? new vec4(0.16, 0.27, 0.6, 0.95) : new vec4(0.33, 0.2, 0.7, 0.9)
     }
+    if (this.cdTitle) this.cdTitle.textFill.color = c ? new vec4(1, 0.95, 0.82, 0.95) : new vec4(0.85, 0.78, 1, 0.95)
+    if (this.lsTitle) this.lsTitle.textFill.color = c ? new vec4(1, 0.95, 0.82, 1) : new vec4(0.82, 0.74, 1, 1)
     if (this.lsBack) this.lsBack.material.mainPass.baseTex = c ? comicListeningTex() : listeningBackTex()
   }
 
@@ -550,6 +555,7 @@ export class DreamFx {
     title.setRenderOrder(RO_HUD + 7)
     title.getSceneObject().getTransform().setLocalPosition(new vec3(0, COUNT_R_OUT + 2.2, 0.12))
     title.text = "Dream photo in"
+    this.cdTitle = title
     const hint = makeText(this.cd, "Hint", 40, new vec4(1, 0.95, 0.88, 1), Rect.create(-17, 17, -2.6, 2.6), 0.12)
     hint.depthTest = false
     hint.setRenderOrder(RO_HUD + 7)

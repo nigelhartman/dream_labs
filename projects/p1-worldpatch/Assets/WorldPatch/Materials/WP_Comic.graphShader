@@ -72,17 +72,26 @@ Nodes:
         Code:
           ClassType1: TEXT
           String: |-
-            	// Comic city look (ligne claire, Brussels): flat vertex colour + hand-drawn white ink lines that boil at 6 fps.
-            	// uv0 encodes edge distance: [0,2) quad box edges, [2,4) all triangle edges, [4,6) fan outer edge,
-            	// [6,8) horizontal edges only (cylinders, domes, lathes), >= 8 no lines.
+            	// Hand-drawn comic city (ligne claire, Brussels murals), live >= 0.5:
+            	//  - light watercolour wash (pigment blotches, paper lightening) over the flat vertex colour
+            	//  - diagonal pencil hatching on faces turned away from the light (normal from screen derivatives)
+            	//  - white ink lines on the face edges with varying pressure, boiling at 6 fps
+            	// uv0 = edge coords: [0,2) quad edges, [2,4) all tri edges, [4,6) fan outer edge, [6,8) horizontal only, >= 8 none.
+            	// live < 0.5 = classic pastel look (colour packed in uv1: x = r * 256 + g, y = b), no ink.
             	input_float liveIn;
             	input_vec4 showIn;
             	output_vec4 result;
+
+            	float h3(vec3 p)
+            	{
+            		return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            	}
 
             	void main()
             	{
             		vec4 vc = system.getSurfaceColor();
             		vec2 uv = system.getSurfaceUVCoord0();
+            		float comic = step(0.5, liveIn);
             		float m = floor(uv.x * 0.5 + 0.0001) * 2.0;
             		float u = uv.x - m;
             		float d = 1.0;
@@ -93,15 +102,33 @@ Nodes:
             		float fw = max(fwidth(d), 0.0001);
             		vec3 wp = system.getSurfacePositionWorldSpace();
             		float tq = floor(system.getTimeElapsed() * 6.0);
+            		// ink: pressure varies along the edge, boils
             		float wob = sin(dot(wp, vec3(0.83, 1.31, 0.67)) + tq * 1.7) * 0.5 + sin(dot(wp, vec3(2.1, 0.7, 1.9)) - tq * 2.3) * 0.5;
-            		float wpx = 0.9 + 0.4 * wob;
+            		float wpx = 1.3 + 0.8 * wob;
             		float line = 1.0 - smoothstep(wpx * fw, (wpx + 1.0) * fw, d);
-            		line *= liveIn * step(m, 7.0) * smoothstep(0.16, 0.06, fw); // tiny faces (far away): no ink, keeps colour
-            		vec3 ink = vec3(1.0, 0.99, 0.96);
+            		line *= comic * step(m, 7.0) * smoothstep(0.3, 0.1, fw);
+            		// face normal from screen derivatives (camera space), turned toward the viewer
+            		vec3 pc = system.getSurfacePositionCameraSpace();
+            		vec3 n = normalize(cross(dFdx(pc), dFdy(pc)));
+            		if (n.z < 0.0) n = -n;
+            		float ndl = dot(n, normalize(vec3(-0.45, 0.7, 0.55)));
+            		// pencil hatching in the shade: diagonal world-space strokes, denser the darker the face
+            		float dark = clamp(0.3 - ndl, 0.0, 1.0) * 1.6;
+            		float hq = dot(wp, vec3(0.62, 0.78, 0.0)) * 3.2 + 0.35 * sin(dot(wp, vec3(0.2, 0.0, 0.3)) + tq);
+            		float hfw = max(fwidth(hq), 0.0001);
+            		float hl = abs(fract(hq) - 0.5);
+            		float hatch = (1.0 - smoothstep(0.03 + dark * 0.1, 0.03 + dark * 0.1 + hfw * 1.2, 0.5 - hl)) * step(0.06, dark) * smoothstep(0.45, 0.15, hfw);
+            		// watercolour wash: soft pigment blotches + paper lightening
+            		vec3 cell = floor(wp * 0.12);
+            		float blot = mix(h3(cell), h3(cell + 1.0), 0.5);
+            		vec3 wash = mix(vc.rgb, vec3(1.0, 0.98, 0.94), 0.04 + 0.08 * blot) * (0.9 + 0.12 * blot) * (0.88 + 0.16 * clamp(ndl + 0.3, 0.0, 1.0));
             		vec2 c1 = system.getSurfaceUVCoord1();
             		float rr = floor(c1.x / 256.0 + 0.002);
             		vec3 classic = vec3(rr, floor(c1.x - rr * 256.0 + 0.5), c1.y) / 255.0;
-            		vec3 col = mix(mix(classic, vc.rgb, step(0.5, liveIn)), ink, line);
+            		vec3 ink = vec3(1.0, 0.99, 0.96);
+            		vec3 col = mix(classic, wash, comic);
+            		col = mix(col, ink, hatch * 0.6 * comic);
+            		col = mix(col, ink, line);
             		result = vec4(col * showIn.rgb, showIn.a);
             	}
         CustomCodeNodeAsset:
@@ -155,14 +182,20 @@ Nodes:
         Code:
           ClassType1: TEXT
           String: |-
-            	// Comic city: plain object -> world transform (all motion is done by the transforms on the CPU)
+            	// Hand-drawn comic city: vertices wobble a little and the wobble is redrawn 6x per second (line boil), so straight
+            	// edges and flat walls read as drawn by hand. Same position -> same offset, so shared corners never crack.
             	input_float liveIn;
             	input_vec4 showIn;
             	output_vec3 outPos;
 
             	void main()
             	{
-            		outPos = (system.getMatrixWorld() * vec4(system.getSurfacePositionObjectSpace(), 1.0)).xyz;
+            		vec3 p = system.getSurfacePositionObjectSpace();
+            		float tq = floor(system.getTimeElapsed() * 6.0);
+            		vec3 o = vec3(sin(p.y * 0.41 + p.z * 0.23 + tq * 1.7), 0.5 * sin(p.x * 0.29 + p.z * 0.37 + tq * 2.3), sin(p.x * 0.33 + p.y * 0.27 + tq * 1.3));
+            		o += 0.5 * vec3(sin(p.z * 1.3 + tq * 3.1), sin(p.x * 1.1 - tq * 2.7), sin(p.y * 1.7 + tq * 2.9));
+            		p += o * 0.3 * step(0.5, liveIn);
+            		outPos = (system.getMatrixWorld() * vec4(p, 1.0)).xyz;
             	}
         CustomCodeNodeAsset:
           ClassType1: REFUID

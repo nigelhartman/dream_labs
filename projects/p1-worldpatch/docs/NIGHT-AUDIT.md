@@ -31,3 +31,18 @@ without errors, not visually confirmed · **PART** = partly · **NO** = not done
 How to see it yourself: open the project in Lens Studio (no server needed on this laptop: `Secrets.ts` is the offline
 placeholder). The Controller's `demoSplat` makes the Preview "dream" a local splat. Click into the Preview: the cursor is
 your fingertip. With `autoTestInEditor` on, the whole flow plays by itself (~60 s on this laptop).
+
+## 12-11 day: comic / hand-drawn pass (branch night-polish on the fork)
+
+| Request | Status | Where |
+|---|---|---|
+| Comic Brussels intro (ligne claire, mural palette, white ink) | DONE+P | `WP_Comic.graphShader`, `WPIntro.ts`; now also hand-drawn: boiling vertex wobble, pencil hatching on shaded faces, watercolour wash |
+| Hand-drawn font | DONE | Pangolin on all texts (`WPSpriteKit.makeText`) |
+| Style debug button (comic vs classic) | DONE+P | `WPStyle.ts`, "Comic/Classic" button under the status card; sign of seed/`gather` carries the style to shaders |
+| Hand-drawn HUD, floor rings, photo frame, voice burst, orb, leaves | DONE+P | `WPDreamFx.applyStyle`, `WP_Portal`, `WP_StageFx`, `WP_Particles`, `WP_Leaves`; titles cream in comic |
+| Leaf swirl for the diorama flight | DONE+P | `Gaussian Splatting.graphShader` flight block |
+| Ending: dream MOVES into the diorama (no copy) | DONE+P | `WPController.saveDream`, `WPSplatPatches.miniature` (fits ~55 cm; demo splat is 7.3 m wide and sparse, a real dream is denser) |
+| Calmer, juicier intro | DONE+P | `WPIntro.ts` (easeOutBack pops, text fade-rise) |
+| Draw calls | intro peaks at 33 | Preview counter in the demo video |
+| Demo video | DONE | `docs/video/worldpatch-comic-run-sound.mp4` (Preview capture, laptop fps, not committed) |
+| Lens size | NOT EXPORTED | Assets 9.9 MB on disk, so very likely < 25 MB; check in Project Settings / on push |

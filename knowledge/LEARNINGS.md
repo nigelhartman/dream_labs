@@ -437,3 +437,18 @@ Template:
 
 ### Splat diorama: scale around the splat's world AABB centre, not a pivot guess (p1-worldpatch, 12-11)
 - Scaling the holder transform shrinks a GaussianSplattingVisual crisply (it scales the Gaussians). But scaling around the reveal pivot put off-centre content outside the narrow SPECS view. `GaussianSplattingVisual` extends `MaterialMeshVisual`: `worldAabbMin()/worldAabbMax()` give the real centre and size.
+
+### Comic / hand-drawn look with ONE shader and no extra draw calls (p1-worldpatch, 12-11)
+- Ink edges without textures: write per-face edge coordinates into a spare UV set (quads 0..1, triangles barycentric) and draw `1 - smoothstep(w*fwidth(d), (w+1)*fwidth(d), d)`. Pixel-constant width; fade the ink with `smoothstep(0.3, 0.1, fwidth)` or tiny far faces turn solid white.
+- "Boil" (redrawn-by-hand feel): quantise time `floor(t*6)` and use it in a small vertex wobble (same position -> same offset, so corners don't crack) and in the ink width.
+- Pencil hatching on shaded faces: face normal from `cross(dFdx(posCam), dFdy(posCam))`, diagonal world-space stripes, density from `0.3 - dot(n, light)`. Too coarse/too many lit faces = looks like candy stripes, not pencil.
+- On an additive display (SPECS) the "ink" must be cream/white, not black.
+- `WP_Comic.graphShader`, `Scripts/WPIntro.ts` (vertex layout pos/normal/uv0 edges/uv1 packed classic colour/color).
+
+### A/B style switch without new shader parameters (p1-worldpatch, 12-11)
+- Pass the style in the SIGN of a value the shader already gets: e.g. `show.w` seed >= 0 = comic, < 0 = classic, and read `abs()` wherever the seed is used. One flag in TS (`WPStyle.comic`) and a debug button; no material duplicates, no extra draw calls.
+- Shader-graph code nodes: indentation differs per file (some use 1 tab, some 2 after the 12 spaces). Match the file or the edit silently fails your find/replace.
+- New materials from the Editor API: `assetManager.createNativeAsset('Material', name, path)` then `mat.addPass(shaderAsset)`, then set blend/depth on the pass.
+
+### [video] Record the Preview even when other windows cover Lens Studio (Windows)
+- ffmpeg `-f gdigrab -i "title=<exact LS window title>"` with `-offset_x/-offset_y/-video_size` for the Preview panel keeps recording the window when another app comes to the front (desktop capture does not). Get the title with PowerShell `Get-Process | ? MainWindowTitle -like '*Lens Studio*'`. Add sound afterwards from the lens audio files, timed with the log timestamps (`adelay`, `amix normalize=0`).

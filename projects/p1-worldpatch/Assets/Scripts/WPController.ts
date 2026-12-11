@@ -752,7 +752,7 @@ export class WPController extends BaseScriptComponent {
     print(TAG + " save: dream -> diorama")
     this.play("gather")
     this.fx.hideCaption()
-    const scale = Math.max(0.06, Math.min(0.2, 42 / (2 * Math.max(60, patch.depthCm)))) // ~42 cm wide diorama
+    const scale = Math.max(0.08, Math.min(0.22, 48 / (2 * Math.max(60, patch.depthCm)))) // ~48 cm wide diorama
     this.patches.miniature(patch, target, scale, 3.2).then(() => {
       this.endStage = 4
       this.play("saved")
