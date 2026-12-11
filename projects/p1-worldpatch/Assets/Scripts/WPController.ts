@@ -48,7 +48,8 @@ const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_int
 // a pause ends it, then a 5 s countdown takes the photo.
 const LIVE_MODE = true
 const DEMO_DREAM_S = 7 // editor demo: how long the waiting photo stays up (play with it)
-const DEMO_SAVE_AFTER_S = 9 // editor demo autotest: save as diorama this long after the dream appears
+const DEMO_SAVE_AFTER_S = 30 // editor demo autotest fallback (the auto diorama at AUTO_DIORAMA_S normally comes first)
+const AUTO_DIORAMA_S = 20 // the miniature copy appears by itself this long after the dream is shown (pinch-hold = sooner)
 // Splat performance benchmark (12-11 night): set true for ONE device run, then back to false.
 const BENCH_MODE = false
 // jobs = server /files/<job>.spz; nosort = GaussianSplattingVisual.skipSorting (files "-far" are pre-sorted back-to-front)
@@ -680,6 +681,7 @@ export class WPController extends BaseScriptComponent {
   private tweakUsed = false
   private saveT = 0
   private saveLost = 0
+  private endT0 = -1 // when the dream was first offered for saving (auto diorama after AUTO_DIORAMA_S)
   private saveLostN = 0
   private saveUi: SkipHold = null
   private savedPatch: Patch = null
@@ -689,6 +691,7 @@ export class WPController extends BaseScriptComponent {
   /** Dream is visible: offer exactly one voice tweak, then saving. */
   private offerEnd(): void {
     if (this.phase !== Phase.Done || this.endStage >= 3) return
+    if (this.endT0 < 0) this.endT0 = getTime()
     if (!this.tweakUsed) {
       this.endStage = 1
       this.play("tweak")
@@ -703,6 +706,10 @@ export class WPController extends BaseScriptComponent {
   /** Pinch and hold (either hand) while a dream is shown: progress ring at the fingers, then save. */
   private checkSaveHold(): void {
     const armed = this.phase === Phase.Done && (this.endStage === 1 || this.endStage === 2) && !this.tutorialOn
+    if (armed && this.endT0 >= 0 && getTime() - this.endT0 > AUTO_DIORAMA_S) {
+      this.saveDream() // no gesture needed: the miniature copy appears by itself
+      return
+    }
     let hand = null
     if (armed) for (const h of this.skipHands) if (h && h.isTracked() && h.isPinching()) hand = h
     const dt = getDeltaTime()
@@ -737,6 +744,7 @@ export class WPController extends BaseScriptComponent {
     const patch = portal ? portal.patch : null
     if (!patch) return
     this.endStage = 3
+    // 12-11: the dream itself hovers over into the miniature diorama in front of you (one splat, no copy = no extra cost)
     portal.patch = null // the portal keeps the design; the diorama is no longer tied to standing inside
     this.savedPatch = patch
     const cam = this.camTr
@@ -745,10 +753,10 @@ export class WPController extends BaseScriptComponent {
     this.play("gather")
     this.fx.hideCaption()
     const scale = Math.max(0.06, Math.min(0.2, 42 / (2 * Math.max(60, patch.depthCm)))) // ~42 cm wide diorama
-    this.patches.miniature(patch, target, scale, 2.4).then(() => {
+    this.patches.miniature(patch, target, scale, 3.2).then(() => {
       this.endStage = 4
       this.play("saved")
-      this.fx.caption(this.camTr, "\u2728 Dream saved \u2728\nShare it with your circle. Say \u201cI dream of \u2026\u201d to dream again.", 9)
+      this.fx.caption(this.camTr, "\u2728 Dream saved \u2728\nSay \u201cI dream of \u2026\u201d to make a new one", 9)
     })
   }
 
@@ -954,6 +962,7 @@ export class WPController extends BaseScriptComponent {
 
   private clearAll(): void {
     this.endStage = 0
+    this.endT0 = -1
     this.tweakUsed = false
     this.savedPatch = null // patches.clearAll below removes it
     const n = this.patches.clearAll()
@@ -1199,6 +1208,7 @@ export class WPController extends BaseScriptComponent {
       this.tweakUsed = false
     }
     this.endStage = 0
+    this.endT0 = -1
     if (this.savedPatch) {
       this.patches.removePatch(this.savedPatch)
       this.savedPatch = null

@@ -62,7 +62,7 @@ interface Mini {
   drop: number // pedestal sits this far below the diorama centre
 }
 
-const FX_REVEAL_S = 2.4 // GPU wavefront: near splats first, the far room last
+const FX_REVEAL_S = 4.0 // GPU reveal: slow square front from the middle of the dream out to its edges
 const HAND_ON_S = 0.25 // fingertip influence fades in/out (tracking flicker never pops the splats)
 
 const FADE_IN_S = 0.45 // instant (tile-assembled) dreams fade in under the shrinking tiles
@@ -196,7 +196,14 @@ export class WPSplatPatches extends BaseScriptComponent {
       patch.appliedVis = -1
       patch.fadeIn = 1 // 12-11 polish: short fade-in while the tiles shrink away (no one-frame pop)
       this.setOpacity(patch, 0)
-      this.startReveal(patch, pose.position) // night polish: GPU wavefront from the viewer outward
+      this.startReveal(patch, burst.so.getTransform().getWorldPosition()) // square front from the middle of the dream wall out
+    }
+    if (!instant && slideFrom === 0) {
+      // 12-11: no seed bloom; the wall appears SuperSplat-style (square front from its middle, see startReveal)
+      pivot.getTransform().setLocalScale(vec3.one())
+      patch.settled = true
+      patch.appliedVis = -1
+      this.startReveal(patch, burst.so.getTransform().getWorldPosition())
     }
     if (slideFrom !== 0) {
       // swipe: full size right away, slides in sideways while fading in (no bloom, no burst)
@@ -213,8 +220,60 @@ export class WPSplatPatches extends BaseScriptComponent {
     return patch
   }
 
+  /**
+   * A second splat of the same dream, exactly on top of the original (same world pose). Used for the saved diorama:
+   * the copy lifts off and flies into the miniature while the life-size dream stays put on its real-world spot.
+   */
+  copyPatch(p: Patch): Patch {
+    const src = p.splatObj.getComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
+    const holder = global.scene.createSceneObject("PatchCopy" + ++this.counter)
+    holder.setParent(this.sceneObject)
+    const ht = holder.getTransform()
+    const sh = p.holder.getTransform()
+    ht.setWorldPosition(sh.getWorldPosition())
+    ht.setWorldRotation(sh.getWorldRotation())
+    ht.setWorldScale(sh.getWorldScale())
+    const pivot = global.scene.createSceneObject("Bloom")
+    pivot.setParent(holder)
+    const pt = pivot.getTransform()
+    const spt = p.pivot.getTransform()
+    pt.setLocalPosition(spt.getLocalPosition())
+    pt.setLocalScale(spt.getLocalScale())
+    const splatObj = global.scene.createSceneObject("Splat")
+    splatObj.setParent(pivot)
+    const st = splatObj.getTransform()
+    const sst = p.splatObj.getTransform()
+    st.setLocalPosition(sst.getLocalPosition())
+    st.setLocalRotation(sst.getLocalRotation())
+    st.setLocalScale(sst.getLocalScale())
+    const vis = splatObj.createComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
+    const mat = SPLAT_MAT.clone()
+    vis.mainMaterial = mat
+    vis.asset = src.asset
+    const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
+    burst.so.enabled = false
+    const c: Patch = {
+      holder, pivot, splatObj, mat, vis: 1, appliedVis: -1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm: p.depthCm, settled: true, slide: 0, fadeIn: 0,
+      fxT0: -1, fxOrigin: p.fxOrigin, gatherT0: -1, gatherS: 1, gatherDone: null, mini: null
+    }
+    this.setFx(c, "reveal", 1)
+    this.setFx(c, "gather", 0)
+    this.patches.push(c)
+    return c
+  }
+
   /** GPU materialise: splats rise into place behind a glowing wavefront that grows from `origin`. */
   startReveal(p: Patch, origin: vec3): void {
+    try {
+      // middle of the dream = centre of the splat's real bounds (when the renderer already knows them)
+      const gv = p.splatObj.getComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
+      const mn = gv.worldAabbMin()
+      const mx = gv.worldAabbMax()
+      const sz = mx.sub(mn).length
+      if (sz > 1 && sz < 5000) origin = mn.add(mx).uniformScale(0.5)
+    } catch (e) {
+      // keep the given origin
+    }
     p.fxT0 = getTime()
     p.fxOrigin = origin
     this.setFx(p, "revealOrigin", origin)
@@ -303,7 +362,7 @@ export class WPSplatPatches extends BaseScriptComponent {
     c.x = m.c0.x + (m.target.x - m.c0.x) * e
     c.y = m.c0.y + (m.target.y - m.c0.y) * e + Math.sin(Math.PI * e) * 25
     c.z = m.c0.z + (m.target.z - m.c0.z) * e
-    const yaw = e * 0.6 + Math.max(0, now - m.t0 - m.secs) * 0.35 // keeps turning slowly once it is a diorama
+    const yaw = Math.max(0, now - m.t0 - m.secs) * 0.35 // no turn while it hovers over; turns slowly once it is a diorama
     const R = quat.angleAxis(yaw, UP)
     const off = R.multiplyVec3(m.h0.sub(m.c0)).uniformScale(s)
     const ht = p.holder.getTransform()
