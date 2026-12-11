@@ -610,7 +610,7 @@ export class DreamFx {
     // 12-11 Nigel: no halo around the waiting photo (cleaner). buildGlow() kept for reference.
     this.touchN = 0
     for (let d = 0; d < MAX_DROPS; d++) this.dropT[d] = -999
-    for (let gi = 0; gi < GHOSTS.length; gi++) {
+    for (let gi = 0; gi < 0; gi++) { // 12-11 Nigel: no purple blur copies behind the photo
       const g = GHOSTS[gi]
       const gc = gi % 2 === 0 ? DREAM_VIOLET : DREAM_PINK
       const so = global.scene.createSceneObject("Ghost")
@@ -645,7 +645,7 @@ export class DreamFx {
     if (!this.mat) return
     // subtle tint (was full strength: everything looked pink); gone ~1.2 s after the dreamed image arrives
     const fade = this.dreamTexT < 0 ? 1 : Math.max(0, 1 - (getTime() - this.dreamTexT) / 1.2)
-    k *= 0.5 * fade
+    k = 0 * fade // 12-11 Nigel: no purple wash on the waiting photo at all
     const r = DREAM_VIOLET[0] + (DREAM_PINK[0] - DREAM_VIOLET[0]) * hue
     const g = DREAM_VIOLET[1] + (DREAM_PINK[1] - DREAM_VIOLET[1]) * hue
     const b = DREAM_VIOLET[2] + (DREAM_PINK[2] - DREAM_VIOLET[2]) * hue

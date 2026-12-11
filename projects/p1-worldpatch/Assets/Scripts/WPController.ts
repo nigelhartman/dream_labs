@@ -227,6 +227,14 @@ export class WPController extends BaseScriptComponent {
     this.fx = new DreamFx(this.sceneObject)
     if (this.camTex) this.fx.setCameraTexture(this.camTex)
     this.portals = new Portals(this.sceneObject)
+    // from "I dream ..." until the new dream lands: older splats fade, only the target portal's outline shows
+    this.portals.dreamFocus = () =>
+      this.phase === Phase.Listening
+        ? this.portals.inside(this.camTr.getWorldPosition())
+        : this.phase === Phase.WaitingCapture || this.phase === Phase.Uploading || this.phase === Phase.Loading
+          ? this.flowPortal
+          : false
+    this.portals.hideAllSplats = () => this.phase === Phase.Listening
     this.portals.applyVis = (p) => {
       if (p.patch) this.patches.setVisibility(p.patch, p.vis)
     }

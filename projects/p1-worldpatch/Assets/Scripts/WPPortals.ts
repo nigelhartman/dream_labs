@@ -96,6 +96,9 @@ export class Portal {
     this.arcs1 = new Sprite(root, "PortalArcs1", TEX_ARCS1, size, new vec4(0.78, 0.68, 1, 0.6), 0.2)
     this.arcs2 = new Sprite(root, "PortalArcs2", TEX_ARCS2, size, new vec4(1, 0.62, 0.88, 0.5), 0.3)
     for (const sp of [this.glow, this.floor, this.ring, this.arcs1, this.arcs2]) sp.visual.setRenderOrder(ro++)
+    // 12-11 Nigel: the jagged arc rings read as thunder -> off (ring + glow + sparkles stay)
+    this.arcs1.so.enabled = false
+    this.arcs2.so.enabled = false
     for (let i = 0; i < CRACKLES; i++) {
       const c = new Sprite(root, "Crackle" + i, TEX_CRACKLE, 1, new vec4(1, 0.9, 1, 0), 0.5 + i * 0.05)
       c.visual.setRenderOrder(ro++)
@@ -290,6 +293,11 @@ export class Portals {
   /** Editor autotest only: pretend the viewer walked this far sideways (cm). */
   debugWalkCm = 0
 
+  /** While a new dream is being made: returns the portal it goes into (or null); false = normal. */
+  dreamFocus: () => Portal | null | false = null
+  /** true right after "I dream ...": even the focus portal's old splat fades (the new one replaces it). */
+  hideAllSplats: () => boolean = null
+
   update(cam: Transform): void {
     const now = getTime()
     const dt = getDeltaTime()
@@ -297,14 +305,29 @@ export class Portals {
     if (this.debugWalkCm !== 0) camPos = camPos.add(new vec3(this.debugWalkCm, 0, 0))
     const here = this.inside(camPos)
     const camRot = cam.getWorldRotation()
+    const focus = this.dreamFocus ? this.dreamFocus() : false
+    // the active portal = the one you stand in, else the one whose dream is still clearly visible (fading out)
+    let active: Portal = here
+    if (!active) {
+      let bv = 0.12
+      for (const p of this.list) {
+        if (p.vis > bv) {
+          bv = p.vis
+          active = p
+        }
+      }
+    }
+    if (focus !== false) active = focus // dreaming: only the portal being dreamed into
+    const dreaming = focus !== false
     for (const p of this.list) {
       const d = this.horiz(camPos, p.center)
       // target: 1 well inside, fades from REACT_R (just inside the rim) to REACT_R + FADE_CM; smoothed ~0.25 s
-      const target = Math.max(0, Math.min(1, 1 - (d - REACT_R) / FADE_CM))
-      p.vis += (target - p.vis) * Math.min(1, dt * 4)
+      let target = Math.max(0, Math.min(1, 1 - (d - REACT_R) / FADE_CM))
+      if (dreaming && (p !== focus || (this.hideAllSplats && this.hideAllSplats()))) target = 0 // a new dream is coming: older splats get out of the way
+      p.vis += (target - p.vis) * Math.min(1, dt * (dreaming ? 6 : 4))
       if (this.applyVis) this.applyVis(p)
-      // standing in a portal: only its own outline shows; step out and all come back
-      const show = !here || p === here
+      // inside (or near) a portal: only its own outline shows; step away and all come back
+      const show = (!active && !dreaming) || p === active
       if (p.root.enabled !== show) p.root.enabled = show
       if (show) p.animate(now, dt, p === here, camRot)
     }
