@@ -677,21 +677,44 @@ def splat_importance(d, idx, intr):
         return None
 
 
-def budget_select(d, idx, intr, budget_ms, max_splats=0):
+BOOST_K = 2.2  # opacity boost a' = 1 - (1 - a)^k after selection: closes see-through holes
+
+
+def budget_select(d, idx, intr, budget_ms, max_splats=0, pixel_mask=None):
     """Most image contribution per device millisecond first, until the predicted frame time hits budget_ms.
+    Cost uses the FINAL opacity (after boost and soft-edge mask weight), so the prediction matches the file.
+    Without the importance sidecar a proxy (final alpha x footprint) runs the same greedy loop.
     Returns (selected idx, stats) or (None, reason)."""
+    budget_ms = max(float(budget_ms), COST_BASE_MS + 8.0)
+    a = 1 / (1 + np.exp(-d["opacity"][idx].astype(np.float64)))
+    a_fin = 1 - (1 - a) ** BOOST_K
+    wt = None
+    if pixel_mask is not None and pixel_mask.dtype != bool:
+        wt = np.clip(mask_weight(d["xyz"][idx], pixel_mask, intr), 0.0, 1.0).astype(np.float64)
+        a_fin = a_fin * np.clip(wt, 0.02, 1.0)
+    a_fin = np.clip(a_fin, 1e-4, 0.999)
+    c = splat_cost_ms(d["xyz"][idx], d["scale"][idx], np.log(a_fin / (1 - a_fin)), intr)
     imp = splat_importance(d, idx, intr)
-    if imp is None:
-        return None, "no importance"
-    c = splat_cost_ms(d["xyz"][idx], d["scale"][idx], d["opacity"][idx], intr)
+    proxy = imp is None
+    if proxy:
+        area = (c - COST_SPLAT_MS) / COST_OD_MS * intr["width"] * intr["height"]
+        imp = a_fin * np.sqrt(np.minimum(area, 400.0))  # sqrt: offline PSNR 23.0 vs 16.7 linear (garden, 65 ms)
+    else:
+        imp = imp.astype(np.float64)
+    if wt is not None:
+        imp = imp * wt
+        imp[wt < 0.05] = 0  # faint soft-edge splats: full cost, almost no picture
     order = np.argsort(-(imp / c))
     order = order[imp[order] > 0]  # never seen from any viewpoint: drop
+    if not len(order):
+        return None, "nothing visible"
     cum = COST_BASE_MS + np.cumsum(c[order])
     n = int(np.searchsorted(cum, budget_ms))
     if max_splats:
         n = min(n, max_splats)
+    n = max(n, 1)
     sel = np.sort(idx[order[:n]])
-    return sel, {"budget_ms": budget_ms, "pred_ms": round(float(cum[n - 1]) if n else COST_BASE_MS, 1)}
+    return sel, {"budget_ms": budget_ms, "pred_ms": round(float(cum[n - 1]), 1), "importance": "proxy" if proxy else "gsplat"}
 
 
 def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale_m=1e-4, max_scale_m=0.5,
@@ -719,12 +742,12 @@ def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale
     if perf_budget_ms and perf_budget_ms > 0 and intr is not None and len(idx):
         # 12-11 night: cost-aware selection (replaces grid thinning + growth, which exploded overdraw to 130-200x)
         t_b = time.time()
-        sel, info = budget_select(d, idx, intr, float(perf_budget_ms), max_splats)
+        sel, info = budget_select(d, idx, intr, float(perf_budget_ms), max_splats, pixel_mask)
         if sel is not None and len(sel):
             idx = sel
             budget_done = True
             d = dict(d)
-            a_sel = np.clip(1 - (1 - 1 / (1 + np.exp(-d["opacity"][idx].astype(np.float64)))) ** 2.2, 1e-4, 0.999)
+            a_sel = np.clip(1 - (1 - 1 / (1 + np.exp(-d["opacity"][idx].astype(np.float64)))) ** BOOST_K, 1e-4, 0.999)
             d["opacity"] = d["opacity"].copy()
             d["opacity"][idx] = np.log(a_sel / (1 - a_sel)).astype(np.float32)  # opacity boost: closes see-through holes
             stats.update(info)
