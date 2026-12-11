@@ -1,0 +1,65 @@
+DREAM LABS - NIGHT POLISH PLAN  (Fri 11 Dec, branch night-polish on stefanomax/dream_labs)
+==========================================================================================
+Target: SPECS, hackathon "Ceci n'est pas une Lens". Judged on: built for Specs (hands-free, spatial,
+real room), execution (stable on device), creativity, experience. Also aiming at the Hands-On prize.
+Budget: ~2 h (+1 h buffer) on a Latitude 5410 (i5, no dGPU): nothing heavy generated locally.
+Perf goal: >43 fps on device, p95 frame <20 ms, no frame >40 ms. Lens size: <20 MB (max 24.5 MB).
+
+FLOW (follows the Figma "Dream Environment App" mockup steps, adapted to glasses)
+------------------------------------------------------------------------------------------
+0  INTRO      Voice orb floats in front of you, glows/moves with the narrator voice, soft angelic hum.
+              Voice is now 3 sentences, one call to action (was 40 s, now ~15 s):
+              "Welcome to Dream Labs. Here, you can remix the reality around you. ... Say: I dream of,
+              and tell me how you would change this place."  (cut from the existing ElevenLabs take)
+              Exact wording you asked for, for a re-record (MaryAnn or ElevenLabs), is in
+              docs/VOICE-SCRIPT.txt: "Welcome. Here you can imagine worlds by dreaming.
+              What are you dreaming of? Tell me by starting with: I dream of..."
+1  IMAGINE    Listening panel ("I dream of ...") - existing, live transcript.
+2  CAPTURED   Transcript confirmed, countdown - existing.
+3  CAPTURE    Photo taken - existing shutter + flash.
+4  DREAMING   Photo floats, ripples when you touch it (existing). PLUS: comic-ink doodle
+              "visitors" (hand-drawn style, 8 fps boil like Despelote) float around it; poke them.
+4.5 FLIGHT    Photo tiles fly to their depth and become the splat - existing, kept.
+5  DREAM HERE Splat MATERIALISES: glowing wavefront grows from the photo spot, splats rise into
+              place (GPU, per splat). Splat stays alive (tiny breathing drift). Your fingertips
+              push splats aside and make them glow (Hands-On).
+5b TWEAK      One voice tweak: "Want to change one thing? Say it now." -> re-dreams once.
+6  SAVE       "Pinch to save your dream": the whole splat spirals into the voice orb, chime +
+              choir bloom, "Dream saved. Share it with your circle." Completion feedback.
+   AMBIENCE   Background bed picked from the prompt: nature / city / busy bar.
+
+BUILD ORDER (priority first, each step: recompile, preview check, save, commit)
+------------------------------------------------------------------------------------------
+[1] GPU splat shader (WorldPatch/Materials/Gaussian Splatting.graphShader): reveal, breathe,
+    touch, gather. Params: reveal, revealOrigin, hand0, hand1, orbPos, gather. Defaults = no-op.
+[2] Drive it from WPSplatPatches/WPController: reveal on show, fingertips each frame, gather on save.
+[3] Voice orb (WPVoiceOrb.ts): one procedural shader quad + GPU particles, envelope-driven
+    (Scripts/WPVoiceEnvelope.ts, 30 Hz, precomputed - no runtime audio analysis).
+[4] Portal: replace ~21 CPU-animated sprites per circle with 1 procedural shader quad
+    (ink ring with hand-drawn boil + soft glow + swirl) + 1 GPU particle mesh for sparks.
+[5] Tweak-once + save/share flow + completion feedback; ambience picker.
+[6] Doodle visitors while waiting (if time).
+[7] Test: Preview autotest run, LEAF scenario for the flow, frame-time check; device checklist.
+[8] Docs + push.
+
+PERF RULES USED
+------------------------------------------------------------------------------------------
+- Animation in shaders (time uniform), not per-frame CPU transforms. One draw call per effect.
+- Particles = one static mesh, all motion in the vertex shader (zero CPU per frame).
+- Splat FX = a few ALU ops per splat; never two dreams visible at once (existing rule).
+- No per-frame allocations; uniforms written only while an effect is active.
+
+AUDIO (done, tools/gen_audio.py, CPU synth, ~30 s)
+------------------------------------------------------------------------------------------
+orb_hum.wav (angelic choir loop), amb_nature / amb_city / amb_bar.wav (22 kHz loops),
+dream_gather.wav, dream_saved.wav, tweak_open.wav, new Intro/intro_voice.wav.
+
+SUGGESTION
+------------------------------------------------------------------------------------------
+Replace the synthetic voice with MaryAnn's real voice: a human narrator makes the intro warmer
+and more memorable. Script + timing notes: docs/VOICE-SCRIPT.txt. After recording, drop the
+wav in tools/audio_src/ and re-run tools/gen_audio.py (it rebuilds the orb envelope).
+
+STATUS LOG (updated as steps land)
+------------------------------------------------------------------------------------------
+- plan pushed

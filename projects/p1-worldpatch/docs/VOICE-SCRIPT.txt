@@ -1,0 +1,19 @@
+INTRO VOICE SCRIPT (for MaryAnn, or ElevenLabs re-generation)
+================================================================
+Tone: warm, calm, a little magical. Smile while speaking. ~12-15 seconds in total.
+
+1. "Welcome. Here, you can imagine worlds by dreaming."
+   (pause ~3-4 s here: the little diorama shows someone dreaming a flower park)
+2. "What are you dreaming of?"
+3. "Tell me, by starting with: I dream of..."
+
+Recording tips: quiet room, phone 20 cm away, 3 takes, WAV 44.1 kHz mono.
+Leave 1 s of silence at the start and end.
+
+To use it: save as tools/audio_src/intro_voice_long.wav, then in tools/gen_audio.py set the
+two cut points (segA = sentence 1, segB = sentences 2+3) and run:  py tools/gen_audio.py
+That rebuilds Assets/Intro/intro_voice.wav and the orb envelope (Scripts/WPVoiceEnvelope.ts).
+Then update B_SAY / B_END in Scripts/WPIntro.ts to the printed beat times.
+
+Why a real voice: judges score "experience: memorable to wear". A human narrator (a team
+member!) gives the orb a personality that a stock TTS voice can't.
