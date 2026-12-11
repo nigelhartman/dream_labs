@@ -410,3 +410,8 @@ Template:
 - **Cause of our 3-9 fps:** the server's grid thinning *grew* the kept splats to close gaps -> overdraw 130-200x. Fewer splats were slower than more.
 - **Fix:** `/patch perf_budget_ms=65`: gsplat blend weight per splat from 5 viewpoints, pick best weight per device-ms until the budget, then opacity boost a' = 1-(1-a)^2.2 (fills see-through holes for free). Offline at 65 ms: PSNR 27-29 dB vs full set, 1-2.6 % holes; old method ~285-420 ms predicted. Verify with bench v3 (`BENCH_MODE`).
 - 1M splats at interactive rates is impossible with the built-in renderer (79 ms per million splats alone). NDK can't help rendering (CPU modules only).
+
+### OpenRouter per-KEY limit blocks image edits before the account is empty (p1-worldpatch, 12-11 03:00)
+- **Symptom:** every Gemini image edit returns `402 This request requires at least $1.00 in balance for image or video output`, although the account still has ~$14 credit.
+- **Cause:** the API key has its own spending limit ($5). `limit_remaining` was $0.80, and image output needs >= $1.00 remaining *on the key*.
+- **Fix:** OpenRouter > Keys > edit the key's limit (or remove it). Check with `GET https://openrouter.ai/api/v1/key` (`limit_remaining`). The server's local Qwen fallback is not loaded (`edit_loaded: false`), so without this every dream fails.

@@ -1482,10 +1482,20 @@ export class DreamIntro {
           extrudeZ(g, outline, z - d, z, type === 4 ? 28 : col, cxh, cy)
           if (type === 1 && rnd() < 0.5) tip(g, cxh, h + w * 0.6, z - 0.05, 0.6, 0.12, 27)
         }
-        // window rows (dark) on a third of the houses
-        if (rnd() < 0.35) {
-          const rows = Math.max(1, Math.floor(h / 1.6))
-          for (let r = 0; r < rows; r++) darkQuad(g, cxh - w * 0.25, 0.7 + r * 1.5, cxh + w * 0.25, 1.1 + r * 1.5, z + 0.04, rnd() < 0.3 ? 30 : 31)
+        // windows on every house (12-11 polish): small panes per floor, some warm-lit; a door at street level
+        {
+          const rows = Math.max(1, Math.floor((h - 0.9) / 1.25))
+          const cols = w > 2.3 ? 2 : 1
+          const pw = Math.min(0.42, w * 0.2)
+          for (let r = 0; r < rows; r++) {
+            const y0 = 1.25 + r * 1.25
+            if (y0 + 0.55 > h - 0.2) break
+            for (let c = 0; c < cols; c++) {
+              const wx = cols === 1 ? cxh : cxh + (c === 0 ? -1 : 1) * w * 0.22
+              darkQuad(g, wx - pw * 0.5, y0, wx + pw * 0.5, y0 + 0.55, z + 0.04, rnd() < 0.25 ? 30 : 31)
+            }
+          }
+          if (type !== 4) darkQuad(g, cxh - 0.28, 0.02, cxh + 0.28, 0.85, z + 0.04, 31)
         }
         houses++
         run++
@@ -1511,6 +1521,27 @@ export class DreamIntro {
           extrudeZ(g, outline, z - d, z, col, cxh, cy)
           houses++
         }
+      }
+    }
+
+    // street trees on the open cream ground in front (12-11 polish): lollipop + cone mix, mint/lavender
+    {
+      const g = geos[2]
+      let placed = 0
+      for (let k = 0; k < 140 && placed < 18; k++) {
+        const tx = (rnd() * 2 - 1) * IRX * 0.92
+        const tz = 1 + rnd() * (IRZ * 0.9 - 1)
+        const e = (tx / (IRX * 0.88)) * (tx / (IRX * 0.88)) + (tz / (IRZ * 0.88)) * (tz / (IRZ * 0.88))
+        if (e > 1) continue
+        if (Math.abs(tx - PX) < 18.5 && Math.abs(tz - PZ) < 12.5) continue // plaza + flower park
+        if (Math.abs(tx - OX) < 8.5 && Math.abs(tz - OZ) < 8.5) continue // someone else's circle
+        if (!laneFree(tz - 1.2, tz + 1.2)) continue
+        if (tz < 6.5 && Math.abs(tx) > 12) continue // side quarters (houses)
+        if (!clear(tx - 0.9, tx + 0.9, tz - 0.9, tz + 0.9)) continue
+        g.cyl(tx, 0, tz, 0.22, 0.16, 1.4, 5, 14)
+        if (rnd() < 0.5) g.sphere(tx, 2.2, tz, 1.05, rnd() < 0.5 ? 12 : 4, 3, 7)
+        else g.cyl(tx, 1.1, tz, 1.0, 0, 2.6, 7, 13)
+        placed++
       }
     }
 
@@ -1875,6 +1906,19 @@ export class DreamIntro {
     fountain.cyl(0, 2.2, 0, 0.5, 0.4, 2.2, 6, 18)
     fountain.sphere(0, 4.6, 0, 0.9, 17, 3, 6)
     addGrow("Fountain", fountain, PX + 6.8, PZ - 4.5, 0.95)
+    // benches facing the path circle + two lanterns with warm glow heads (12-11 polish)
+    const bench = new Geo()
+    bench.box(-1.5, 1.7, -0.45, 1.5, 1.95, 0.45, 14) // seat
+    bench.box(-1.5, 1.95, 0.3, 1.5, 3.0, 0.45, 14) // back rest
+    for (const lx of [-1.25, 1.25]) bench.box(lx - 0.12, 0.9, -0.35, lx + 0.12, 1.7, 0.35, 18) // legs
+    addGrow("Bench1", bench, PX - 5.2, PZ - 3.2, 0.6)
+    addGrow("Bench2", bench, PX + 3.4, PZ + 6.5, 0.9)
+    const lantern = new Geo()
+    lantern.cyl(0, 0.9, 0, 0.22, 0.16, 6.2, 6, 18)
+    lantern.cyl(0, 7.0, 0, 0.45, 0.45, 0.25, 6, 18)
+    lantern.sphere(0, 7.75, 0, 0.75, 30, 3, 6)
+    addGrow("Lantern1", lantern, PX - 3.3, PZ - 6.2, 0.7)
+    addGrow("Lantern2", lantern, PX + 3.6, PZ - 6.4, 0.8)
 
     // --- swipe demo designs 1 + 2 (same spot, same size as the flower park; one merged mesh each)
     const pine = (g: Geo, x: number, z: number, k: number): void => {
