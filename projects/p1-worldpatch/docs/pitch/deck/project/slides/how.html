@@ -1,0 +1,21 @@
+<section id="how" class="deep" data-transition="fade">
+<p class="eyebrow in" style="--i:0">Why only on SPECS</p>
+<h2 class="in" style="--i:1">One sentence in, a life-size world out.</h2>
+<div class="pipe in" style="--i:2">
+<div class="node"><p class="k">Voice</p><p>Live wake phrase “I dream of…” (Parakeet), re-decoded by Whisper</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="node"><p class="k">Photo</p><p>SPECS camera captures the spot plus your head pose</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="node"><p class="k">Edit</p><p>Gemini 2.5 Flash Image changes only what you asked</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="node"><p class="k">3D</p><p>Apple SHARP: one image to a Gaussian splat, ~300k splats</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="node"><p class="k">Portal</p><p>Streamed back, anchored at the capture pose, ~2 m floor circle</p></div>
+</div>
+<div class="why">
+<div class="in" style="--i:3"><h3>Your eyes are the camera</h3><p>The dream is built from exactly what you see, then put back exactly there.</p></div>
+<div class="in" style="--i:4"><h3>Hands free, zero UI</h3><p>Voice to create, fingers to touch, a pinch to swipe. Nothing to hold.</p></div>
+<div class="in" style="--i:5"><h3>Your body navigates</h3><p>Walking in and out of circles is the whole interface. A phone can’t do that.</p></div>
+</div>
+<aside>How it works, 35 seconds. Read the pipeline in one breath: “Voice, photo, Gemini edit, single-image 3D, anchored portal.” Then the details for technical judges: live wake-phrase recognition with Parakeet on our server, re-decoded with Whisper for accuracy; the SPECS camera captures the spot together with the head pose; Gemini 2.5 Flash Image edits only what was asked and keeps everything else; Apple’s SHARP model turns that single edited image into a Gaussian splat of about 300 thousand splats; the server prunes it to a splat budget we benchmarked on the device; the lens streams it in and anchors it at the capture pose. Built in Lens Studio 5.25 TypeScript. Then the ‘why glasses’ point: on a phone this is a picture in a rectangle. On SPECS it is a place you walk into, made from what your own eyes saw. Be honest if asked: about 20 seconds per dream, it needs a GPU server, and single-image 3D looks best from roughly where the photo was taken.</aside>
+</section>
