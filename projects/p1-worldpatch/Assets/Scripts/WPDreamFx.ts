@@ -1504,7 +1504,7 @@ function comicVignetteTex(): Texture {
       const cy = ((y / S) * g) % 1 - 0.5
       const rad = 0.46 * smoothstep(0.6, 0.97, r)
       const dot = (1 - smoothstep(rad - 0.06, rad, Math.sqrt(cx * cx + cy * cy))) * (r < 1 ? 1 : 0)
-      const ring = 1 - smoothstep(0.012, 0.03, Math.abs(r - 0.95 - 0.012 * Math.sin(ang * 5 + 0.8) - 0.006 * Math.sin(ang * 13)))
+      const ring = 1 - smoothstep(0.003, 0.009, Math.abs(r - 0.95 - 0.012 * Math.sin(ang * 5 + 0.8) - 0.006 * Math.sin(ang * 13)))
       const h = 0.5 + 0.5 * Math.sin(ang)
       for (let c = 0; c < 3; c++) {
         const tint = C_MBLUE[c] + (C_MYELLOW[c] - C_MBLUE[c]) * h
@@ -1555,20 +1555,20 @@ let _cFrame: Texture = null
 /** Waiting photo frame: sketchy white double outline (thick-thin, overshooting corners) + little doodle stars. */
 function comicFrameTex(): Texture {
   if (!_cFrame) {
-    const W = 320
-    const H = 256
-    const M = 10 // margin
+    const W = 640 // high-res so the pencil lines stay thin on a big photo
+    const H = 512
+    const M = 20 // margin
     const STARS = [[0.06, 0.08], [0.95, 0.9], [0.9, 0.07]]
     _cFrame = makeRGBATexture(W, H, (x, y, o) => {
       const u = x / W
       const v = y / H
       let ink = 0
       for (let pass = 0; pass < 2; pass++) {
-        const inset = M + pass * 7
-        const wob = (pass === 0 ? 1.6 : 1.2) * Math.sin((u + v) * TAU * (3 + pass) + pass * 2.1) + 0.7 * Math.sin((u - v) * TAU * 7 + pass)
-        const th = pass === 0 ? 2.2 + 1.2 * Math.pow(Math.sin(u * TAU * 2 + v * 5), 2) : 1.1
+        const inset = M + pass * 14
+        const wob = 2 * ((pass === 0 ? 1.6 : 1.2) * Math.sin((u + v) * TAU * (3 + pass) + pass * 2.1) + 0.7 * Math.sin((u - v) * TAU * 7 + pass))
+        const th = pass === 0 ? 0.9 + 0.6 * Math.pow(Math.sin(u * TAU * 2 + v * 5), 2) : 0.5 // thin pencil
         // four edges, each a little longer than the box (pencil overshoot at the corners)
-        const over = 6 + pass * 3
+        const over = 12 + pass * 6
         const dl = Math.abs(x - inset - wob)
         const dr = Math.abs(x - (W - inset) - wob)
         const dt = Math.abs(y - inset - wob)
@@ -1576,7 +1576,7 @@ function comicFrameTex(): Texture {
         const inY = y > inset - over && y < H - inset + over ? 1 : 0
         const inX = x > inset - over && x < W - inset + over ? 1 : 0
         const e = Math.min(inY ? Math.min(dl, dr) : 99, inX ? Math.min(dt, db) : 99)
-        let l = 1 - smoothstep(th * 0.5, th + 0.8, e)
+        let l = 1 - smoothstep(th * 0.5, th + 0.6, e)
         if (pass === 1) l *= Math.sin((u * 3 + v * 2) * TAU * 3) > -0.4 ? 0.7 : 0
         ink = Math.max(ink, l)
       }
@@ -1585,8 +1585,8 @@ function comicFrameTex(): Texture {
         const dy = (v - st[1]) * H
         const r = Math.sqrt(dx * dx + dy * dy)
         const a = Math.atan2(dy, dx)
-        const star = 6 + 4 * Math.cos(a * 4)
-        ink = Math.max(ink, 1 - smoothstep(0.8, 2.2, Math.abs(r - star * 0.9)))
+        const star = 12 + 8 * Math.cos(a * 4)
+        ink = Math.max(ink, 1 - smoothstep(0.4, 1.2, Math.abs(r - star * 0.9)))
       }
       o[0] = 1
       o[1] = 0.98

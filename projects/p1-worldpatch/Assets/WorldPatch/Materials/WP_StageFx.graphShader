@@ -143,7 +143,8 @@ Nodes:
             		float L = 0.2 + 0.06 * (1.0 - e);
             		vec2 q = abs(p);
             		float d = min(seg(q, vec2(c, c), vec2(c - L, c)), seg(q, vec2(c, c), vec2(c, c - L)));
-            		float br = smoothstep(0.045, 0.02, d);
+            		float bfw = max(fwidth(d), 0.0005);
+            		float br = 1.0 - smoothstep(bfw * 1.2, bfw * 2.4, d); // thin pencil brackets, ~2 px at any size
             		float bglow = exp(-d * 12.0) * 0.35 * gk;
             		col += lime * (br * (0.75 - 0.4 * cm) + bglow) + vec3(1.0) * br * (0.35 + 0.5 * cm);
             		float dc = min(seg(p, vec2(-0.07, 0.0), vec2(0.07, 0.0)), seg(p, vec2(0.0, -0.07), vec2(0.0, 0.07)));
