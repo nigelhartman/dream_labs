@@ -1005,7 +1005,7 @@ export class DreamIntro {
     }
     const na = r2 * (0.75 + 0.25 * this.otherVis)
     this.setTextAlpha(this.nameText, na)
-    this.nameBg.so.enabled = na > 0.003
+    this.nameBg.so.enabled = false
     if (this.nameBg.so.enabled) this.nameBg.setAlpha(na * 0.75)
     // sparkles around the other ring while someone is inside
     if (this.otherVis > 0.5 && t < B_TURN && this.skipT0 < 0) {
@@ -2019,7 +2019,7 @@ export class DreamIntro {
     this.nameBg.so.getTransform().setLocalScale(new vec3(34, 10, 1))
     this.nameBg.visual.setRenderOrder(30)
     this.nameText = makeText(nameSo, "NameText", 50, new vec4(0.97, 0.9, 1, 1), Rect.create(-18, 18, -3, 3), 0.3)
-    this.nameText.text = "Maryann\u2019s dream"
+    this.nameText.text = "" // 12-11 Nigel: the voice says it
     this.nameText.depthTest = false
     this.nameText.setRenderOrder(31)
     this.setTextAlpha(this.idxText, 0)
@@ -2045,7 +2045,7 @@ export class DreamIntro {
     this.title.so.getTransform().setLocalScale(new vec3(56, 17.5, 1))
     this.title.visual.setRenderOrder(41)
     this.subtitle = makeText(titleSo, "Subtitle", 60, new vec4(0.86, 0.78, 0.98, 1), Rect.create(-40, 40, -4, 4), 0.5)
-    this.subtitle.text = "Remixing Reality"
+    this.subtitle.text = "" // 12-11 Nigel: the voice says it, no subtitle
     this.subtitle.depthTest = false
     this.subtitle.setRenderOrder(41)
     this.subtitle.getSceneObject().getTransform().setLocalPosition(new vec3(0, -12, 0.5))

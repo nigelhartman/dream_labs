@@ -174,7 +174,7 @@ export class WPController extends BaseScriptComponent {
     this.makeSfx("press", SFX_PRESS, 0.7)
     this.makeSfx("stop", SFX_STOP, 0.7)
     this.makeSfx("shutter", SFX_SHUTTER, 0.9)
-    this.makeSfx("whoosh", SFX_WHOOSH, 1.0)
+    this.makeSfx("whoosh", SFX_WHOOSH, 0.45) // 12-11: soft air swish, was too loud
     this.makeSfx("error", SFX_ERROR, 0.6)
     this.makeSfx("tutorial", SFX_TUTORIAL, 1.0)
     this.makeSfx("music", MUSIC, 0)
@@ -350,6 +350,10 @@ export class WPController extends BaseScriptComponent {
     if (this.liveBusy()) return
     if (j.event && j.event.indexOf("music_") === 0) {
       this.onMusicCommand(j.event)
+      return
+    }
+    if (j.event === "restart" || j.event === "full_restart") {
+      this.onRestart(j.event === "full_restart")
       return
     }
     if (this.tutorialOn) {
@@ -545,7 +549,29 @@ export class WPController extends BaseScriptComponent {
       this.play("tutorial")
       this.after(26.5, () => this.endTutorial())
     }
-    this.fx.caption(this.camTr, "Say \u201cskip\u201d to skip the intro\n\u201cmusic off\u201d to mute the music", 5)
+    this.fx.caption(this.camTr, "Say \u201cskip\u201d to skip the intro", 5)
+  }
+
+  /** Voice "restart": tutorial again, dreams stay anchored. "full restart": dreams and portals are cleared too. */
+  private onRestart(full: boolean): void {
+    print(TAG + " live: " + (full ? "FULL restart (dreams cleared)" : "restart (dreams kept)"))
+    this.play("press")
+    if (full) {
+      for (const p of this.portals.list) p.patch = null
+      this.portals.clear()
+      this.patches.clearAll()
+      this.flowPortal = null
+    }
+    this.flowId++ // drop any capture still in flight
+    this.fx.hideCaption()
+    this.fx.hideListening()
+    this.phase = Phase.Idle
+    this.tutorialOn = false
+    const a = this.sfx["tutorial"]
+    try {
+      if (a && a.isPlaying()) a.stop(true)
+    } catch (e) {}
+    this.playTutorial() // DreamIntro.play() tears down a running intro first
   }
 
   private endTutorial(): void {

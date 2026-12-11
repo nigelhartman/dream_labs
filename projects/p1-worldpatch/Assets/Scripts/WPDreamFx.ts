@@ -607,7 +607,7 @@ export class DreamFx {
     // soft violet glow behind the photo (one extra draw call), pulses with the waves
     // halo has the photo's own rounded-rect shape (was a round blob), only GLOW_CM wide around the edges
     // ... as a grid mesh that gets the same wave/touch displacement as the photo, so both move together
-    this.buildGlow()
+    // 12-11 Nigel: no halo around the waiting photo (cleaner). buildGlow() kept for reference.
     this.touchN = 0
     for (let d = 0; d < MAX_DROPS; d++) this.dropT[d] = -999
     for (let gi = 0; gi < GHOSTS.length; gi++) {

@@ -388,3 +388,8 @@ Template:
 - Dedupe: after firing, the window is cleared (`keep_from(end)`), so the same words never fire twice.
 - Variants: "music off / turn (the music) off / stop|mute|kill|pause|no music / silence / quiet please", "music on / turn on / play some / start / unmute / resume / bring back / music please", "louder / quieter / softer / turn down". Mishearings covered: "turn of the music", musik/muzic.
 - Tunnel test: each phrase fired exactly once. Backup: `worldpatch_app.py.bak-music`.
+
+### Live ASR: Parakeet CTC mishears dream words; skip never fired in tutorial (p1-worldpatch, 12-11)
+- **Problem:** "a clean bath" came out as "the clean bag" / "a clean bed"; "skip" during the intro never produced a server event.
+- **Cause:** parakeet-ctc-1.1b is fast but weak on short content words. Tutorial skip cause still unknown (no tutorial transcripts were logged).
+- **Fix:** on the `dream` event the server re-decodes the whole utterance with faster-whisper large-v3-turbo (en, beam 5), ~0.3-0.6 s, falls back to Parakeet if /patch holds the lock. Log lines `DREAM parakeet ... -> whisper ...`. Tutorial now logs `TUT heard '...'` once per second, and SKIP_RE accepts skipped/skit/kip/"stop the intro". New voice events `restart` / `full_restart`. Backup: `worldpatch_app.py.bak-restart`.

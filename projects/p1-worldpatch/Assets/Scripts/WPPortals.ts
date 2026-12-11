@@ -150,8 +150,8 @@ export class Portal {
     this.arcs2.so.getTransform().setLocalRotation(this.tmpQ)
     this.arcs1.setAlpha(0.25 + 0.45 * L + 0.15 * pulse + 0.4 * flash)
     this.arcs2.setAlpha(0.2 + 0.35 * L + 0.15 * (1 - pulse) + 0.4 * flash)
-    // crackles: short flickering lightning bits on the rim (mostly while inside)
-    for (let i = 0; i < CRACKLES; i++) {
+    // crackles (lightning bits) removed 12-11 (Nigel: sparkles are enough)
+    for (let i = 0; i < 0; i++) {
       const c = this.crackles[i]
       if (this.crackleT[i] > 0) {
         this.crackleT[i] -= dt
@@ -303,7 +303,10 @@ export class Portals {
       const target = Math.max(0, Math.min(1, 1 - (d - REACT_R) / FADE_CM))
       p.vis += (target - p.vis) * Math.min(1, dt * 4)
       if (this.applyVis) this.applyVis(p)
-      p.animate(now, dt, p === here, camRot)
+      // standing in a portal: only its own outline shows; step out and all come back
+      const show = !here || p === here
+      if (p.root.enabled !== show) p.root.enabled = show
+      if (show) p.animate(now, dt, p === here, camRot)
     }
     this.detectSwipe(cam, now, dt, here)
   }
