@@ -70,6 +70,10 @@ const SERVER_TIMEOUT_S = 120
 const MAX_SPLATS = 100000 // hard cap (12-11 day: was 600k; the 65 ms budget gave ~250-500k). Server keeps the best 100k by picture value per ms
 // Predicted SPECS frame time budget for one dream in view (cost model from the 12-11 on-device bench:
 // ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats). 65 ms ~ 15 fps; old grid thinning was ~285 ms (3.5 fps).
+// OFFLINE_DEMO: no server needed, also on the glasses. After the intro: a 5 s scripted voice moment (wake -> words ->
+// "a summer garden with a fountain"), the countdown photo with the real camera, then the bundled demo splat to touch,
+// swipe and pinch-save. Live ASR chunks still try the server and fail quietly. Set false for the real server flow.
+const OFFLINE_DEMO = true
 const PERF_BUDGET_MS = 40 // 12-11 day: was 65 (~15 fps); 40 ~ 25 fps predicted. With the 100k cap the count part is only ~8 ms
 // Image edit model (12-11 A/B, see knowledge/IMAGE-EDIT-MODELS.md). "" = server default (gemini-2.5-flash-image).
 // "google/gemini-nano-banana-3": edit ~5 s instead of ~8 s and great full indoor swaps, but outdoors it tends to replace
@@ -264,7 +268,7 @@ export class WPController extends BaseScriptComponent {
     this.card.onDream.add((src) => this.onPress("dock/" + src))
     this.card.onRetry.add(() => this.retry())
     this.mouse = PreviewMouse.get(this)
-    if (this.isEditor && this.autoTestInEditor) {
+    if (this.autoRun) {
       this.autoTestLeft = Math.max(1, this.autoTestCycles)
       if (!this.demo) this.autoTestCycle() // demo: the cycle starts when the intro ends (endTutorial)
     }
@@ -349,7 +353,7 @@ export class WPController extends BaseScriptComponent {
       this.wrist.getSceneObject().enabled = false // no watch in live mode: voice only
       this.startLive()
       if (BENCH_MODE) this.after(3, () => this.runBench().catch((e) => print(TAG + " BENCH failed: " + this.errText(e))))
-      else if (!(this.isEditor && this.autoTestInEditor && !this.demo)) this.after(1.5, () => this.playTutorial()) // demo keeps the intro
+      else if (!(this.autoRun && !this.demo)) this.after(1.5, () => this.playTutorial()) // demo keeps the intro
     }
   }
 
@@ -653,7 +657,12 @@ export class WPController extends BaseScriptComponent {
 
   /** Editor demo only when a demo splat is set AND no real server is configured (Secrets.ts offline placeholder). */
   private get demo(): boolean {
-    return this.isEditor && !!this.demoSplat && WORLDPATCH_URL.indexOf("offline.invalid") >= 0
+    return !!this.demoSplat && (OFFLINE_DEMO || (this.isEditor && WORLDPATCH_URL.indexOf("offline.invalid") >= 0))
+  }
+
+  /** Scripted run: the editor auto-test, or the offline demo on the glasses. */
+  private get autoRun(): boolean {
+    return (this.isEditor && this.autoTestInEditor) || (OFFLINE_DEMO && !!this.demoSplat)
   }
   private visitors: Visitors = null
   private stageFx: StageFx = null
@@ -902,11 +911,13 @@ export class WPController extends BaseScriptComponent {
     if (LIVE_MODE) {
       // simulate the server's live events (editor mic is often muted): wake -> partials -> dream
       const ev = (e: string, partial: string, text = "") => () => this.onLive({state: "dream", partial, event: e, text})
+      // ~5 s voice moment: the listening panel shows the words arriving
       this.after(2.0, ev("wake", ""))
-      this.after(3.0, ev("", "a summer"))
-      this.after(3.8, ev("", "a summer garden with"))
-      this.after(4.6, ev("", "a summer garden with a fountain"))
-      this.after(6.0, ev("dream", "a summer garden with a fountain", "a summer garden with a fountain"))
+      this.after(3.4, ev("", "a summer"))
+      this.after(4.6, ev("", "a summer garden"))
+      this.after(5.8, ev("", "a summer garden with a"))
+      this.after(6.6, ev("", "a summer garden with a fountain"))
+      this.after(7.2, ev("dream", "a summer garden with a fountain", "a summer garden with a fountain"))
       return
     }
     this.after(2.0, () => this.onPress("autotest"))
@@ -1174,7 +1185,7 @@ export class WPController extends BaseScriptComponent {
     const goInner = () => {
       if (flow !== this.flowId) return
       let transcript = this.currentTranscript()
-      if (transcript.length < 2 && this.isEditor && this.autoTestInEditor) transcript = DEFAULT_PROMPT // Preview test has no speech
+      if (transcript.length < 2 && this.autoRun) transcript = DEFAULT_PROMPT // Preview test has no speech
       if (transcript.length < 2 && this.pendingAudio) {
         // the glasses' ASR heard nothing (offline / noisy), but we recorded the voice: let the server's Whisper try
         print(TAG + " device ASR empty, sending the recording to the server ASR")
@@ -1941,7 +1952,7 @@ export class WPController extends BaseScriptComponent {
     this.card.setDockLabel("Dream")
     print(TAG + " DEMO dream shown")
     this.after(1.6, () => this.offerEnd())
-    if (this.autoTestInEditor) {
+    if (this.isEditor && this.autoTestInEditor) { // on the glasses you touch and pinch-save it yourself
       // unattended demo: point at the dream for a while (rainbow), then save it as a diorama
       this.after(3.0, () => print(TAG + " DEMO touch"))
       // headless Preview has no mouse: sweep a virtual fingertip across the dream so the rainbow shows
