@@ -638,8 +638,60 @@ def mask_weight(xyz, mask, intr):
     return wt
 
 
+IMP_URL = os.environ.get("IMP_URL", "http://wp-imp:8190/importance")
+# SPECS cost model (on-device bench 12-11, 6 points, ~3 % fit): ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats
+COST_BASE_MS, COST_OD_MS, COST_SPLAT_MS = 21.9, 1.86, 78.7e-6
+
+
+def splat_cost_ms(xyz, log_scale, opacity_logit, intr):
+    """Per-splat device frame-time cost: screen footprint share (renderer cutoff alpha 1/255) + fixed per-splat cost."""
+    W, H, F = intr["width"], intr["height"], intr["fx"]
+    z = np.abs(xyz[:, 2]).astype(np.float64).clip(0.05)
+    s = np.sort(np.exp(log_scale.astype(np.float64)), 1)
+    a = 1 / (1 + np.exp(-opacity_logit.astype(np.float64)))
+    k2 = np.clip(2 * np.log(np.maximum(255 * a, 1.0001)), 0, 9)
+    area = np.pi * k2 * (F / z) ** 2 * s[:, 2] * s[:, 1]
+    inview = (np.abs(xyz[:, 0] / z * F) < W) & (np.abs(xyz[:, 1] / z * F) < H)
+    return COST_OD_MS * area * inview / (W * H) + COST_SPLAT_MS
+
+
+def splat_importance(d, idx, intr):
+    """Blend weight of every splat from 5 viewpoints around the capture pose (gsplat sidecar). None if unavailable."""
+    import urllib.request
+    buf = io.BytesIO()
+    np.savez(buf, xyz=d["xyz"][idx].astype(np.float32), rot=d["rot"][idx].astype(np.float32),
+             ls=d["scale"][idx].astype(np.float32), op=d["opacity"][idx].astype(np.float32),
+             K=np.array([intr["width"], intr["height"], intr["fx"], intr["fy"], intr["cx"], intr["cy"]], np.float32))
+    try:
+        req = urllib.request.Request(IMP_URL, data=buf.getvalue(), method="POST",
+                                     headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            imp = np.frombuffer(r.read(), dtype=np.float32)
+        return imp if len(imp) == len(idx) else None
+    except Exception as e:
+        print("importance sidecar failed:", e, flush=True)
+        return None
+
+
+def budget_select(d, idx, intr, budget_ms, max_splats=0):
+    """Most image contribution per device millisecond first, until the predicted frame time hits budget_ms.
+    Returns (selected idx, stats) or (None, reason)."""
+    imp = splat_importance(d, idx, intr)
+    if imp is None:
+        return None, "no importance"
+    c = splat_cost_ms(d["xyz"][idx], d["scale"][idx], d["opacity"][idx], intr)
+    order = np.argsort(-(imp / c))
+    order = order[imp[order] > 0]  # never seen from any viewpoint: drop
+    cum = COST_BASE_MS + np.cumsum(c[order])
+    n = int(np.searchsorted(cum, budget_ms))
+    if max_splats:
+        n = min(n, max_splats)
+    sel = np.sort(idx[order[:n]])
+    return sel, {"budget_ms": budget_ms, "pred_ms": round(float(cum[n - 1]) if n else COST_BASE_MS, 1)}
+
+
 def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale_m=1e-4, max_scale_m=0.5,
-             min_luminance=0.0, brightness=1.0, gamma=1.0, pixel_mask=None, intr=None):
+             min_luminance=0.0, brightness=1.0, gamma=1.0, pixel_mask=None, intr=None, perf_budget_ms=0.0):
     n0 = len(d["opacity"])
     z = d["xyz"][:, 2]
     alpha = 1 / (1 + np.exp(-d["opacity"]))
@@ -659,7 +711,25 @@ def optimize(d, max_splats=150_000, max_depth_m=6.0, min_opacity=0.05, min_scale
     idx = np.nonzero(keep)[0]
     stats = {"input": n0, "after_depth_opacity_scale_filter": n_geo,
              "dark_pruned": n_geo - n_lum, "after_dark_prune": n_lum, "after_change_mask": int(len(idx))}
-    if max_splats and len(idx) > max_splats and intr is not None:
+    budget_done = False
+    if perf_budget_ms and perf_budget_ms > 0 and intr is not None and len(idx):
+        # 12-11 night: cost-aware selection (replaces grid thinning + growth, which exploded overdraw to 130-200x)
+        t_b = time.time()
+        sel, info = budget_select(d, idx, intr, float(perf_budget_ms), max_splats)
+        if sel is not None and len(sel):
+            idx = sel
+            budget_done = True
+            d = dict(d)
+            a_sel = np.clip(1 - (1 - 1 / (1 + np.exp(-d["opacity"][idx].astype(np.float64)))) ** 2.2, 1e-4, 0.999)
+            d["opacity"] = d["opacity"].copy()
+            d["opacity"][idx] = np.log(a_sel / (1 - a_sel)).astype(np.float32)  # opacity boost: closes see-through holes
+            stats.update(info)
+            stats["budget_s"] = round(time.time() - t_b, 2)
+        else:
+            stats["budget_fallback"] = info
+    if budget_done:
+        pass
+    elif max_splats and len(idx) > max_splats and intr is not None:
         # even coverage: one splat per pixel cell (highest opacity), grow kept splats to close the gaps
         xyz = d["xyz"][idx]; z = np.maximum(xyz[:, 2], 1e-3)
         u = intr["fx"] * xyz[:, 0] / z + intr["cx"]; v = intr["fy"] * xyz[:, 1] / z + intr["cy"]
@@ -760,7 +830,7 @@ def splat_outputs(job, d, opts, timings):
     od, stats = optimize(d, opts["max_splats"], opts["max_depth_m"], opts["min_opacity"],
                          opts["min_scale_m"], opts["max_scale_m"], opts.get("min_luminance", 0.0),
                          opts.get("brightness", 1.0), opts.get("gamma", 1.0),
-                         opts.get("pixel_mask"), opts.get("intr"))
+                         opts.get("pixel_mask"), opts.get("intr"), opts.get("perf_budget_ms", 0.0))
     od = to_frame(od, opts["frame"])
     ply, spz = OUT / f"{job}.ply", OUT / f"{job}.spz"
     write_ply(od, ply, normals=opts["normals"])
@@ -1128,7 +1198,8 @@ def patch(image: UploadFile = File(...), prompt: str = Form(""), audio: UploadFi
           steps: int = Form(EDIT_STEPS), bright: bool = Form(True), edit_provider: str = Form("auto"),
           min_luminance: float = Form(0.012), brightness: float = Form(1.0), gamma: float = Form(1.0),
           ambient: bool = Form(False), ambient_seconds: float = Form(15.0), ambient_bg: bool = Form(False),
-          only_changed: bool = Form(True), change_threshold: float = Form(0.12), job_id: str = Form("")):
+          only_changed: bool = Form(True), change_threshold: float = Form(0.12), job_id: str = Form(""),
+          perf_budget_ms: float = Form(0.0)):
     """photo + prompt (or spoken audio) -> [bright] edit -> SHARP -> optimise [-> ambient loop]. Empty prompt skips the edit."""
     if not S["sharp_loaded"]:
         raise HTTPException(503, "SHARP still loading")
@@ -1205,6 +1276,7 @@ def patch(image: UploadFile = File(...), prompt: str = Form(""), audio: UploadFi
                       min_luminance=min_luminance, brightness=brightness, gamma=gamma)
     changed_frac = None
     opts["intr"] = intrinsics(ed, f)
+    opts["perf_budget_ms"] = max(0.0, min(400.0, perf_budget_ms))
     if pm is not None:
         changed_frac = round(float(pm.mean()), 3)
         if changed_frac > 0.02:  # nothing changed -> fall back to the full splat

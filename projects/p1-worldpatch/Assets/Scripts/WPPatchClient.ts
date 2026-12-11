@@ -26,6 +26,7 @@ export interface PatchRequest {
   prompt: string
   audio?: Uint8Array // WAV; when present the server transcribes it (language below) and prefers that text
   maxSplats: number
+  perfBudgetMs?: number // server picks splats by contribution per device-ms up to this predicted frame time
   focalPx: number // 0 = let the server decide
   jobId?: string // lets the lens poll /files/<jobId>_edited.jpg before the splat is ready
 }
@@ -104,6 +105,7 @@ export class PatchClient {
     const fields = [
       {name: "prompt", value: req.prompt},
       {name: "max_splats", value: String(req.maxSplats)},
+      {name: "perf_budget_ms", value: String(req.perfBudgetMs || 0)},
       {name: "max_depth_m", value: "30"} // big halls: 10 m cut away the back of dreams (12-10 playground hole)
     ]
     if (req.focalPx > 0) fields.push({name: "focal_px", value: req.focalPx.toFixed(2)})

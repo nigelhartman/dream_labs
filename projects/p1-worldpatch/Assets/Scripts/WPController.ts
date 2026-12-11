@@ -32,25 +32,24 @@ const LIVE_MODE = true
 // Splat performance benchmark (12-11 night): set true for ONE device run, then back to false.
 const BENCH_MODE = false
 // jobs = server /files/<job>.spz; nosort = GaussianSplattingVisual.skipSorting (files "-far" are pre-sorted back-to-front)
+// bench v3 (12-11 night): old production thinning vs. server budget selection, same garden scene
 const BENCH_STEPS: {jobs: string[]; nosort: boolean; label: string}[] = [
   {jobs: [], nosort: false, label: "empty"},
-  {jobs: ["bench-300000"], nosort: false, label: "210k sorted"},
-  {jobs: ["bench-500000"], nosort: false, label: "345k sorted"},
-  {jobs: ["bench-500000-far"], nosort: true, label: "345k NO-SORT far-first"},
-  {jobs: ["bench-1000000"], nosort: false, label: "630k sorted"},
-  {jobs: ["bench-1000000-far"], nosort: true, label: "630k NO-SORT far-first"},
-  {jobs: ["bench-1000000-near"], nosort: true, label: "630k NO-SORT near-first"},
-  {jobs: ["bench-1000000", "bench-500000"], nosort: false, label: "975k sorted"},
-  {jobs: ["bench-1000000-far", "bench-500000-far"], nosort: true, label: "975k NO-SORT"},
-  {jobs: ["bench-1000000", "bench-1000000-far"], nosort: false, label: "1.26M sorted"},
-  {jobs: ["bench-1000000-far", "bench-1000000-near"], nosort: true, label: "1.26M NO-SORT"}
+  {jobs: ["b3-prod300k"], nosort: false, label: "OLD method 182k (pred 285 ms)"},
+  {jobs: ["b3-budget50"], nosort: false, label: "NEW 50 ms budget (244k)"},
+  {jobs: ["b3-budget65"], nosort: false, label: "NEW 65 ms budget (383k)"},
+  {jobs: ["b3-budget80"], nosort: false, label: "NEW 80 ms budget (521k)"},
+  {jobs: ["b3-budget65", "b3-budget50"], nosort: false, label: "two dreams 65+50 ms"}
 ]
 const LIVE_CHUNK_S = 0.5
 
 const DEFAULT_PROMPT = "turn this room into a lush jungle with glowing flowers"
 const CAPTURE_DELAY_S = 5.0 // countdown ring: lower your arms, look at the spot, hold still
 const SERVER_TIMEOUT_S = 120
-const MAX_SPLATS = 300000 // device perf (313k ran OK 12-10); server thins evenly per pixel cell, keeps only changed pixels
+const MAX_SPLATS = 600000 // hard cap; the server's perf budget decides the real count (12-11 night: ~250-500k)
+// Predicted SPECS frame time budget for one dream in view (cost model from the 12-11 on-device bench:
+// ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats). 65 ms ~ 15 fps; old grid thinning was ~285 ms (3.5 fps).
+const PERF_BUDGET_MS = 65
 
 enum Phase {
   Idle,
@@ -1536,7 +1535,7 @@ export class WPController extends BaseScriptComponent {
     poll()
     try {
       const r = await this.withTimeout(
-        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, focalPx: cap.fxCam, jobId}),
+        this.client.postPatch({jpeg: cap.jpeg, prompt: cap.prompt, audio: cap.audio, maxSplats: MAX_SPLATS, perfBudgetMs: PERF_BUDGET_MS, focalPx: cap.fxCam, jobId}),
         SERVER_TIMEOUT_S,
         "The dream server did not answer within " + SERVER_TIMEOUT_S + " s."
       )

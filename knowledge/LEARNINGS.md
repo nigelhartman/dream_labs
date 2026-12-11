@@ -403,3 +403,10 @@ Template:
 - **Problem:** voice "skip" during the narrated intro never works; the server received full-rate audio but rms 0.0000-0.0005 (digital near-silence). Dream sentences over background music came out garbled even in Whisper ("a think bad").
 - **Cause:** the Lens uses AsrModule -> Specs applies the Voice mic profile (echo cancellation + bystander speech rejection). While the Lens' own speaker output is loud, the canceller suppresses the wearer too.
 - **Fix:** don't rely on voice while narration plays: pinch (held 0.2 s) skips the intro. Duck music to 15% while listening to a dream; background music 0.05. Lesson: voice commands only work when the Lens itself is quiet.
+
+### SPECS Gaussian splat cost = overdraw + count, NOT sorting (p1-worldpatch, 12-11 night, on-device bench)
+- **Measured** (same garden dream, 11 steps): 210k grown splats 192 ms/frame, 345k 162 ms, 630k 133 ms, 975k 277 ms, 1.26M 239 ms, empty 22.6 ms. `GaussianSplattingVisual.skipSorting = true` (with server pre-sorted files) changed nothing (±3 %).
+- **Model (fits all 6 points within ~3 %):** `ms = 21.9 + 1.86 * overdraw + 78.7 * Msplats`, overdraw = summed screen footprint of all splats (cutoff alpha 1/255) / image area at the capture camera.
+- **Cause of our 3-9 fps:** the server's grid thinning *grew* the kept splats to close gaps -> overdraw 130-200x. Fewer splats were slower than more.
+- **Fix:** `/patch perf_budget_ms=65`: gsplat blend weight per splat from 5 viewpoints, pick best weight per device-ms until the budget, then opacity boost a' = 1-(1-a)^2.2 (fills see-through holes for free). Offline at 65 ms: PSNR 27-29 dB vs full set, 1-2.6 % holes; old method ~285-420 ms predicted. Verify with bench v3 (`BENCH_MODE`).
+- 1M splats at interactive rates is impossible with the built-in renderer (79 ms per million splats alone). NDK can't help rendering (CPU modules only).
