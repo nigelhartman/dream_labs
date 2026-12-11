@@ -87,7 +87,7 @@ Film in this order. Blocks 1 and 4 need no glasses at all, so do block 1 while t
 | # | Who | Where | What to do | Takes |
 |---|---|---|---|---|
 | S7 (→ P1) | W + F, C films 3rd person | At the circle | W takes the glasses off, looks at F, hands them over ("look at this"). F puts them on, steps into the spot, reacts. Then F and W look at each other. **Film the first time F really sees it: the real reaction is better than any acted one.** | 2 (the first is the real one) |
-| S8 (→ A8) | F wears SPECS, lens capture on | Same spot, inside the circle | F says a second dream for the same spot: **"I dream of this street covered in snow, with warm fairy lights."** Wait for it. Then pinch + swipe slowly between the two dreams (one swipe, pause 2 s, swipe back). | 2 |
+| S8 (→ A8) | F wears SPECS, lens capture on | Same spot, inside the circle | F says a second dream for the same spot: **"I dream of this street covered in fresh white snow, with warm fairy lights."** Wait for it. Then pinch + swipe slowly between the two dreams (one swipe, pause 2 s, swipe back). | 2 |
 | S9 (→ A9) | F or W | 4–5 m away, a different view (window, wall, plants) | **"I dream of a beach with palm trees and turquoise water."** Leave the circle there. Then walk from the first circle into the beach circle with a steady head and slow steps. C films this walk from the side as well. | 2 |
 
 **Block 4: heads up (phone, 5 min)**
@@ -99,7 +99,7 @@ Film in this order. Blocks 1 and 4 need no glasses at all, so do block 1 while t
 
 **Prompts that should look good** (big, colourful, recognisable, small change to the structure). Not tested in a lab; pick by what worked on the device yesterday:
 - "I dream of a flower park in front of this building" (the story prompt: use it first)
-- "I dream of this street covered in snow, with warm fairy lights" (the friend's dream for the same spot)
+- "I dream of this street covered in fresh white snow, with warm fairy lights" (the friend's dream for the same spot)
 - "I dream of a beach with palm trees and turquoise water" (the second circle)
 - "I dream of a waterfall coming down this wall"
 - "I dream of cherry blossom trees along this street"

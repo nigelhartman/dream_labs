@@ -8,11 +8,13 @@ Rollback points: git tags `good-v3.11` (last evening's build), `pre-polish-0330`
 
 | # | Decision | Default now | Options and effect | My pick |
 |---|---|---|---|---|
-| 1 | `EDIT_MODEL` (image model) | `""` = gemini-2.5-flash-image (yesterday's) | `"google/gemini-nano-banana-3"`: whole dream ready in ~13-16 s instead of ~22-28 s; for "replace the scene" prompts it makes a complete, very realistic scene (2.5 left half the bedroom standing); for small edits it keeps the rest just as well (0.5 % pixels changed vs 1.2 %). Similar price. Tested end-to-end on the server, not yet on the glasses. | **switch** |
+| 1 | `EDIT_MODEL` (image model) | `""` = gemini-2.5-flash-image (yesterday's) | `"google/gemini-nano-banana-3"`: edit 5-6 s instead of 8-9 s, great for full indoor scene swaps, BUT outdoors it tends to replace the whole place (beach test: unrelated daytime beach), while 2.5 keeps the street recognisable (see `docs/pitch/prompt_test_grid.jpg`). | **keep 2.5** for filming (place-aware = our story) |
 | 2 | `PERF_BUDGET_MS` (splat budget) | 65 (~15 fps predicted) | 50 = smoother, ~245k splats, a bit softer · 80 = sharper, ~520k splats, ~12 fps · 0 = old method (3-5 fps) | 65, adjust after the device test |
 | 3 | `BENCH_MODE` | false | true = 60 s on-device measurement (old vs 50/65/80 ms). Confirms the model. Set back to false before filming. | optional, only if time |
 | 4 | Pitch story | v2 "Look up. Dream out loud." | `docs/pitch/ANGLES.md` has 10 angles; v2 picks people↔place + people↔people + eyes/voice/body (no phone) + ethics | go with v2 |
 | 5 | Claims to confirm before submitting | – | "SPECS have their own mobile data / no phone needed" (ask a Snap mentor, then strengthen the text); "passing the glasses is half the fun" (slide 3) and the bystander line in DEVPOST (keep only if true); Responsible-design section (photos stored on server, no deletion policy) | – |
+
+Prompt tips from the test: flower park and cherry blossoms look great; say "fresh white snow" (plain "snow" came out sand-like).
 
 ## 2. What I found
 - **Why dreams lagged and had holes.** On-device benchmark (02:15): frame time ≈ 22 ms + 1.9 ms × overdraw + 79 ms per million splats

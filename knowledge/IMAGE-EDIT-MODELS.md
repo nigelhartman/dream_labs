@@ -24,5 +24,13 @@ Sources: EdiVal-Bench (arXiv 2602.13344), arXiv 2606.15570, openrouter.ai image-
 | nano-banana-3 | **5.0 s / 0.5 %** | full garden, very realistic, natural light |
 All four keep the rest of the image untouched for small edits. Images: `outputs/exp/models/` on the gpu host.
 
-**Recommendation:** try `EDIT_MODEL = "google/gemini-nano-banana-3"` in WPController.ts (per-request, server whitelist;
-no server restart). Faster wait + more convincing whole-scene dreams. Keep "" (2.5) if it misbehaves.
+## Trailer-prompt test (12-11 04:40, outdoor-like street photo, 4 prompts x 2 models, $0.30) - `docs/pitch/prompt_test_grid.jpg`
+Columns: input | 2.5 | nano-banana-3.
+- flower park: both good (nb3 adds lawn + paths).
+- "snow with fairy lights": 2.5 looks like sand; nb3 snowier but subtle -> say "fresh white snow".
+- beach: **2.5 keeps the place** (night, same street, sea at the end); nb3 swaps in an unrelated daytime beach photo.
+- cherry blossoms: 2.5 clearly stronger.
+
+**Recommendation (revised):** keep gemini-2.5-flash-image (`EDIT_MODEL = ""`) for filming and judges: it keeps the real
+place recognisable, which is the story. nano-banana-3 is ~35 % faster (5-6 s vs 8-9 s edit) and better for full
+indoor scene swaps; use it only if the wait feels too long.
