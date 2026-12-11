@@ -73,7 +73,7 @@ const MAX_SPLATS = 100000 // hard cap (12-11 day: was 600k; the 65 ms budget gav
 // OFFLINE_DEMO: no server needed, also on the glasses. After the intro: a 5 s scripted voice moment (wake -> words ->
 // "a summer garden with a fountain"), the countdown photo with the real camera, then the bundled demo splat to touch,
 // swipe and pinch-save. Live ASR chunks still try the server and fail quietly. Set false for the real server flow.
-const OFFLINE_DEMO = true
+const OFFLINE_DEMO = false
 const PERF_BUDGET_MS = 40 // 12-11 day: was 65 (~15 fps); 40 ~ 25 fps predicted. With the 100k cap the count part is only ~8 ms
 // Image edit model (12-11 A/B, see knowledge/IMAGE-EDIT-MODELS.md). "" = server default (gemini-2.5-flash-image).
 // "google/gemini-nano-banana-3": edit ~5 s instead of ~8 s and great full indoor swaps, but outdoors it tends to replace
