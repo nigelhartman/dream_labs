@@ -33,3 +33,6 @@ ls-live-instance.json.tmp
 
 # night-polish: local-only test splat (10 MB), never ship
 Assets/_Test/
+
+# Added by Lens Studio (LEAF plugin)
+leaf_plugin_settings.json

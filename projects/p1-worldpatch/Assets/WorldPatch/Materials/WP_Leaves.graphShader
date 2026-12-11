@@ -1,0 +1,327 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 2
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: live
+        SortIndex:
+          Variable: 0
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Live
+        Tooltip:
+          String: "0..1: viewer is inside (leaves swirl faster, brighter)."
+      PositionX: -380
+      PositionY: 54
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Live
+    Node1:
+      DependencyIndex: 1
+      LevelID: 1
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: show
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Show
+        Tooltip:
+          String: "x = alpha, y = ring radius (cm), z = -, w = seed"
+      PositionX: -313
+      PositionY: 176
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Show
+    Node2:
+      DependencyIndex: 2
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            	// Leaf look: comic outline that boils at 8 fps, central vein, faint fill; dream palette; fades in at the
+            	// bottom of its spiral and out at the top. Additive (Specs): bright = visible.
+            	input_float liveIn;
+            	input_vec4 showIn;
+            	output_vec4 result;
+
+            	float rnd(float i, float k)
+            	{
+            		return fract(sin(i * 12.9898 + k * 78.233) * 43758.5453);
+            	}
+
+            	void main()
+            	{
+            		vec2 uv = system.getSurfaceUVCoord0();
+            		float i = floor(uv.x * 0.5 + 0.001);
+            		float u = uv.x - 2.0 * i;
+            		float t = system.getTimeElapsed();
+            		vec2 q = vec2(u - 0.5, uv.y - 0.5) * 2.0;
+            		float tq = floor(t * 8.0) / 8.0;
+            		q += 0.035 * vec2(sin(q.y * 7.0 + tq * 13.0 + i), cos(q.x * 6.0 + tq * 11.0 + i));
+            		float d = max(length(q - vec2(0.62, 0.0)), length(q + vec2(0.62, 0.0))) - 0.95;
+            		float outline = smoothstep(0.1, 0.035, abs(d));
+            		float inside = step(d, 0.0);
+            		float vein = smoothstep(0.06, 0.0, abs(q.x)) * inside * 0.55;
+            		float fill = inside * 0.16;
+            		float pick = rnd(i, 6.0);
+            		vec3 col = vec3(0.78, 1.0, 0.38);
+            		if (pick > 0.45) col = vec3(0.6, 0.45, 1.0);
+            		if (pick > 0.75) col = vec3(1.0, 0.55, 0.85);
+            		if (pick > 0.92) col = vec3(1.0, 0.85, 0.45);
+            		float hf = fract(rnd(i, 4.0) + t * (0.012 + 0.02 * rnd(i, 5.0)) * (1.0 + liveIn));
+            		float fade = smoothstep(0.0, 0.12, hf) * smoothstep(1.0, 0.82, hf);
+            		vec3 c = col * (outline * 0.85 + vein + fill) + vec3(1.0) * outline * 0.25;
+            		result = vec4(c * fade * showIn.x * (0.75 + 0.25 * liveIn), 1.0);
+            	}
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Leaf Look
+        UseExternalFile:
+          Variable: false
+        liveIn:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: 0.0
+        showIn:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        result:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 91
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node5:
+      DependencyIndex: 3
+      LevelID: 5
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            	// Dream Labs leaf ring: N leaf quads in ONE mesh, animated entirely here (no CPU per frame).
+            	// Each quad's UVs carry its index (uv.x = 2*i + u). Leaves orbit the portal centre (object origin, floor),
+            	// drift slowly upward in a spiral, flutter and spin. show = (alpha, radius cm, -, seed). live 0..1 = you are inside.
+            	input_float liveIn;
+            	input_vec4 showIn;
+            	output_vec3 outPos;
+
+            	float rnd(float i, float k)
+            	{
+            		return fract(sin(i * 12.9898 + k * 78.233) * 43758.5453);
+            	}
+
+            	void main()
+            	{
+            		vec2 uv = system.getSurfaceUVCoord0();
+            		float i = floor(uv.x * 0.5 + 0.001);
+            		float u = uv.x - 2.0 * i;
+            		float v = uv.y;
+            		float t = system.getTimeElapsed();
+            		float s1 = rnd(i, 1.0);
+            		float s2 = rnd(i, 2.0);
+            		float s3 = rnd(i, 3.0);
+            		float s4 = rnd(i, 4.0);
+            		float s5 = rnd(i, 5.0);
+            		float L = liveIn;
+            		float a = s1 * 6.2832 + t * (0.16 + 0.28 * s2) * (1.0 + 1.4 * L);
+            		float r = showIn.y * (0.82 + 0.32 * s3) + 6.0 * sin(t * 0.6 + s5 * 9.0);
+            		float hf = fract(s4 + t * (0.012 + 0.02 * s5) * (1.0 + L));
+            		// circular + diagonal: each leaf orbits on a tilted circle (up on one side of you, down on the other)
+            		float h = 30.0 + 110.0 * hf + r * 0.45 * sin(a + s5 * 6.2832);
+            		vec3 c = vec3(cos(a) * r, h, sin(a) * r);
+            		vec3 T = vec3(-sin(a), 0.0, cos(a));
+            		vec3 N = vec3(cos(a), 0.0, sin(a));
+            		float f = sin(t * (2.0 + 2.0 * s3) + s1 * 20.0) * 1.1;
+            		vec3 A = T * cos(f) + vec3(0.0, 1.0, 0.0) * sin(f);
+            		vec3 B = cross(N, A);
+            		float tw = t * (0.8 + s2) + s4 * 6.0;
+            		vec3 A2 = A * cos(tw) + B * sin(tw);
+            		vec3 B2 = B * cos(tw) - A * sin(tw);
+            		float size = (4.0 + 4.5 * s5) * step(0.001, showIn.x);
+            		vec3 lp = c + A2 * ((u - 0.5) * size) + B2 * ((v - 0.5) * size * 1.7);
+            		outPos = (system.getMatrixWorld() * vec4(lp, 1.0)).xyz;
+            	}
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 0
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Leaf Orbit
+        UseExternalFile:
+          Variable: false
+        liveIn:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: 0.0
+        showIn:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        outPos:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 300
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node3:
+      CommentSizeX: 0
+      CommentSizeY: 0
+      DependencyIndex: 4
+      LevelID: 4
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Depth:
+          Variable: 1.0
+        DepthMode:
+          ItemIndex: 0
+          ItemList: "Non-Linear - Normalized [0 to 1] : Linear - Normalized [-1 to 1] : View Space - Non-Normalized [-near to -far]"
+        DontFreezeSpec:
+          Variable: false
+        FinalColor:
+          ClassType1: COLOR
+          Connection0:
+            NodeLevelID: 0
+            PortID: result
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor1:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor2:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor3:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        GSplatPointSize:
+          Variable: 0.0
+        GSplatRotation:
+          Variable: [0.0, 0.0, 0.0, 1.0]
+        GSplatScale:
+          Variable: [0.0, 0.0, 0.0]
+        Motion Vector Pass:
+          ItemIndex: 0
+          ItemList: "Write Velocity and Depth : Discard Velocity but Write Depth : Discard Velocity and Depth"
+        Negative:
+          Variable: false
+        PrevWorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        RayDirection:
+          Variable: [0.0, 1.0, 0.0]
+        RayOrigin:
+          Variable: [0.0, 0.0, 0.0]
+        ShowPrevPos:
+          Variable: false
+        Targets:
+          ItemIndex: 0
+          ItemList: "1 : 2 : 3 : 4"
+        Type:
+          ItemIndex: 0
+          ItemList: "3D : Post Effect : Hair : Gaussian Splatting"
+        WorldNormal:
+          Variable: [0.0, 1.0, 0.0]
+        WorldPosition:
+          Connection0:
+            NodeLevelID: 5
+            PortID: outPos
+          Variable: [0.0, 0.0, 0.0]
+        WorldTangent:
+          Variable: [0.0, 0.0, 1.0]
+        WriteDepth:
+          Variable: false
+      PositionX: 220
+      PositionY: 90
+      TemplateID: nodes_main_graph
+      Title1: Shader
+      Title2: 3D
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.shaders

@@ -1,0 +1,351 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 2
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: live
+        SortIndex:
+          Variable: 0
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Live
+        Tooltip:
+          String: "mode: 0 rising glints, 1 orb swarm, 2 cloud puffs"
+      PositionX: -380
+      PositionY: 54
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Live
+    Node1:
+      DependencyIndex: 1
+      LevelID: 1
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: show
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Show
+        Tooltip:
+          String: "x = alpha, y = radius cm, z = height cm (mode 0/2) or energy (mode 1), w = seed"
+      PositionX: -313
+      PositionY: 176
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Show
+    Node2:
+      DependencyIndex: 2
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            	// Particle look: four-point star glint with a hot core and soft halo (modes 0/1), or a soft boiling cloud puff
+            	// (mode 2). Dream palette, twinkle; mode 0 fades in/out along its rise. Additive (Specs): bright = visible.
+
+            	input_float liveIn;
+            	input_vec4 showIn;
+            	float rnd(float i, float k)
+            	{
+            		return fract(sin(i * 12.9898 + k * 78.233) * 43758.5453);
+            	}
+            	output_vec4 result;
+
+            	void main()
+            	{
+            		vec2 uv = system.getSurfaceUVCoord0();
+            		float i = floor(uv.x * 0.5 + 0.001);
+            		float u = uv.x - 2.0 * i;
+            		float t = system.getTimeElapsed();
+            		float sd = showIn.w;
+            		vec2 q = vec2(u - 0.5, uv.y - 0.5) * 2.0;
+            		float r = length(q);
+            		float pick = rnd(i + sd, 6.0);
+            		vec3 col = vec3(0.82, 0.74, 1.0);
+            		if (pick > 0.55) col = vec3(1.0, 0.72, 0.92);
+            		if (pick > 0.85) col = vec3(1.0, 1.0, 1.0);
+            		if (pick > 0.95) col = vec3(0.78, 1.0, 0.45);
+            		float b = 0.0;
+            		if (liveIn < 1.5) {
+            			float star = exp(-abs(q.x) * 14.0) * exp(-abs(q.y) * 2.6) + exp(-abs(q.y) * 14.0) * exp(-abs(q.x) * 2.6);
+            			float core = exp(-r * r * 22.0);
+            			float halo = exp(-r * r * 4.0) * 0.3;
+            			float tw = 0.55 + 0.45 * sin(t * (3.0 + 4.0 * rnd(i + sd, 2.0)) + rnd(i + sd, 1.0) * 30.0);
+            			b = (star * 0.75 + core + halo) * tw * (1.0 - smoothstep(0.85, 1.0, r));
+            			if (liveIn < 0.5) {
+            				float hf = fract(rnd(i + sd, 4.0) + t * (0.05 + 0.08 * rnd(i + sd, 5.0)));
+            				b *= smoothstep(0.0, 0.15, hf) * smoothstep(1.0, 0.7, hf);
+            			}
+            		} else {
+            			float tq = floor(t * 6.0) / 6.0;
+            			float ang = atan(q.y, q.x);
+            			float rr = r + 0.07 * sin(ang * 5.0 + tq * 3.0 + i) + 0.04 * sin(ang * 9.0 - tq * 2.0);
+            			float puff = clamp(1.0 - rr, 0.0, 1.0);
+            			b = puff * puff * 0.22 + smoothstep(0.06, 0.0, abs(rr - 0.78)) * 0.12;
+            			col = mix(vec3(0.7, 0.62, 1.0), vec3(1.0, 0.8, 0.95), pick);
+            		}
+            		result = vec4(col * b * showIn.x, 1.0);
+            	}
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Particle Look
+        UseExternalFile:
+          Variable: false
+        liveIn:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: 0.0
+        showIn:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        result:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 91
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node5:
+      DependencyIndex: 3
+      LevelID: 5
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            	// Dream Labs GPU particles: N quads in ONE mesh, positioned + camera-facing in 3D here (no CPU per frame).
+            	// uv.x = 2*i + u carries the particle index. live = mode: 0 rising glints in a cylinder, 1 orb swarm
+            	// (sphere that breathes with show.z = energy), 2 soft cloud puffs in a slow ring.
+            	// show = (alpha, radius cm, height cm or energy, seed). Object origin = emitter centre (bottom for mode 0).
+
+            	input_float liveIn;
+            	input_vec4 showIn;
+            	float rnd(float i, float k)
+            	{
+            		return fract(sin(i * 12.9898 + k * 78.233) * 43758.5453);
+            	}
+            	output_vec3 outPos;
+
+            	void main()
+            	{
+            		vec2 uv = system.getSurfaceUVCoord0();
+            		float i = floor(uv.x * 0.5 + 0.001);
+            		float u = uv.x - 2.0 * i;
+            		float v = uv.y;
+            		float t = system.getTimeElapsed();
+            		float sd = showIn.w;
+            		float s1 = rnd(i + sd, 1.0);
+            		float s2 = rnd(i + sd, 2.0);
+            		float s3 = rnd(i + sd, 3.0);
+            		float s4 = rnd(i + sd, 4.0);
+            		float s5 = rnd(i + sd, 5.0);
+            		float R = showIn.y;
+            		vec3 c = vec3(0.0);
+            		float size = 1.0;
+            		if (liveIn < 0.5) {
+            			float a = s1 * 6.2832 + t * (0.1 + 0.25 * s2);
+            			float rim = step(showIn.z, 0.0); // show.z < 0: rise from the rim only (portal), height |z|
+            			float r = R * mix(sqrt(s3), 0.93 + 0.07 * s3, rim);
+            			float hf = fract(s4 + t * (0.05 + 0.08 * s5));
+            			c = vec3(cos(a) * r, hf * abs(showIn.z), sin(a) * r);
+            			size = (1.2 + 2.4 * s5) * (0.6 + 0.4 * sin(t * (3.0 + 4.0 * s2) + s1 * 30.0));
+            		} else if (liveIn < 1.5) {
+            			float E = showIn.z;
+            			float th = s1 * 6.2832 + t * (0.6 + 0.8 * s2) * (1.0 + E);
+            			float ph = acos(2.0 * s3 - 1.0);
+            			float rr = R * (0.45 + 0.55 * s4) * (1.0 + 0.35 * E);
+            			c = rr * vec3(sin(ph) * cos(th), cos(ph), sin(ph) * sin(th));
+            			size = (0.7 + 1.3 * s5) * (1.0 + 0.8 * E);
+            		} else {
+            			float a = s1 * 6.2832 + t * 0.03 * (0.5 + s2);
+            			float r = R * (0.7 + 0.5 * s3);
+            			c = vec3(cos(a) * r, showIn.z * (s4 - 0.5) + 3.0 * sin(t * 0.4 + s5 * 7.0), sin(a) * r);
+            			size = 16.0 + 22.0 * s5;
+            		}
+            		size *= step(0.001, showIn.x);
+            		vec3 wc = (system.getMatrixWorld() * vec4(c, 1.0)).xyz;
+            		vec3 toCam = normalize(system.getCameraPosition() - wc);
+            		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam) + vec3(0.0001, 0.0, 0.0));
+            		vec3 up = cross(toCam, right);
+            		outPos = wc + right * ((u - 0.5) * size) + up * ((v - 0.5) * size);
+            	}
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 0
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Particle Motion
+        UseExternalFile:
+          Variable: false
+        liveIn:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: 0.0
+        showIn:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        outPos:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 300
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node3:
+      CommentSizeX: 0
+      CommentSizeY: 0
+      DependencyIndex: 4
+      LevelID: 4
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Depth:
+          Variable: 1.0
+        DepthMode:
+          ItemIndex: 0
+          ItemList: "Non-Linear - Normalized [0 to 1] : Linear - Normalized [-1 to 1] : View Space - Non-Normalized [-near to -far]"
+        DontFreezeSpec:
+          Variable: false
+        FinalColor:
+          ClassType1: COLOR
+          Connection0:
+            NodeLevelID: 0
+            PortID: result
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor1:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor2:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor3:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        GSplatPointSize:
+          Variable: 0.0
+        GSplatRotation:
+          Variable: [0.0, 0.0, 0.0, 1.0]
+        GSplatScale:
+          Variable: [0.0, 0.0, 0.0]
+        Motion Vector Pass:
+          ItemIndex: 0
+          ItemList: "Write Velocity and Depth : Discard Velocity but Write Depth : Discard Velocity and Depth"
+        Negative:
+          Variable: false
+        PrevWorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        RayDirection:
+          Variable: [0.0, 1.0, 0.0]
+        RayOrigin:
+          Variable: [0.0, 0.0, 0.0]
+        ShowPrevPos:
+          Variable: false
+        Targets:
+          ItemIndex: 0
+          ItemList: "1 : 2 : 3 : 4"
+        Type:
+          ItemIndex: 0
+          ItemList: "3D : Post Effect : Hair : Gaussian Splatting"
+        WorldNormal:
+          Variable: [0.0, 1.0, 0.0]
+        WorldPosition:
+          Connection0:
+            NodeLevelID: 5
+            PortID: outPos
+          Variable: [0.0, 0.0, 0.0]
+        WorldTangent:
+          Variable: [0.0, 0.0, 1.0]
+        WriteDepth:
+          Variable: false
+      PositionX: 220
+      PositionY: 90
+      TemplateID: nodes_main_graph
+      Title1: Shader
+      Title2: 3D
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.shaders

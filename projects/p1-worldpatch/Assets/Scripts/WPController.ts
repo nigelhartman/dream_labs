@@ -680,6 +680,7 @@ export class WPController extends BaseScriptComponent {
   private tweakUsed = false
   private saveT = 0
   private saveLost = 0
+  private saveLostN = 0
   private saveUi: SkipHold = null
   private savedPatch: Patch = null
   private ambKey = ""
@@ -708,14 +709,17 @@ export class WPController extends BaseScriptComponent {
     const mouseAt = armed && !hand && this.mouse && this.mouse.down ? this.mouse.point(45) : null // Preview: hold the mouse button
     if (!hand && !mouseAt) {
       this.saveLost += dt
-      if (!armed || this.saveLost > 0.15) {
+      this.saveLostN++
+      // grace: 0.15 s AND 3+ frames, so one long frame (or a 1-frame tracking blip) does not reset the hold
+      if (!armed || (this.saveLost > 0.15 && this.saveLostN >= 3)) {
         this.saveT = 0
         if (this.saveUi) this.saveUi.hide()
       }
       return
     }
     this.saveLost = 0
-    this.saveT += dt
+    this.saveLostN = 0
+    this.saveT += Math.min(dt, 0.1)
     if (!this.saveUi) this.saveUi = new SkipHold(this.sceneObject)
     const pos = hand ? hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5) : mouseAt
     const toCam = this.camTr.getWorldPosition().sub(pos).normalize()

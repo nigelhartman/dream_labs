@@ -6,6 +6,7 @@
 
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {getQuadMesh, makeRadialTexture, Sprite} from "./WPSpriteKit"
+import {GpuParticles} from "./WPGpuParticles"
 import {CapturePose, Patch} from "./WPSplatPatches"
 
 export const PORTAL_R = 98 // cm (~2.0 m diameter; 12-11 Nigel: another 10 % smaller)
@@ -24,6 +25,10 @@ const TEX_SPARK: Texture = requireAsset("../Icons/portal_spark.png") as Texture
 const BAND = 0.89 // bright band of the ring textures sits at r = 0.89 of the quad half-size
 const SPARKS = 8 // night polish: 16 -> 8 (the procedural ring carries the magic now)
 const PORTAL_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Portal.mat") as Material
+const PARTICLES_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Particles.mat") as Material
+const LEAVES_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Leaves.mat") as Material
+const N_LEAVES = 36 // GPU: one mesh, moved by WP_Leaves.graphShader
+const N_GLINTS = 18
 const CRACKLES = 3
 const OPEN_S = 0.8 // open animation
 const SPARK_RISE = 60 // cm
@@ -84,6 +89,8 @@ export class Portal {
   // night polish: one procedural quad (WP_Portal.graphShader) = ink ring + glow + halftone + swirl
   private fxMat: Material = null
   private fxShow = new vec4(1, 0, 0, 0)
+  private glints: GpuParticles = null
+  private leaves: GpuParticles = null
 
   constructor(id: number, center: vec3, parent: SceneObject) {
     this.id = id
@@ -130,7 +137,17 @@ export class Portal {
       this.crackleT.push(-1)
       this.crackleWait.push(0.3 + Math.random() * 1.5)
     }
-    for (let i = 0; i < SPARKS; i++) {
+    // GPU particles live under an upright child (the portal root lies flat: its local Y is world -Z)
+    try {
+      const up = global.scene.createSceneObject("PortalParticles")
+      up.setParent(root)
+      up.getTransform().setLocalRotation(quat.fromEulerAngles(Math.PI / 2, 0, 0))
+      this.glints = new GpuParticles(up, "PortalGlints", PARTICLES_MAT, N_GLINTS, 0, PORTAL_R * 1.2, ro++)
+      this.leaves = new GpuParticles(up, "PortalLeaves", LEAVES_MAT, N_LEAVES, 0, PORTAL_R * 1.6, ro++)
+    } catch (e) {
+      print("[WP] portal particles unavailable: " + e)
+    }
+    for (let i = 0; i < (this.glints ? 0 : SPARKS); i++) {
       const sp = new Sprite(root, "Spark" + i, TEX_SPARK, 4, new vec4(1, 1, 1, 0), 1)
       sp.visual.setRenderOrder(ro++)
       this.sparks.push(sp)
@@ -217,8 +234,14 @@ export class Portal {
         }
       }
     }
-    // sparkles rising from the rim, billboarded to the viewer
-    for (let i = 0; i < SPARKS; i++) {
+    // GPU: rim glints rise, leaves swirl around you (circular + diagonal), faster and brighter inside
+    if (this.glints) this.glints.set((0.3 + 0.55 * L + 0.6 * flash) * V, PORTAL_R, -SPARK_RISE * 1.6, this.id * 3.1)
+    if (this.leaves) {
+      this.leaves.set(V * (0.55 + 0.45 * L), PORTAL_R * 1.05, 0, this.id * 1.7)
+      this.leaves.setMode(L)
+    }
+    // sparkles rising from the rim (sprite fallback only)
+    for (let i = 0; i < this.sparks.length; i++) {
       const k = i * 3
       const sp = this.sparks[i]
       const rate = this.sparkSeed[k + 1] * (0.6 + 0.8 * L)

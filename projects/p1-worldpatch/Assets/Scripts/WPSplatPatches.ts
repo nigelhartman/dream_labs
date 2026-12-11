@@ -4,6 +4,10 @@
 // Reveal = "bloom" from the patch's depth centre + glow burst + chime. Keeps at most `maxPatches`.
 
 import {PreviewMouse} from "./WPMouse"
+import {GpuParticles} from "./WPGpuParticles"
+import {getQuadMesh} from "./WPSpriteKit"
+const PORTAL_RING_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Portal.mat") as Material
+const PARTICLES_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Particles.mat") as Material
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {Sprite, SpriteTextures} from "./WPSpriteKit"
 
@@ -51,8 +55,9 @@ interface Mini {
   target: vec3 // diorama centre (world)
   scale: number // final scale (0.12 = a 4 m dream becomes ~48 cm)
   base: SceneObject // glowing ring pedestal
-  ring: Sprite
-  glow: Sprite
+  ringMat: Material // procedural ink ring (WP_Portal shader), show = (alpha, flash, draw-in, seed)
+  ringShow: vec4
+  glints: GpuParticles
   shimmered: boolean
   drop: number // pedestal sits this far below the diorama centre
 }
@@ -236,8 +241,21 @@ export class WPSplatPatches extends BaseScriptComponent {
       const base = global.scene.createSceneObject("DioramaBase")
       base.setParent(this.sceneObject)
       base.getTransform().setWorldRotation(quat.fromEulerAngles(-Math.PI / 2, 0, 0)) // flat, facing up
-      const glow = new Sprite(base, "DioramaGlow", SpriteTextures.glow, 70, new vec4(0.7, 0.55, 1, 0), -0.1)
-      const ring = new Sprite(base, "DioramaRing", SpriteTextures.ring, 52, new vec4(1, 0.92, 1, 0), 0)
+      const rq = global.scene.createSceneObject("DioramaRing")
+      rq.setParent(base)
+      rq.getTransform().setLocalScale(new vec3(60, 60, 1))
+      const rv = rq.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
+      rv.mesh = getQuadMesh()
+      const ringMat = PORTAL_RING_MAT.clone()
+      const ringShow = new vec4(0, 0, 0, 4.2)
+      ringMat.mainPass.show = ringShow
+      ringMat.mainPass.live = 0.6
+      rv.mainMaterial = ringMat
+      rv.setRenderOrder(30)
+      const gl = global.scene.createSceneObject("DioramaGlints")
+      gl.setParent(base)
+      gl.getTransform().setLocalRotation(quat.fromEulerAngles(Math.PI / 2, 0, 0)) // base lies flat: upright child
+      const glints = new GpuParticles(gl, "DioramaGlints", PARTICLES_MAT, 16, 0, 40, 31)
       // centre + size from the splat's real world bounds (the reveal pivot is only a depth guess), ~40 cm wide
       let c0 = p.pivot.getTransform().getWorldPosition()
       let drop = scale * 160
@@ -256,7 +274,7 @@ export class WPSplatPatches extends BaseScriptComponent {
       }
       p.mini = {
         t0: getTime(), secs: seconds, c0, h0: ht.getWorldPosition(), r0: ht.getWorldRotation(),
-        target, scale, base, ring, glow, shimmered: false, drop
+        target, scale, base, ringMat, ringShow, glints, shimmered: false, drop
       }
       p.vis = 1
       p.appliedVis = -1
@@ -288,8 +306,11 @@ export class WPSplatPatches extends BaseScriptComponent {
     bt.setWorldPosition(m.target.add(new vec3(0, -m.drop, 0)))
     const a = Math.max(0, Math.min(1, (k - 0.55) / 0.45))
     const breathe = 0.85 + 0.15 * Math.sin(now * 2.2)
-    m.ring.setAlpha(0.85 * a * breathe)
-    m.glow.setAlpha(0.35 * a * breathe)
+    m.ringShow.x = 0.9 * a * breathe
+    m.ringShow.z = a // ink stroke draws itself around as the pedestal appears
+    m.ringShow.y = k >= 1 ? Math.max(0, 1 - (now - m.t0 - m.secs) * 2) : 0 // flash on landing
+    m.ringMat.mainPass.show = m.ringShow
+    m.glints.set(0.8 * a, 22, 30, 6.6)
     if (k >= 1 && !m.shimmered) {
       m.shimmered = true
       this.startReveal(p, m.target) // a glowing wave sweeps over the finished miniature

@@ -1,9 +1,10 @@
 // Voice orb: the narrator, embodied. A small glowing orb floats beside the intro diorama and breathes, sways and
 // leans toward you with the voice (precomputed 30 Hz loudness, Scripts/WPVoiceEnvelope.ts: zero runtime audio
 // analysis). An angelic choir hum loops softly underneath and swells in the pauses between sentences.
-// Cost: 5 sprites (intro only), a handful of uniform writes per frame, destroyed when the intro ends.
+// Cost: 3 GPU particle meshes = 3 draw calls (intro only), a handful of uniform writes per frame, destroyed when the intro ends.
 import {VOICE_ENV, VOICE_ENV_HZ} from "./WPVoiceEnvelope"
-import {Sprite, SpriteTextures} from "./WPSpriteKit"
+import {GpuParticles} from "./WPGpuParticles"
+const PARTICLES_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Particles.mat") as Material
 
 const HUM: AudioTrackAsset = requireAsset("../GeneratedSFX/orb_hum.wav") as AudioTrackAsset
 const HUM_VOL = 0.16
@@ -13,11 +14,9 @@ const OUT_S = 0.6
 export class VoiceOrb {
   private root: SceneObject
   private tr: Transform
-  private core: Sprite
-  private glow: Sprite
-  private halo: Sprite
-  private rings: Sprite[] = []
-  private ringPh = [0, 0.5]
+  private swarm: GpuParticles
+  private coreSwarm: GpuParticles
+  private haze: GpuParticles
   private hum: AudioComponent
   private t0 = 0
   private outT0 = -1
@@ -33,12 +32,10 @@ export class VoiceOrb {
     this.root.setParent(parent)
     this.tr = this.root.getTransform()
     // back to front: wide soft glow, lavender halo, two expanding voice rings, bright core
-    this.glow = new Sprite(this.root, "OrbGlow", SpriteTextures.glow, 26, new vec4(0.62, 0.48, 1, 0), -0.3)
-    this.halo = new Sprite(this.root, "OrbHalo", SpriteTextures.glow, 14, new vec4(1, 0.72, 0.92, 0), -0.2)
-    for (let i = 0; i < 2; i++) this.rings.push(new Sprite(this.root, "OrbRing" + i, SpriteTextures.ring, 8, new vec4(1, 0.95, 1, 0), -0.1 + i * 0.02))
-    this.core = new Sprite(this.root, "OrbCore", SpriteTextures.disc, 5.5, new vec4(1, 0.97, 1, 0), 0)
-    let ro = 40
-    for (const s of [this.glow, this.halo, this.rings[0], this.rings[1], this.core]) s.visual.setRenderOrder(ro++)
+    // all GPU: a soft haze (cloud puffs), an orbiting glint swarm, and a dense bright core swarm
+    this.haze = new GpuParticles(this.root, "OrbHaze", PARTICLES_MAT, 4, 2, 30, 40)
+    this.swarm = new GpuParticles(this.root, "OrbSwarm", PARTICLES_MAT, 30, 1, 20, 41)
+    this.coreSwarm = new GpuParticles(this.root, "OrbCore", PARTICLES_MAT, 12, 1, 8, 42)
     this.hum = this.root.createComponent("Component.AudioComponent") as AudioComponent
     this.hum.audioTrack = HUM
     this.hum.volume = 0
@@ -96,29 +93,15 @@ export class VoiceOrb {
     this.tmp.y = this.home.y + Math.sin(t * 1.3) * 1.6 + e * 1.5
     this.tmp.z = this.home.z + Math.sin(t * 1.4) * 1.2 + toCam.z * e * 4
     this.tr.setWorldPosition(this.tmp)
-    this.tr.setWorldRotation(this.cam.getWorldRotation()) // billboard
     const s = Math.max(0.001, pres * (1 + 0.35 * e))
     this.tmpS.x = s
     this.tmpS.y = s
     this.tmpS.z = s
     this.tr.setLocalScale(this.tmpS)
-    const shimmer = 0.9 + 0.1 * Math.sin(t * 9)
-    this.core.setAlpha(Math.min(1, 0.75 + 0.25 * e) * shimmer)
-    this.halo.setAlpha(0.35 + 0.5 * e)
-    this.glow.setAlpha(0.22 + 0.35 * e)
-    // rings ripple outward faster and brighter while the voice is loud
-    for (let r = 0; r < 2; r++) {
-      this.ringPh[r] = (this.ringPh[r] + dt * (0.35 + 1.1 * e)) % 1
-      const ph = this.ringPh[r]
-      const ring = this.rings[r]
-      const rs = 4 + 10 * ph
-      const rt = ring.so.getTransform()
-      this.tmpS.x = rs
-      this.tmpS.y = rs
-      this.tmpS.z = 1
-      rt.setLocalScale(this.tmpS)
-      ring.setAlpha((1 - ph) * (1 - ph) * (0.15 + 0.6 * e))
-    }
+    // the swarm breathes with the voice (energy e), the core brightens; particles face the camera in the shader
+    this.swarm.set(Math.min(1, 0.55 + 0.45 * e), 7, e, 2.3)
+    this.coreSwarm.set(Math.min(1, 0.7 + 0.3 * e), 1.8, e * 0.5, 5.1)
+    this.haze.set(0.25 + 0.35 * e, 3, 4, 8.7)
     // hum: under the voice, swells in the pauses (angelic "breath" between sentences)
     const out = this.outT0 >= 0 ? 1 - Math.min(1, (now - this.outT0) / OUT_S) : 1
     this.hum.volume = HUM_VOL * (0.55 + 0.45 * (1 - e)) * Math.min(1, t / 1.2) * out
