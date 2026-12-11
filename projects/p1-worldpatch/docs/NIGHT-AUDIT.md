@@ -24,7 +24,9 @@ without errors, not visually confirmed · **PART** = partly · **NO** = not done
 | — | Lens size < 20 MB | likely (raw Assets 9.0 MB) | not exported yet |
 | — | Perf > 43 fps on device | NO DATA | laptop Preview ~6-10 fps for the whole lens (software GPU), not representative. Needs device BENCH |
 | — | LEAF used | DONE | `Assets/LeafTests/`: `wp_demo_full_run` (6 steps in order, no errors) + `wp_pinch_save` (simulated hand pinch-hold saves in 5.7 s) both PASS in Preview. Found: one long frame reset the hold timer -> fixed (grace = 0.15 s AND 3 frames) |
-| — | < 50 draw calls per exhibit | TO MEASURE | count visuals per phase in Preview |
+| — | < 50 draw calls per exhibit | DONE (static count + Preview query) | every step is now well under 50 for lens content: intro clouds 12 -> 3 batched meshes, sparkles 18 -> 1 (`CpuGlints`, WP_Particles mode 3), portal/orb/diorama sprites -> GPU particles. Saved diorama = 5 meshes + splat + caption (Preview query). Next merges listed in the audit agent report: bake static countdown/listening texts into textures, reuse the photo mesh for the waiting wave, one mesh for the 3 visitors |
+| — | Per-frame allocations | DONE (main ones) | `WPSplatPatches.updateMini` (scratch vec3, cached up axis), `WPVisitors.update` (reused tips array, in-place position). LEAF `wp_demo_full_run` PASS after the change |
+| — | Laptop fps (goal 18) | 8–15 fps per step with ONE preview (was 3–6 with two previews running) | Intro 9–12, Listening 14–15, Capture 12, Dreaming 8–12, Done 5–12; it slides down after ~1 min of load (scene stays at 5 meshes, nothing leaks, also with the spin off) = laptop throttling / CPU splat sort in Preview, not lens content |
 
 How to see it yourself: open the project in Lens Studio (no server needed on this laptop: `Secrets.ts` is the offline
 placeholder). The Controller's `demoSplat` makes the Preview "dream" a local splat. Click into the Preview: the cursor is

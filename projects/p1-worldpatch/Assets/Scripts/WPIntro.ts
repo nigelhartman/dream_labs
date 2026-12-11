@@ -7,9 +7,12 @@
 //   "I dream of a flower park..." -> purple portal ring -> flower park grows -> dream fade ->
 //   "Now it's your turn" + instruction -> onDone.
 // Perf: one palette texture + one material for all meshes, ~24 mesh draw calls (city: island + 6 skyline groups),
-// ~9k tris, 12 cloud sprites, 18 pooled sparkles. Everything destroyed on done.
+// ~9k tris, 12 clouds/wisps batched into 3 draw calls (one mesh per texture), 18 sparkles in 1 GPU-faced mesh (was 12 + 18
+// sprite draws). Everything destroyed on done.
 
 import {Sprite, makeText} from "./WPSpriteKit"
+import {SpriteBatch} from "./WPSpriteBatch"
+import {CpuGlints} from "./WPGpuParticles"
 
 // requireAsset needs literal paths (compile-time bundling) - never pass a variable
 const T_RING: Texture = requireAsset("../Intro/intro_portal_ring.png") as Texture
@@ -475,6 +478,7 @@ interface GrowItem {
   z: number
 }
 
+const GLINT_MAT: Material = requireAsset("../WorldPatch/Materials/WP_Particles.mat") as Material
 const N_SPARK = 18
 const N_CLOUD = 8
 const N_WISP = 4 // cloud wisps that stay around/below the island
@@ -487,7 +491,11 @@ export class DreamIntro {
   private dioT: Transform
   private groups: Transform[] = [] // skyline groups (centre first) rise one after another
   private groupStart: number[] = []
-  private wisps: Sprite[] = []
+  private cbatch: SpriteBatch[] = [] // one batch (= 1 draw call) per cloud texture; holds clouds + wisps
+  private cBat: number[] = []
+  private cSlot: number[] = []
+  private wBat: number[] = []
+  private wSlot: number[] = []
   private wispBase: number[] = [] // x, y, z, size
   private underGlow: Sprite
   private tipGlow: Sprite
@@ -513,7 +521,7 @@ export class DreamIntro {
   private meshColor = new vec4(1, 1, 1, 1)
   private audio: AudioComponent = null
 
-  private clouds: Sprite[] = []
+  private glints: CpuGlints = null
   private cloudBase: number[] = [] // x, y, z, size per cloud
   private star: Sprite
   private title: Sprite
@@ -550,7 +558,6 @@ export class DreamIntro {
   private otherVis = 0
 
   // sparkle pool (parallel arrays, no allocations at runtime)
-  private sp: Sprite[] = []
   private spT0: number[] = []
   private spLife: number[] = []
   private spX: number[] = []
@@ -636,6 +643,8 @@ export class DreamIntro {
     this.animSwipeVisit(t, master, dt)
     this.animOutro(t, master, dt)
     this.animSparks(t, master)
+    for (let b = 0; b < this.cbatch.length; b++) this.cbatch[b].commit()
+    this.glints.commit()
   }
 
   // ------------------------------------------------------------------ timeline pieces
@@ -663,7 +672,7 @@ export class DreamIntro {
     st.setLocalScale(this.tmpS)
     // clouds: puff in around the title, then the wind blows them sideways
     for (let k = 0; k < N_CLOUD; k++) {
-      const c = this.clouds[k]
+      const cb = this.cbatch[this.cBat[k]]
       const bx = this.cloudBase[k * 4], by = this.cloudBase[k * 4 + 1], bz = this.cloudBase[k * 4 + 2], sz = this.cloudBase[k * 4 + 3]
       const pin = easeOutBack(ramp(t, 0.05 * k, 0.05 * k + 0.7))
       const w = ramp(t, B_REVEAL + 0.04 * k, B_REVEAL + 1.6 + 0.04 * k)
@@ -671,15 +680,15 @@ export class DreamIntro {
       this.tmp.x = bx + dir * w * w * 70 + Math.sin(t * 0.8 + k) * 1.2
       this.tmp.y = by + w * 6 + Math.cos(t * 0.7 + k * 1.7) * 0.8
       this.tmp.z = bz
-      const ct = c.so.getTransform()
-      ct.setLocalPosition(this.tmp)
-      this.tmpS.x = sz * Math.max(0.01, pin) * (1 + w * 0.3)
-      this.tmpS.y = this.tmpS.x * 0.625
-      this.tmpS.z = 1
-      ct.setLocalScale(this.tmpS)
-      c.setAlpha(clamp01(pin) * (1 - w) * 0.95 * m)
-      c.so.enabled = w < 1
+      if (w >= 1) {
+        cb.hide(this.cSlot[k])
+        continue
+      }
+      // fade = shrink (the batch shares one alpha)
+      const cs = sz * Math.max(0.01, pin) * (1 + w * 0.3) * (1 - w * w)
+      cb.set(this.cSlot[k], this.tmp.x, this.tmp.y, this.tmp.z, cs, cs * 0.625)
     }
+    for (let b = 0; b < this.cbatch.length; b++) this.cbatch[b].setAlpha(0.9 * m)
   }
 
   private animCity(t: number, m: number, dt: number): void {
@@ -732,21 +741,18 @@ export class DreamIntro {
     }
     // cloud wisps drifting around and below the island
     for (let k = 0; k < N_WISP; k++) {
-      const w = this.wisps[k]
+      const wb = this.cbatch[this.wBat[k]]
       const bx = this.wispBase[k * 4], by = this.wispBase[k * 4 + 1], bz = this.wispBase[k * 4 + 2], sz = this.wispBase[k * 4 + 3]
       const win = easeInOut(ramp(t, B_REVEAL + 0.4 + k * 0.15, B_REVEAL + 1.8 + k * 0.15))
       this.tmp.x = bx + Math.sin(t * 0.17 + k * 1.9) * 4
       this.tmp.y = by - 10 * (1 - win) + Math.sin(t * 0.5 + k) * 0.8 + dfade * 8
       this.tmp.z = bz
-      const wt = w.so.getTransform()
-      wt.setLocalPosition(this.tmp)
-      this.tmpS.x = sz * (1 + 0.05 * Math.sin(t * 0.4 + k))
-      this.tmpS.y = sz * 0.5
-      this.tmpS.z = 1
-      wt.setLocalScale(this.tmpS)
-      const wa = win * 0.8 * (1 - dfade) * m
-      w.so.enabled = wa > 0.003
-      w.setAlpha(wa)
+      const wa = win * (1 - dfade) // fade = shrink (batch alpha is shared with the clouds)
+      if (wa * m <= 0.003) wb.hide(this.wSlot[k])
+      else {
+        const ws = sz * (1 + 0.05 * Math.sin(t * 0.4 + k)) * (0.35 + 0.65 * wa)
+        wb.set(this.wSlot[k], this.tmp.x, this.tmp.y, this.tmp.z, ws, ws * 0.5)
+      }
     }
     // gentle sparkles around the spire tips while the city is up
     if (a > 0.5 && t > B_REVEAL + 1.5 && t < B_TURN && this.skipT0 < 0 && this.tops.length > 0) {
@@ -1068,28 +1074,19 @@ export class DreamIntro {
   }
 
   private animSparks(t: number, m: number): void {
+    const g = this.glints
     for (let k = 0; k < N_SPARK; k++) {
-      const s = this.sp[k]
       const age = t - this.spT0[k]
       const life = this.spLife[k]
       if (age < 0 || age > life) {
-        if (s.so.enabled) s.so.enabled = false
+        g.hide(k)
         continue
       }
-      s.so.enabled = true
       const u = age / life
-      this.tmp.x = this.spX[k] + Math.sin(age * 5 + k) * 0.8
-      this.tmp.y = this.spY[k] + this.spVy[k] * age
-      this.tmp.z = this.spZ[k]
-      const tr = s.so.getTransform()
-      tr.setLocalPosition(this.tmp)
-      const sz = this.spSize[k] * (u < 0.2 ? u / 0.2 : 1 - (u - 0.2) * 0.8)
-      this.tmpS.x = sz
-      this.tmpS.y = sz
-      this.tmpS.z = 1
-      tr.setLocalScale(this.tmpS)
-      s.setAlpha((1 - u) * m)
+      const sz = this.spSize[k] * (u < 0.2 ? u / 0.2 : 1 - (u - 0.2) * 0.8) // fade = shrink
+      g.set(k, this.spX[k] + Math.sin(age * 5 + k) * 0.8, this.spY[k] + this.spVy[k] * age, this.spZ[k], sz)
     }
+    g.setAlpha(m)
   }
 
   // ------------------------------------------------------------------ helpers
@@ -1118,12 +1115,15 @@ export class DreamIntro {
     if (this.root) this.root.destroy()
     this.root = null
     this.audio = null
-    this.clouds = []
-    this.sp = []
+    this.cbatch = []
+    this.cBat = []
+    this.cSlot = []
+    this.wBat = []
+    this.wSlot = []
+    this.glints = null
     this.grow = []
     this.groups = []
     this.groupStart = []
-    this.wisps = []
     this.tops = []
     this.rocks = []
     this.heroShone = false
@@ -2110,19 +2110,21 @@ export class DreamIntro {
       -12, 6, 24, 26,
       14, 7, 25, 24
     ]
+    // one SpriteBatch per cloud texture (clouds + wisps share it): assign slots first, then build
+    const bc = [0, 0, 0]
     for (let k = 0; k < N_CLOUD; k++) {
-      const c = new Sprite(this.root, "Cloud" + k, cloudTex[k % 3], 1, new vec4(1, 1, 1, 0), 0)
-      c.visual.setRenderOrder(this.cloudBase[k * 4 + 2] > 18 ? 43 : 39)
-      this.clouds.push(c)
+      this.cBat.push(k % 3)
+      this.cSlot.push(bc[k % 3]++)
     }
 
     // x, y, z, size: wisps below / beside the island (stay after the title clouds blow away)
     this.wispBase = [-42, -14, 24, 34, 42, -16, 26, 38, -16, -34, 30, 30, 18, -24, -24, 50]
     for (let k = 0; k < N_WISP; k++) {
-      const w = new Sprite(this.root, "Wisp" + k, cloudTex[(k + 1) % 3], 1, new vec4(1, 1, 1, 0), 0)
-      w.visual.setRenderOrder(this.wispBase[k * 4 + 2] > 0 ? 39 : 0)
-      w.so.enabled = false
-      this.wisps.push(w)
+      this.wBat.push((k + 1) % 3)
+      this.wSlot.push(bc[(k + 1) % 3]++)
+    }
+    for (let b = 0; b < 3; b++) {
+      this.cbatch.push(new SpriteBatch(this.root, "CloudBatch" + b, cloudTex[b], new vec4(1, 1, 1, 0), bc[b], 39))
     }
 
     // --- outro: dream glow + texts
@@ -2133,11 +2135,11 @@ export class DreamIntro {
     const txtSo = sObj("TurnTexts", this.root)
     txtSo.getTransform().setLocalPosition(new vec3(0, 30, 16))
     this.turnText = makeText(txtSo, "Turn", 110, new vec4(0.97, 0.92, 0.85, 1), Rect.create(-45, 45, -5, 6), 0.3)
-    this.turnText.text = "Now it's your turn"
+    this.turnText.text = "Your turn!"
     this.turnText.depthTest = false
     this.turnText.setRenderOrder(45)
     this.sayText = makeText(txtSo, "Say", 64, new vec4(0.9, 0.84, 1, 1), Rect.create(-50, 50, -10, 5), 0.3)
-    this.sayText.text = "Say “I dream of …” and describe your change,\nthen look up for the photo"
+    this.sayText.text = "Say “I dream of …”\nthen look up for the photo"
     this.sayText.depthTest = false
     this.sayText.setRenderOrder(45)
     this.sayText.getSceneObject().getTransform().setLocalPosition(new vec3(0, -10, 0.3))
@@ -2151,11 +2153,9 @@ export class DreamIntro {
     this.setTextAlpha(this.hint, 0)
 
     // --- sparkle pool
+    // one mesh, GPU camera-facing star glints (WP_Particles mode 3)
+    this.glints = new CpuGlints(this.root, "Sparks", GLINT_MAT, N_SPARK, 44)
     for (let k = 0; k < N_SPARK; k++) {
-      const s = new Sprite(this.root, "Spark" + k, starTex, 2, k % 3 === 0 ? new vec4(1, 0.8, 0.95, 1) : new vec4(0.85, 0.78, 1, 1), 0)
-      s.visual.setRenderOrder(44)
-      s.so.enabled = false
-      this.sp.push(s)
       this.spT0.push(-100)
       this.spLife.push(1)
       this.spX.push(0)

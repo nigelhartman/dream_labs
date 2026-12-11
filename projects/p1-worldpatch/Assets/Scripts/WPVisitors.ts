@@ -36,6 +36,7 @@ export class Visitors {
   private right = new vec3(1, 0, 0)
   private t0 = 0
   private outT0 = -1
+  private tips: vec3[] = [] // reused every frame
   private tmpS = new vec3(1, 1, 1)
   alive = false
   pops = 0
@@ -95,7 +96,8 @@ export class Visitors {
       }
     }
     // pokers: fingertips, or the Preview mouse while the button is down
-    const tips: vec3[] = []
+    const tips = this.tips
+    tips.length = 0
     for (const h of this.hands) if (h && h.isTracked()) tips.push(h.indexTip.position)
     const m = PreviewMouse.peek()
     const ray = m && m.down ? m.ray() : null
@@ -105,7 +107,11 @@ export class Visitors {
       const x = Math.sin(a) * v.rx
       const y = Math.sin(a * 2) * v.ry * 0.5 + (v.kind === 1 ? 10 : 0)
       const z = Math.cos(a) * 8
-      v.pos = this.centre.add(this.right.uniformScale(x)).add(new vec3(0, y, 0)).add(new vec3(this.right.z, 0, -this.right.x).uniformScale(z))
+      const r = this.right
+      if (!v.pos) v.pos = new vec3(0, 0, 0)
+      v.pos.x = this.centre.x + r.x * x + r.z * z
+      v.pos.y = this.centre.y + r.y * x + y
+      v.pos.z = this.centre.z + r.z * x - r.x * z
       v.tr.setWorldPosition(v.pos)
       v.tr.setWorldRotation(camRot)
       let scale = SIZE_CM

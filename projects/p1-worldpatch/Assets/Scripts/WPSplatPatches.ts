@@ -71,7 +71,10 @@ const SLIDE_OUT_S = 0.4
 const SLIDE_IN_DELAY_S = 0.25 // 12-11 perf: incoming dream starts when the outgoing one is mostly gone (2 splats ~ 2x frame time)
 const SLIDE_FRAC = 0.55 // slide distance = this * patch depth (sideways, in the capture view)
 
+const UP = vec3.up()
+
 @component
+
 export class WPSplatPatches extends BaseScriptComponent {
   @input
   @hint("Maximum number of patches kept in the world (oldest removed first)")
@@ -286,6 +289,9 @@ export class WPSplatPatches extends BaseScriptComponent {
 
   private miniDone: () => void = null
 
+  private mA = new vec3(0, 0, 0) // updateMini scratch (no per-frame allocations)
+  private mB = new vec3(0, 0, 0)
+
   private updateMini(p: Patch, now: number): void {
     const m = p.mini
     const k = Math.min(1, (now - m.t0) / m.secs)
@@ -293,17 +299,26 @@ export class WPSplatPatches extends BaseScriptComponent {
     const s = 1 + (m.scale - 1) * e
     this.setFx(p, "gather", k < 1 ? Math.sin(Math.PI * Math.min(1, k * 1.15)) : 0) // particle flight, back to 0 on landing
     // centre arcs up a little on the way so it reads as "lifted out of the room"
-    const c = vec3.lerp(m.c0, m.target, e).add(new vec3(0, Math.sin(Math.PI * e) * 25, 0))
+    const c = this.mA
+    c.x = m.c0.x + (m.target.x - m.c0.x) * e
+    c.y = m.c0.y + (m.target.y - m.c0.y) * e + Math.sin(Math.PI * e) * 25
+    c.z = m.c0.z + (m.target.z - m.c0.z) * e
     const yaw = e * 0.6 + Math.max(0, now - m.t0 - m.secs) * 0.35 // keeps turning slowly once it is a diorama
-    const R = quat.angleAxis(yaw, vec3.up())
+    const R = quat.angleAxis(yaw, UP)
     const off = R.multiplyVec3(m.h0.sub(m.c0)).uniformScale(s)
     const ht = p.holder.getTransform()
     ht.setWorldPosition(c.add(off))
     ht.setWorldRotation(R.multiply(m.r0))
-    ht.setWorldScale(new vec3(s, s, s))
+    this.mB.x = s
+    this.mB.y = s
+    this.mB.z = s
+    ht.setWorldScale(this.mB)
     // pedestal fades in under the diorama, breathes softly
     const bt = m.base.getTransform()
-    bt.setWorldPosition(m.target.add(new vec3(0, -m.drop, 0)))
+    this.mB.x = m.target.x
+    this.mB.y = m.target.y - m.drop
+    this.mB.z = m.target.z
+    bt.setWorldPosition(this.mB)
     const a = Math.max(0, Math.min(1, (k - 0.55) / 0.45))
     const breathe = 0.85 + 0.15 * Math.sin(now * 2.2)
     m.ringShow.x = 0.9 * a * breathe
