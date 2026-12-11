@@ -419,3 +419,21 @@ Template:
 - **Tested, no gain (04:10):** pruning needle splats (SHARP output has none with axis ratio > 10) and growing all splats 1.15x/1.3x before selection (PSNR -0.7 to -3.8 dB, more holes). Keep: knapsack on raw splats + opacity boost.
 - **Importance viewpoints (04:20, offline, 3 scenes, 65 ms):** current 5 views within ±25 cm vs 7 views within ±50 cm. Walking views (up to 60 cm off): holes 5.8-6.6 % → 3.3-5.4 % with wide views, but from the capture pose quality drops (bath: PSNR 26.7 → 20.6, holes 2.3 → 7.3 %). Kept ±25 cm: the reveal and the filming happen near the capture pose. Idea for later: weight the capture view higher instead of a plain max.
 - **Deployed (04:30):** 10 importance views = the 5 near ones at weight 1 + 5 "walking" views (±50 cm, diagonal) at weight 0.5, max over views. Walking holes 5.8/6.5/6.6 % → 3.9/5.5/5.1 %, capture view −0.3..−0.6 dB. Selection takes ~0.85 s per dream.
+
+### Splat shader-graph params read back `undefined` unless declared in the .mat (p1-worldpatch, 12-11 night)
+- **Problem:** custom `reveal`/`hand0` params on the Gaussian Splatting graph: splat invisible, `mainPass.reveal` = undefined at runtime.
+- **Cause:** the `.mat` file's `Properties` list didn't contain the new graph params.
+- **Fix:** add each param to the `.mat` Properties (typeIdx 1 float, 4 vec3, 5 vec4). Code nodes DO work in splat graphs at the Vertex stage (outputs to WorldPosition + FinalColor): per-splat FX on the GPU, no CPU cost.
+
+### Hand-editing `.graphShader` YAML: keep the block indent; avoid `pow()` on negatives (p1-worldpatch, 12-11 night)
+- Every GLSL line inside `String: |-` needs the 12-space indent + tab, or LS says "file is not a valid graph" and the material renders magenta-checkered.
+- `pow(x, 2.0)` with negative x is undefined in GLSL (filled the whole disc on the laptop GPU). Use `x*x`.
+- Right after a shader reimport, the first Preview reset can see `material.mainPass == null`: guard uniform writes.
+
+### Preview mouse on a Specs project = InteractionKit MouseInteractor + Touch events (p1-worldpatch, 12-11)
+- In the Specs Preview, mouse clicks fire `TouchStartEvent`/`TouchEndEvent`, and `InteractionManager.getInstance().getInteractorsByType(InteractorInputType.Mouse)[0]` gives `startPoint`/`direction` of the cursor ray. Use them as a fake fingertip for hand-only effects (`Assets/Scripts/WPMouse.ts`).
+- `CapturePanelScreenshotTool` with `outputPath` reports "saved" but does NOT create a missing folder: mkdir first.
+- Headless Preview on a Latitude 5410 (i5, no dGPU) runs the full lens at ~6-10 fps (p95 120-260 ms) even in the idle intro: laptop numbers say nothing about the SPECS. Measure on device.
+
+### Splat diorama: scale around the splat's world AABB centre, not a pivot guess (p1-worldpatch, 12-11)
+- Scaling the holder transform shrinks a GaussianSplattingVisual crisply (it scales the Gaussians). But scaling around the reveal pivot put off-centre content outside the narrow SPECS view. `GaussianSplattingVisual` extends `MaterialMeshVisual`: `worldAabbMin()/worldAabbMax()` give the real centre and size.

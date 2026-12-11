@@ -1,0 +1,23 @@
+- !<AssetImportMetadata/703bdb01-82be-4dd7-b6fe-397e08d70cdc>
+  ImportedAssetIds:
+    demo_jungle_20k: !<reference> a2ae4e8e-4ab2-43e5-abea-c9edad4f18db
+  ImporterName: GaussianSplattingAssetImporter
+  PrimaryAsset: !<reference> a2ae4e8e-4ab2-43e5-abea-c9edad4f18db
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    {}
+  DependentFiles:
+    []
+  ImporterSettings: !<GaussianSplattingImporterSettings>
+    CompressionProfile: Balanced
+    BitsCenter: 10
+    BitsScale: 10
+    BitsRotation: 8
+    QuatPackingMethod: Automatic
+    BitsColor: 7
+    PreserveOrder: false
+    MinimumOpacity: 0.000000
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000

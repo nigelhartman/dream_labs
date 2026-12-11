@@ -1,0 +1,265 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 2
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: live
+        SortIndex:
+          Variable: 0
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Live
+        Tooltip:
+          String: "0..1: viewer is inside (brighter, faster swirl)."
+      PositionX: -380
+      PositionY: 54
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Live
+    Node1:
+      DependencyIndex: 1
+      LevelID: 1
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        Group:
+          String: Portal
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: show
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Show
+        Tooltip:
+          String: "x = overall alpha, y = open flash, z = draw-in (0..1 ring drawn around), w = seed"
+      PositionX: -313
+      PositionY: 176
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Show
+    Node2:
+      DependencyIndex: 2
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            // Dream Labs step-4 "visitors": comic doodles drawn procedurally on one quad (additive, bright = visible on
+            // Specs). live = kind (0 bird, 1 helicopter). show = (alpha, pop 0..1, flap/rotor speed, seed).
+            // Outline boils at 8 fps like a hand-drawn cartoon; a pop draws a burst ring + star rays.
+            input_float liveIn;
+            input_vec4 showIn;
+            output_vec4 result;
+
+            float seg(vec2 p, vec2 a, vec2 b)
+            {
+            	vec2 pa = p - a;
+            	vec2 ba = b - a;
+            	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+            	return length(pa - ba * h);
+            }
+
+            float ell(vec2 p, vec2 c, vec2 r)
+            {
+            	vec2 q = (p - c) / r;
+            	return abs(length(q) - 1.0) * min(r.x, r.y);
+            }
+
+            void main()
+            {
+            	vec2 uv = system.getSurfaceUVCoord0();
+            	vec2 p = (uv - 0.5) * 2.0;
+            	float t = system.getTimeElapsed();
+            	float seed = showIn.w;
+            	float tq = floor(t * 8.0) / 8.0;
+            	p += 0.018 * vec2(sin(p.y * 9.0 + tq * 17.0 + seed), cos(p.x * 8.0 + tq * 13.0 + seed * 1.3));
+            	float sp = showIn.z;
+            	float d = 9.0;
+            	if (liveIn < 0.5) {
+            		float f = sin(t * sp * 9.0 + seed);
+            		vec2 tipL = vec2(-0.8, 0.05 + 0.32 * f);
+            		vec2 midL = vec2(-0.38, 0.22 + 0.2 * f);
+            		vec2 tipR = vec2(0.8, 0.05 + 0.32 * f);
+            		vec2 midR = vec2(0.38, 0.22 + 0.2 * f);
+            		d = min(d, seg(p, vec2(-0.08, 0.0), midL));
+            		d = min(d, seg(p, midL, tipL));
+            		d = min(d, seg(p, vec2(0.08, 0.0), midR));
+            		d = min(d, seg(p, midR, tipR));
+            		d = min(d, ell(p, vec2(0.0, -0.05), vec2(0.13, 0.1)));
+            		d = min(d, seg(p, vec2(0.0, -0.15), vec2(-0.05, -0.32)));
+            		d = min(d, seg(p, vec2(0.0, -0.15), vec2(0.07, -0.31)));
+            	} else {
+            		float a = t * sp * 25.0;
+            		d = min(d, ell(p, vec2(-0.1, -0.08), vec2(0.36, 0.24)));
+            		d = min(d, ell(p, vec2(-0.22, -0.02), vec2(0.13, 0.1)));
+            		d = min(d, seg(p, vec2(0.24, -0.04), vec2(0.82, 0.06)));
+            		d = min(d, ell(p, vec2(0.84, 0.07), vec2(0.09, 0.09) * (0.4 + 0.6 * abs(sin(a * 1.7)))));
+            		d = min(d, seg(p, vec2(-0.1, 0.16), vec2(-0.1, 0.3)));
+            		float rl = 0.85 * abs(cos(a));
+            		d = min(d, seg(p, vec2(-0.1 - rl, 0.31), vec2(-0.1 + rl, 0.31)));
+            		d = min(d, seg(p, vec2(-0.42, -0.46), vec2(0.2, -0.46)));
+            		d = min(d, seg(p, vec2(-0.3, -0.46), vec2(-0.24, -0.3)));
+            		d = min(d, seg(p, vec2(0.08, -0.46), vec2(0.02, -0.3)));
+            	}
+            	float line = smoothstep(0.05, 0.02, d);
+            	float glow = exp(-d * 9.0) * 0.35;
+            	float pop = showIn.y;
+            	float r = length(p);
+            	float ring = smoothstep(0.05, 0.0, abs(r - (0.3 + 0.65 * pop))) * (1.0 - pop);
+            	float ang = atan(p.y, p.x);
+            	float rays = smoothstep(0.75, 1.0, sin(ang * 8.0)) * smoothstep(0.2 + 0.7 * pop, 0.15 + 0.7 * pop, abs(r - 0.15 - 0.6 * pop)) * (1.0 - pop);
+            	vec3 lime = vec3(0.78, 1.0, 0.38);
+            	vec3 col = lime * (glow + line * 0.6) + vec3(1.0) * line * 0.5;
+            	col *= (1.0 - pop);
+            	col += vec3(1.0, 0.95, 0.75) * (ring + rays * 0.8) * step(0.001, pop);
+            	result = vec4(col * showIn.x, 1.0);
+            }
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Visitor Doodle
+        UseExternalFile:
+          Variable: false
+        liveIn:
+          Connection0:
+            NodeLevelID: 2
+            PortID: Output
+          Variable: 0.0
+        showIn:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [1.0, 0.0, 1.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        result:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: -59
+      PositionY: 91
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: Custom Code
+    Node3:
+      CommentSizeX: 0
+      CommentSizeY: 0
+      DependencyIndex: 3
+      LevelID: 4
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Depth:
+          Variable: 1.0
+        DepthMode:
+          ItemIndex: 0
+          ItemList: "Non-Linear - Normalized [0 to 1] : Linear - Normalized [-1 to 1] : View Space - Non-Normalized [-near to -far]"
+        DontFreezeSpec:
+          Variable: false
+        FinalColor:
+          ClassType1: COLOR
+          Connection0:
+            NodeLevelID: 0
+            PortID: result
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor1:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor2:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor3:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        GSplatPointSize:
+          Variable: 0.0
+        GSplatRotation:
+          Variable: [0.0, 0.0, 0.0, 1.0]
+        GSplatScale:
+          Variable: [0.0, 0.0, 0.0]
+        Motion Vector Pass:
+          ItemIndex: 0
+          ItemList: "Write Velocity and Depth : Discard Velocity but Write Depth : Discard Velocity and Depth"
+        Negative:
+          Variable: false
+        PrevWorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        RayDirection:
+          Variable: [0.0, 1.0, 0.0]
+        RayOrigin:
+          Variable: [0.0, 0.0, 0.0]
+        ShowPrevPos:
+          Variable: false
+        Targets:
+          ItemIndex: 0
+          ItemList: "1 : 2 : 3 : 4"
+        Type:
+          ItemIndex: 0
+          ItemList: "3D : Post Effect : Hair : Gaussian Splatting"
+        WorldNormal:
+          Variable: [0.0, 1.0, 0.0]
+        WorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        WorldTangent:
+          Variable: [0.0, 0.0, 1.0]
+        WriteDepth:
+          Variable: false
+      PositionX: 220
+      PositionY: 90
+      TemplateID: nodes_main_graph
+      Title1: Shader
+      Title2: 3D
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.shaders

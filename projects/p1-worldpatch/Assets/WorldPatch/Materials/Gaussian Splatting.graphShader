@@ -393,7 +393,7 @@ Nodes:
             	outPos = mix(q, orbPosIn, g) + side * (sin(g * 3.14159) * length(to) * 0.3);
             	float a = opacityIn * e * (1.0 - smoothstep(0.82, 1.0, g));
             	vec3 tint = vec3(0.85, 0.7, 1.0) * band * 1.4 + vec3(1.0, 0.9, 1.0) * (min(glow, 1.0) * 0.6 + g * 0.8);
-            	vec3 rgb = mix(splatColor.rgb, min(iri, vec3(1.0)) * splatColor.a, iriK * 0.7); // hand: iridescent shimmer
+            	vec3 rgb = mix(splatColor.rgb, min(iri, vec3(1.0)) * splatColor.a, iriK * 0.45); // hand: iridescent shimmer
             	outColor = vec4(rgb * a + tint * splatColor.a * a, splatColor.a * a);
             }
         CustomCodeNodeAsset:

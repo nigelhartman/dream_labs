@@ -4,6 +4,8 @@
 
 import {SkipHold} from "./WPSkipHold"
 import {VoiceOrb} from "./WPVoiceOrb"
+import {PreviewMouse} from "./WPMouse"
+import {Visitors} from "./WPVisitors"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
@@ -44,6 +46,8 @@ const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_int
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
 const LIVE_MODE = true
+const DEMO_DREAM_S = 7 // editor demo: how long the waiting photo stays up (play with it)
+const DEMO_SAVE_AFTER_S = 9 // editor demo autotest: save as diorama this long after the dream appears
 // Splat performance benchmark (12-11 night): set true for ONE device run, then back to false.
 const BENCH_MODE = false
 // jobs = server /files/<job>.spz; nosort = GaussianSplattingVisual.skipSorting (files "-far" are pre-sorted back-to-front)
@@ -131,6 +135,11 @@ export class WPController extends BaseScriptComponent {
   @input
   @hint("Editor test driver: number of dream cycles to run back to back")
   autoTestCycles: number = 1
+
+  @input
+  @allowUndefined
+  @hint("Editor-only demo: with a small splat here, Preview skips the dream server and 'dreams' this splat, so all 6 steps run on a laptop (mouse = fingertip). Ignored on device.")
+  demoSplat: GaussianSplattingAsset
 
   @input
   @hint("Show the camera/ASR diagnostics line above the status card")
@@ -252,9 +261,10 @@ export class WPController extends BaseScriptComponent {
     this.card.getSceneObject().enabled = false // no floating window: wrist + head-locked caption only
     this.card.onDream.add((src) => this.onPress("dock/" + src))
     this.card.onRetry.add(() => this.retry())
+    this.mouse = PreviewMouse.get(this)
     if (this.isEditor && this.autoTestInEditor) {
       this.autoTestLeft = Math.max(1, this.autoTestCycles)
-      this.autoTestCycle()
+      if (!this.demo) this.autoTestCycle() // demo: the cycle starts when the intro ends (endTutorial)
     }
     this.ensureCamera() // request the camera at lens start, before ASR/internet are used
     this.after(3.0, () => {
@@ -287,11 +297,23 @@ export class WPController extends BaseScriptComponent {
       this.guard("mic", () => this.pumpMic())
       this.guard("music", () => this.updateMusic())
       if (this.benchSampling) this.benchDts.push(getDeltaTime())
+      if (this.isEditor) this.logFrameTimes()
       this.guard("pinchSkip", () => this.checkPinchSkip())
       this.guard("saveHold", () => this.checkSaveHold())
       this.guard("ambience", () => this.updateAmbience())
       this.guard("intro", () => {
         if (this.intro && this.intro.playing) this.intro.update()
+        // step 4: comic visitors float around the waiting photo while the dream is cooking
+        const dreaming = this.phase === Phase.Uploading
+        if (dreaming && (!this.visitors || !this.visitors.alive)) {
+          if (!this.visitors) {
+            this.visitors = new Visitors(this.sceneObject)
+            this.visitors.onPop = () => this.play("press")
+          }
+          this.visitors.start(this.camTr)
+          if (this.isEditor && this.autoTestInEditor) this.after(2.5, () => this.visitors && this.visitors.debugPop(1))
+        } else if (!dreaming && this.visitors && this.visitors.alive) this.visitors.stop()
+        if (this.visitors && this.visitors.alive) this.visitors.update(this.camTr.getWorldRotation())
         if (this.orb && this.orb.alive) {
           if (!this.tutorialOn) this.orb.stop()
           this.orb.update()
@@ -324,7 +346,7 @@ export class WPController extends BaseScriptComponent {
       this.wrist.getSceneObject().enabled = false // no watch in live mode: voice only
       this.startLive()
       if (BENCH_MODE) this.after(3, () => this.runBench().catch((e) => print(TAG + " BENCH failed: " + this.errText(e))))
-      else if (!(this.isEditor && this.autoTestInEditor)) this.after(1.5, () => this.playTutorial())
+      else if (!(this.isEditor && this.autoTestInEditor && !this.demo)) this.after(1.5, () => this.playTutorial()) // demo keeps the intro
     }
   }
 
@@ -609,6 +631,32 @@ export class WPController extends BaseScriptComponent {
   // ---------------------------------------------------------------- ending: tweak once, save as diorama, ambience
 
   private orb: VoiceOrb = null
+  private mouse: PreviewMouse = null
+  /** Editor demo only when a demo splat is set AND no real server is configured (Secrets.ts offline placeholder). */
+  private get demo(): boolean {
+    return this.isEditor && !!this.demoSplat && WORLDPATCH_URL.indexOf("offline.invalid") >= 0
+  }
+  private visitors: Visitors = null
+  private ftDts: number[] = []
+  private ftT0 = 0
+
+  /** Editor-only: every 5 s print fps / p95 / worst frame (laptop Preview, NOT device numbers). */
+  private logFrameTimes(): void {
+    const now = getTime()
+    if (this.ftT0 === 0) this.ftT0 = now
+    this.ftDts.push(getDeltaTime())
+    if (now - this.ftT0 < 5) return
+    const d = this.ftDts.sort((x, y) => x - y)
+    let sum = 0
+    for (const v of d) sum += v
+    const p95 = d[Math.min(d.length - 1, Math.floor(d.length * 0.95))] * 1000
+    const worst = d[d.length - 1] * 1000
+    const over40 = d.filter((v) => v > 0.04).length
+    print(TAG + " FRAMES phase=" + Phase[this.phase] + (this.tutorialOn ? "/intro" : "") + " fps=" + (d.length / sum).toFixed(1) +
+      " p95=" + p95.toFixed(1) + "ms worst=" + worst.toFixed(1) + "ms over40ms=" + over40 + "/" + d.length)
+    this.ftDts = []
+    this.ftT0 = now
+  }
   private endStage = 0 // 0 none, 1 dream shown (tweak offered), 2 tweak used (save only), 3 saving, 4 saved
   private tweakUsed = false
   private saveT = 0
@@ -638,7 +686,8 @@ export class WPController extends BaseScriptComponent {
     let hand = null
     if (armed) for (const h of this.skipHands) if (h && h.isTracked() && h.isPinching()) hand = h
     const dt = getDeltaTime()
-    if (!hand) {
+    const mouseAt = armed && !hand && this.mouse && this.mouse.down ? this.mouse.point(45) : null // Preview: hold the mouse button
+    if (!hand && !mouseAt) {
       this.saveLost += dt
       if (!armed || this.saveLost > 0.15) {
         this.saveT = 0
@@ -649,7 +698,7 @@ export class WPController extends BaseScriptComponent {
     this.saveLost = 0
     this.saveT += dt
     if (!this.saveUi) this.saveUi = new SkipHold(this.sceneObject)
-    const pos = hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5)
+    const pos = hand ? hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5) : mouseAt
     const toCam = this.camTr.getWorldPosition().sub(pos).normalize()
     this.saveUi.show(pos.add(toCam.uniformScale(2)), this.camTr.getWorldRotation(), Math.min(1, this.saveT / SAVE_HOLD_S), this.saveT)
     if (this.saveT >= SAVE_HOLD_S) {
@@ -800,6 +849,7 @@ export class WPController extends BaseScriptComponent {
     if (!this.tutorialOn) return
     this.tutorialOn = false
     print(TAG + " intro done -> say \u201cI dream of \u2026\u201d")
+    if (this.demo && this.autoTestLeft > 0) this.after(1.0, () => this.autoTestCycle())
   }
 
   private stopTutorial(): void {
@@ -1670,6 +1720,7 @@ export class WPController extends BaseScriptComponent {
   }
 
   private async upload(cap: Capture): Promise<void> {
+    if (this.demo) return this.uploadDemo(cap)
     const myFlow = this.flowId
     this.phase = Phase.Uploading
     this.card.setStage("Dreaming")
@@ -1824,6 +1875,54 @@ export class WPController extends BaseScriptComponent {
         this.after(3.0, () => this.portals.onSwipe(p, -1))
         this.after(6.0, () => this.portals.onSwipe(p, 1))
       }
+    }
+  }
+
+  /**
+   * Editor-only stand-in for the dream server: the waiting photo stays up (and playable) for a few seconds,
+   * then the local demo splat unfolds through the same patch/portal/ending path as a real dream.
+   */
+  private async uploadDemo(cap: Capture): Promise<void> {
+    const myFlow = this.flowId
+    this.phase = Phase.Uploading
+    this.card.setStage("Dreaming")
+    print(TAG + " DEMO dreaming (no server): \"" + cap.prompt + "\"")
+    await this.delay(DEMO_DREAM_S)
+    if (myFlow !== this.flowId) return
+    this.phase = Phase.Loading
+    this.fx.clear()
+    const asset = this.demoSplat
+    const depthCm = 150
+    const patch = this.patches.addPatch(asset, cap.pose, 1, 1, depthCm, false)
+    if (cap.portal) {
+      const pt = cap.portal
+      if (pt.patch) this.patches.removePatch(pt.patch)
+      pt.patch = patch
+      pt.addDesign({asset, kx: 1, ky: 1, depthCm, prompt: cap.prompt})
+      this.patches.setVisibility(patch, pt.vis)
+    }
+    this.phase = Phase.Done
+    this.wrist.setState(WristState.Done)
+    this.card.showDone(cap.prompt, "preview demo · " + this.patches.count + "/3 patches")
+    this.card.setDockLabel("Dream")
+    print(TAG + " DEMO dream shown")
+    this.after(1.6, () => this.offerEnd())
+    if (this.autoTestInEditor) {
+      // unattended demo: point at the dream for a while (rainbow), then save it as a diorama
+      this.after(3.0, () => print(TAG + " DEMO touch"))
+      // headless Preview has no mouse: sweep a virtual fingertip across the dream so the rainbow shows
+      for (let k = 0; k <= 24; k++) {
+        this.after(3.0 + k * 0.2, () => {
+          const c = this.camTr
+          const r = c.right
+          const pt = c.getWorldPosition().add(c.back.uniformScale(45)).add(r.uniformScale(-14 + 1.2 * k)).add(new vec3(0, -4 + 3 * Math.sin(k * 0.5), 0))
+          this.patches.debugHands = [new vec4(pt.x, pt.y, pt.z, 1)]
+        })
+      }
+      this.after(8.2, () => (this.patches.debugHands = null))
+      this.after(DEMO_SAVE_AFTER_S, () => {
+        if (myFlow === this.flowId && this.phase === Phase.Done && (this.endStage === 1 || this.endStage === 2)) this.saveDream()
+      })
     }
   }
 

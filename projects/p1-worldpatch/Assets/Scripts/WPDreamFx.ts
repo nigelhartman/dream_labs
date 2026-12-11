@@ -7,6 +7,7 @@
 //  4. fly(): every tile flies back along its view ray to its 3D target (depth grid from the server)
 //     and assembles where the splat appears; empty tiles fly away and dissolve; then all tiles shrink away.
 // One RenderMeshVisual for all tiles (one draw call); vertices are rewritten while animating only.
+import {PreviewMouse} from "./WPMouse"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {CapturePose} from "./WPSplatPatches"
 import {getQuadMesh, makeRadialTexture, makeText, Sprite, SpriteTextures} from "./WPSpriteKit"
@@ -1114,6 +1115,33 @@ export class DreamFx {
           this.dropX[d] = x
           this.dropY[d] = y
           this.dropT[d] = this.waveT
+        }
+      }
+    }
+    // Preview: click (or hold) on the waiting photo = a fingertip poke where the cursor ray hits it
+    const m = PreviewMouse.peek()
+    const r = m && m.down ? m.ray() : null
+    if (r && this.touchN < MAX_TOUCH) {
+      const ls = inv.multiplyPoint(r.start)
+      const ld = inv.multiplyDirection(r.dir)
+      if (Math.abs(ld.z) > 1e-4) {
+        const t = (-PHOTO_D - ls.z) / ld.z
+        const x = ls.x + ld.x * t
+        const y = ls.y + ld.y * t + PHOTO_DROP
+        if (t > 0 && Math.abs(x) <= hw && Math.abs(y) <= hh) {
+          this.touchX[this.touchN] = x
+          this.touchY[this.touchN] = y
+          this.touchD[this.touchN] = 4
+          this.touchN++
+          any = true
+          if (now - this.lastDropT > 0.22) {
+            this.lastDropT = now
+            const d = this.dropNext
+            this.dropNext = (this.dropNext + 1) % MAX_DROPS
+            this.dropX[d] = x
+            this.dropY[d] = y
+            this.dropT[d] = this.waveT
+          }
         }
       }
     }

@@ -33,6 +33,7 @@
     autoTestInEditor: false
     cameraSmallerSide: false
     card: false
+    demoSplat: false
     micTrack: false
     patches: false
     showDebug: false
@@ -53,6 +54,7 @@
       cameraSmallerSide: !<float> 1024.000000
       autoTestInEditor: false
       autoTestCycles: !<float> 1.000000
+      demoSplat: !<reference.GaussianSplattingAsset> 00000000-0000-0000-0000-000000000000
       showDebug: true
       testPreCaptureInEditor: false
       micTrack: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
@@ -67,6 +69,7 @@
     - '// @input float cameraSmallerSide = 756 {"hint":"Smaller camera image side requested from CameraModule (px)"}'
     - '// @input bool autoTestInEditor {"hint":"Editor-only test driver: auto-press Dream at 2 s and again at 5 s (same code path as a click). Keep OFF for device builds."}'
     - '// @input float autoTestCycles = 1 {"hint":"Editor test driver: number of dream cycles to run back to back"}'
+    - "// @input Asset.GaussianSplattingAsset demoSplat {\"hint\":\"Editor-only demo: with a small splat here, Preview skips the dream server and 'dreams' this splat, so all 6 steps run on a laptop (mouse = fingertip). Ignored on device.\"}"
     - '// @input bool showDebug = true {"hint":"Show the camera/ASR diagnostics line above the status card"}'
     - '// @input bool testPreCaptureInEditor {"hint":"Editor test: ignore fresh stream frames after press #2 so the photo-from-start fallback runs. Keep OFF."}'
     - '// @input Asset.AudioTrackAsset micTrack {"hint":"Microphone Audio asset: records the spoken prompt so the server can transcribe it in English (Whisper)"}'

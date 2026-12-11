@@ -3,6 +3,7 @@
 // under a holder at the capture pose with local rotation 180° about X and scale 100 (m -> cm).
 // Reveal = "bloom" from the patch's depth centre + glow burst + chime. Keeps at most `maxPatches`.
 
+import {PreviewMouse} from "./WPMouse"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import {Sprite, SpriteTextures} from "./WPSpriteKit"
 
@@ -53,6 +54,7 @@ interface Mini {
   ring: Sprite
   glow: Sprite
   shimmered: boolean
+  drop: number // pedestal sits this far below the diorama centre
 }
 
 const FX_REVEAL_S = 2.4 // GPU wavefront: near splats first, the far room last
@@ -235,9 +237,25 @@ export class WPSplatPatches extends BaseScriptComponent {
       base.getTransform().setWorldRotation(quat.fromEulerAngles(-Math.PI / 2, 0, 0)) // flat, facing up
       const glow = new Sprite(base, "DioramaGlow", SpriteTextures.glow, 70, new vec4(0.7, 0.55, 1, 0), -0.1)
       const ring = new Sprite(base, "DioramaRing", SpriteTextures.ring, 52, new vec4(1, 0.92, 1, 0), 0)
+      // centre + size from the splat's real world bounds (the reveal pivot is only a depth guess), ~40 cm wide
+      let c0 = p.pivot.getTransform().getWorldPosition()
+      let drop = scale * 160
+      try {
+        const gv = p.splatObj.getComponent("Component.GaussianSplattingVisual") as GaussianSplattingVisual
+        const mn = gv.worldAabbMin()
+        const mx = gv.worldAabbMax()
+        const sz = mx.sub(mn)
+        if (sz.length > 1 && sz.length < 5000) {
+          c0 = mn.add(mx).uniformScale(0.5)
+          scale = Math.max(0.03, Math.min(0.25, 40 / Math.max(sz.x, sz.z, sz.y * 1.2)))
+          drop = (sz.y * scale) / 2 + 2
+        }
+      } catch (e) {
+        print("[WP] diorama bounds unavailable, using pivot: " + e)
+      }
       p.mini = {
-        t0: getTime(), secs: seconds, c0: p.pivot.getTransform().getWorldPosition(), h0: ht.getWorldPosition(), r0: ht.getWorldRotation(),
-        target, scale, base, ring, glow, shimmered: false
+        t0: getTime(), secs: seconds, c0, h0: ht.getWorldPosition(), r0: ht.getWorldRotation(),
+        target, scale, base, ring, glow, shimmered: false, drop
       }
       p.vis = 1
       p.appliedVis = -1
@@ -265,7 +283,7 @@ export class WPSplatPatches extends BaseScriptComponent {
     ht.setWorldScale(new vec3(s, s, s))
     // pedestal fades in under the diorama, breathes softly
     const bt = m.base.getTransform()
-    bt.setWorldPosition(m.target.add(new vec3(0, -m.scale * 160, 0)))
+    bt.setWorldPosition(m.target.add(new vec3(0, -m.drop, 0)))
     const a = Math.max(0, Math.min(1, (k - 0.55) / 0.45))
     const breathe = 0.85 + 0.15 * Math.sin(now * 2.2)
     m.ring.setAlpha(0.85 * a * breathe)
@@ -327,6 +345,14 @@ export class WPSplatPatches extends BaseScriptComponent {
       } else if (h && h.isTracked()) {
         on = true
         pos = h.indexTip.position
+      } else if (i === 0) {
+        // Preview: the mouse cursor is the fingertip (hover = rainbow, hold the button = stronger push)
+        const m = PreviewMouse.peek()
+        const mp = m ? m.point(m.down ? 55 : 40) : null
+        if (mp) {
+          on = true
+          pos = mp
+        }
       }
       this.handW[i] = Math.max(0, Math.min(1, this.handW[i] + (on ? dt : -dt) / HAND_ON_S))
       const v = this.handV[i]

@@ -6,6 +6,7 @@
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
     - !<own> 44f350d0-0716-41f6-a0a9-4b72851f4827
+    - !<own> d442f732-fc4d-4826-8db5-3c47d4f65f58
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -1015,6 +1016,7 @@
       cameraSmallerSide: !<float> 1024.000000
       autoTestInEditor: false
       autoTestCycles: !<float> 1.000000
+      demoSplat: !<reference.GaussianSplattingAsset> a2ae4e8e-4ab2-43e5-abea-c9edad4f18db
       showDebug: true
       testPreCaptureInEditor: false
       micTrack: !<reference.AudioTrackAsset> e3654a9b-4bda-4fbe-a915-9435041142c8
@@ -1320,6 +1322,22 @@
     - !<own> 58ef319f-850e-40dd-8295-e6dc36ab4854
   Components:
     []
+- !<ScriptComponent/7e5eafe8-fbba-4ca0-89a7-a31de0a00c4c>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/7fb3591f-54a2-4aee-b07d-fd10d56538c8>
   PrefabRemaps:
     []
@@ -2162,6 +2180,21 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/d442f732-fc4d-4826-8db5-3c47d4f65f58>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 7e5eafe8-fbba-4ca0-89a7-a31de0a00c4c
 - !<SceneObject/d4a9c5e3-fe96-4824-9b20-59f5ad39eabd>
   PrefabRemaps:
     []
