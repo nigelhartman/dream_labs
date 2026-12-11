@@ -3,6 +3,7 @@
 // POST it with the prompt to the WorldPatch server, download the .spz and anchor it at the captured pose.
 
 import {SkipHold} from "./WPSkipHold"
+import {VoiceOrb} from "./WPVoiceOrb"
 import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
@@ -291,6 +292,11 @@ export class WPController extends BaseScriptComponent {
       this.guard("ambience", () => this.updateAmbience())
       this.guard("intro", () => {
         if (this.intro && this.intro.playing) this.intro.update()
+        if (this.orb && this.orb.alive) {
+          if (!this.tutorialOn) this.orb.stop()
+          this.orb.update()
+          if (!this.orb.alive) this.orb = null
+        }
         if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
       })
       // watchdog (12-11): network drop after the wake phrase must not leave us "listening" forever (dreams hidden)
@@ -602,6 +608,7 @@ export class WPController extends BaseScriptComponent {
 
   // ---------------------------------------------------------------- ending: tweak once, save as diorama, ambience
 
+  private orb: VoiceOrb = null
   private endStage = 0 // 0 none, 1 dream shown (tweak offered), 2 tweak used (save only), 3 saving, 4 saved
   private tweakUsed = false
   private saveT = 0
@@ -711,6 +718,10 @@ export class WPController extends BaseScriptComponent {
     try {
       this.intro = new DreamIntro(this.sceneObject)
       this.intro.play(this.camTr, () => this.endTutorial())
+      this.guard("orb", () => {
+        if (!this.orb) this.orb = new VoiceOrb(this.sceneObject)
+        this.orb.start(this.camTr)
+      })
     } catch (e) {
       print(TAG + " intro failed, falling back to voice: " + e)
       this.intro = null
