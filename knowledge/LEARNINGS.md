@@ -398,3 +398,8 @@ Template:
 - **Problem:** voice "skip" never recognised during the heavy 3D intro; server heard "epepepep", "yup yup yup" at rms 0.0. Outside the intro ASR was fine.
 - **Cause:** one `getAudioFrame()` call per UpdateEvent. When the frame rate drops, buffered audio between calls is lost -> choppy PCM.
 - **Fix:** loop `getAudioFrame` until it returns 0 samples (guard 32) every update. The lens now logs `mic N samples/s (want 16000), fps F [intro]` every 5 s to verify on device.
+
+### Specs mic is ~silent while the Lens plays loud audio (echo cancellation) (p1-worldpatch, 12-11)
+- **Problem:** voice "skip" during the narrated intro never works; the server received full-rate audio but rms 0.0000-0.0005 (digital near-silence). Dream sentences over background music came out garbled even in Whisper ("a think bad").
+- **Cause:** the Lens uses AsrModule -> Specs applies the Voice mic profile (echo cancellation + bystander speech rejection). While the Lens' own speaker output is loud, the canceller suppresses the wearer too.
+- **Fix:** don't rely on voice while narration plays: pinch (held 0.2 s) skips the intro. Duck music to 15% while listening to a dream; background music 0.05. Lesson: voice commands only work when the Lens itself is quiet.

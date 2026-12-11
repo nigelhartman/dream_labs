@@ -2,6 +2,7 @@
 // Press #1: listen (on-device ASR). Press #2: stop; exactly 1.0 s later capture the camera frame + pose,
 // POST it with the prompt to the WorldPatch server, download the .spz and anchor it at the captured pose.
 
+import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandInputData"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {DreamFx, FxIntrinsics} from "./WPDreamFx"
 import {DreamIntro} from "./WPIntro"
@@ -21,7 +22,7 @@ const SFX_SHUTTER: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_shutter.wa
 const SFX_ERROR: AudioTrackAsset = requireAsset("../GeneratedSFX/wp_error.wav") as AudioTrackAsset
 const MUSIC: AudioTrackAsset = requireAsset("../GeneratedSFX/music_dreamy_ambient.mp3") as AudioTrackAsset // Pixabay, see MUSIC-CREDITS.md
 const MUSIC_VOL_TUTORIAL = 0.32
-const MUSIC_VOL_BACKGROUND = 0.07
+const MUSIC_VOL_BACKGROUND = 0.05 // 12-11: quieter, the echo canceller garbles speech over music
 const SFX_TUTORIAL: AudioTrackAsset = requireAsset("../GeneratedSFX/tutorial_intro.wav") as AudioTrackAsset
 // Live mode: no watch. The mic streams to the server (Parakeet); saying "I dream of ..." starts a dream,
 // a pause ends it, then a 5 s countdown takes the photo.
@@ -247,6 +248,7 @@ export class WPController extends BaseScriptComponent {
       this.guard("mic", () => this.pumpMic())
       this.guard("music", () => this.updateMusic())
       if (this.benchSampling) this.benchDts.push(getDeltaTime())
+      this.guard("pinchSkip", () => this.checkPinchSkip())
       this.guard("intro", () => {
         if (this.intro && this.intro.playing) this.intro.update()
         if (this.phase === Phase.Listening) this.fx.showListening(this.camTr, this.partial, this.liveLevel)
@@ -536,6 +538,7 @@ export class WPController extends BaseScriptComponent {
     const a = this.sfx["music"]
     if (!a) return
     this.musicTarget = !this.musicOn ? 0 : Math.min(1, (this.tutorialOn ? MUSIC_VOL_TUTORIAL : MUSIC_VOL_BACKGROUND) * this.musicGain)
+    if (this.phase === Phase.Listening) this.musicTarget *= 0.15 // duck while you tell the dream: cleaner mic (echo cancellation)
     const k = Math.min(1, getDeltaTime() * (this.musicTarget > this.musicVol ? 0.8 : 0.5)) // ~1-2 s fades
     this.musicVol += (this.musicTarget - this.musicVol) * k
     if (Math.abs(a.volume - this.musicVol) > 0.002) a.volume = this.musicVol
@@ -548,6 +551,7 @@ export class WPController extends BaseScriptComponent {
   private playTutorial(): void {
     if (this.phase !== Phase.Idle) return
     this.tutorialOn = true
+    this.tutorialT0 = getTime()
     try {
       this.intro = new DreamIntro(this.sceneObject)
       this.intro.play(this.camTr, () => this.endTutorial())
@@ -557,7 +561,29 @@ export class WPController extends BaseScriptComponent {
       this.play("tutorial")
       this.after(26.5, () => this.endTutorial())
     }
-    this.fx.caption(this.camTr, "Say \u201cskip\u201d to skip the intro", 5)
+    this.fx.caption(this.camTr, "Pinch to skip the intro", 5)
+  }
+
+  // the mic is nearly silent while the intro voice plays (Specs echo cancellation), so voice "skip" can't work
+  // there: a pinch (either hand, held ~0.2 s, after the first 1.5 s of the intro) skips instead
+  private skipHands = [HandInputData.getInstance().getHand("right"), HandInputData.getInstance().getHand("left")]
+  private pinchT = 0
+  private tutorialT0 = 0
+
+  private checkPinchSkip(): void {
+    if (!this.tutorialOn || getTime() - this.tutorialT0 < 1.5) {
+      this.pinchT = 0
+      return
+    }
+    let pinching = false
+    for (const h of this.skipHands) if (h && h.isTracked() && h.isPinching()) pinching = true
+    this.pinchT = pinching ? this.pinchT + getDeltaTime() : 0
+    if (this.pinchT > 0.2) {
+      this.pinchT = 0
+      print(TAG + " pinch: skip intro")
+      this.play("press")
+      this.stopTutorial()
+    }
   }
 
   /** Voice "restart": tutorial again, dreams stay anchored. "full restart": dreams and portals are cleared too. */

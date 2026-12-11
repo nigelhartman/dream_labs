@@ -294,7 +294,7 @@ export class DreamFx {
     if (!this.ls || !this.lsCam) return
     const p = this.lsCam.getWorldPosition()
     const t = this.ls.getTransform()
-    t.setWorldPosition(p.sub(this.lsCam.forward.uniformScale(58)).sub(this.lsCam.up.uniformScale(4)))
+    t.setWorldPosition(p.sub(this.lsCam.forward.uniformScale(58)).sub(this.lsCam.up.uniformScale(6.5))) // 12-11: a bit lower
     t.setWorldRotation(this.lsCam.getWorldRotation())
     // pop in (easeOutBack, 0.3 s)
     const k = Math.min(1, (now - this.lsT0) / 0.3)
@@ -319,7 +319,7 @@ export class DreamFx {
     const L = this.lsLevel
     const W = 36
     const ox = -W / 2 + 6.2
-    const orbS = 6.5 + 2 * breath + 6 * L
+    const orbS = 5 + 1.5 * breath + 4.5 * L
     this.tmpS.x = orbS
     this.tmpS.y = orbS
     this.tmpS.z = 1
@@ -1239,7 +1239,7 @@ function vignetteTex(): Texture {
 }
 
 const LS_TEX_W = 288
-const LS_TEX_H = 112
+const LS_TEX_H = 84 // 12-11: slimmer (was 112)
 let _lsBack: Texture = null
 /** Listening panel: rounded navy glass with a violet -> pink -> peach border. */
 function listeningBackTex(): Texture {
