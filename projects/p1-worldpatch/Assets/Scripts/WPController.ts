@@ -1018,8 +1018,9 @@ export class WPController extends BaseScriptComponent {
     // drag left = next design (content slides in from the right), drag right = previous
     p.current = (p.current + (dir < 0 ? 1 : -1) + p.designs.length) % p.designs.length
     const d = p.designs[p.current]
-    if (p.patch) this.patches.removePatch(p.patch)
-    p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, false, false)
+    // swipe transition: old dream slides out the way you dragged, the new one slides in from the other side
+    if (p.patch) this.patches.removePatch(p.patch, dir)
+    p.patch = this.patches.addPatch(d.asset, p.photo.pose, d.kx, d.ky, d.depthCm, true, false, -dir)
     this.patches.setVisibility(p.patch, p.vis)
     this.play("whoosh")
     this.fx.caption(this.camTr, (p.current + 1) + "/" + p.designs.length + "  \u201c" + d.prompt + "\u201d", 2.5)

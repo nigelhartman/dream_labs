@@ -240,9 +240,9 @@ export class Portals {
   private counter = 0
   private t0 = getTime()
   private hands = [HandInputData.getInstance().getHand("right"), HandInputData.getInstance().getHand("left")]
-  private drag: {active: boolean; ok: boolean; x0: number; y0: number}[] = [
-    {active: false, ok: false, x0: 0, y0: 0},
-    {active: false, ok: false, x0: 0, y0: 0}
+  private drag: {active: boolean; ok: boolean; x0: number; y0: number; offT: number}[] = [
+    {active: false, ok: false, x0: 0, y0: 0, offT: 0},
+    {active: false, ok: false, x0: 0, y0: 0, offT: 0}
   ]
 
   constructor(parent: SceneObject) {
@@ -341,21 +341,26 @@ export class Portals {
    */
   private detectSwipe(cam: Transform, now: number, dt: number, here: Portal): void {
     const DRAG_STEP_CM = 12
+    const RELEASE_S = 0.2 // pinch must be off this long to count as released (tracking flicker != new pinch)
     const blocked = this.blockSwipe ? this.blockSwipe() : false
     for (let i = 0; i < this.hands.length; i++) {
       const h = this.hands[i]
       const st = this.drag[i]
       if (!h.isTracked() || !h.isPinching()) {
-        st.active = false
+        if (st.active) {
+          st.offT += dt
+          if (st.offT > RELEASE_S) st.active = false
+        }
         continue
       }
+      st.offT = 0
       const rel = h.indexTip.position.sub(cam.getWorldPosition())
       const x = rel.dot(cam.right)
       const y = rel.dot(cam.up)
       if (!st.active) {
         // pinch just started: only counts as a design drag if nothing else owns it
         st.active = true
-        st.ok = !blocked && !!here
+        st.ok = !blocked && !!here && now - this.lastSwipeT > 0.4
         st.x0 = x
         st.y0 = y
         continue
@@ -365,13 +370,15 @@ export class Portals {
       const dy = y - st.y0
       if (Math.abs(dx) >= DRAG_STEP_CM && Math.abs(dy) < Math.abs(dx) * 0.8) {
         const dir = dx < 0 ? -1 : 1
-        st.x0 = x // re-anchor: keep dragging to flip further
-        st.y0 = y
+        st.ok = false // exactly one switch per pinch: release and pinch again for the next
+        this.lastSwipeT = now
         print("[WP] pinch-drag " + (dir < 0 ? "left" : "right") + " in portal #" + here.id)
         if (this.onSwipe) this.onSwipe(here, dir)
       }
     }
   }
+
+  private lastSwipeT = 0
 
   private horiz(a: vec3, b: vec3): number {
     const dx = a.x - b.x

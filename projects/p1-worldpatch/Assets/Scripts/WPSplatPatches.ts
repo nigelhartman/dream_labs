@@ -29,7 +29,12 @@ export interface Patch {
   removeT0: number
   depthCm: number
   settled: boolean
+  slide: number // swipe transition: -1/+1 = side it slides in from / out to (0 = none)
 }
+
+const SLIDE_IN_S = 0.55
+const SLIDE_OUT_S = 0.4
+const SLIDE_FRAC = 0.55 // slide distance = this * patch depth (sideways, in the capture view)
 
 @component
 export class WPSplatPatches extends BaseScriptComponent {
@@ -41,6 +46,7 @@ export class WPSplatPatches extends BaseScriptComponent {
   private patches: Patch[] = []
   private audio: AudioComponent
   private tmpScale = new vec3(1, 1, 1)
+  private tmpPos = new vec3(0, 0, 0)
   private counter = 0
 
   onAwake(): void {
@@ -99,7 +105,7 @@ export class WPSplatPatches extends BaseScriptComponent {
    * @param kx,ky lateral rescale = (fx_splat/W_splat)/(fx_cam/W_cam); 1 when the server used our focal length.
    * @param depthCm approximate depth of the patch centre in front of the camera (reveal pivot).
    */
-  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number, instant: boolean = false, chime: boolean = true): Patch {
+  addPatch(asset: GaussianSplattingAsset, pose: CapturePose, kx: number, ky: number, depthCm: number, instant: boolean = false, chime: boolean = true, slideFrom: number = 0): Patch {
     const id = ++this.counter
     const holder = global.scene.createSceneObject("Patch" + id)
     holder.setParent(this.sceneObject)
@@ -128,7 +134,7 @@ export class WPSplatPatches extends BaseScriptComponent {
     const burst = new Sprite(holder, "Burst", SpriteTextures.glow, 1, new vec4(0.85, 0.75, 1.0, 0), 0)
     burst.so.getTransform().setLocalPosition(new vec3(0, 0, -depthCm))
 
-    const patch: Patch = {holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false}
+    const patch: Patch = {holder, pivot, splatObj, mat, vis: 1, appliedVis: 1, burst, t0: getTime(), removing: false, removeT0: 0, depthCm, settled: false, slide: 0}
     if (instant) {
       // the dream FX tiles already assembled it: appear at full size, no bloom
       pivot.getTransform().setLocalScale(vec3.one())
@@ -136,14 +142,25 @@ export class WPSplatPatches extends BaseScriptComponent {
       patch.settled = true
       patch.appliedVis = 1
     }
+    if (slideFrom !== 0) {
+      // swipe: full size right away, slides in sideways while fading in (no bloom, no burst)
+      pivot.getTransform().setLocalScale(vec3.one())
+      burst.so.enabled = false
+      patch.slide = slideFrom > 0 ? 1 : -1
+      patch.settled = false
+      this.setOpacity(patch, 0)
+    }
     this.patches.push(patch)
     if (chime) this.audio.play(1)
     return patch
   }
 
   /** Shrinks the patch away and destroys it. */
-  removePatch(p: Patch): void {
-    if (p && !p.removing) this.beginRemove(p)
+  removePatch(p: Patch, slideTo: number = 0): void {
+    if (p && !p.removing) {
+      p.slide = slideTo > 0 ? 1 : slideTo < 0 ? -1 : 0
+      this.beginRemove(p)
+    }
   }
 
   /** 0..1 visibility (applied smoothly by the caller; here only scale + enable). */
@@ -184,6 +201,29 @@ export class WPSplatPatches extends BaseScriptComponent {
     for (let i = this.patches.length - 1; i >= 0; i--) {
       const p = this.patches[i]
       let s: number
+      if (p.slide !== 0) {
+        // swipe transition: sideways slide + fade (two splats render together for ~0.5 s)
+        const out = p.removing
+        const k = Math.min(1, (now - (out ? p.removeT0 : p.t0)) / (out ? SLIDE_OUT_S : SLIDE_IN_S))
+        const e = out ? k * k : 1 - Math.pow(1 - k, 3)
+        const off = p.slide * p.depthCm * SLIDE_FRAC * (out ? e : 1 - e)
+        this.tmpPos.x = off
+        this.tmpPos.y = 0
+        this.tmpPos.z = -p.depthCm
+        p.pivot.getTransform().setLocalPosition(this.tmpPos)
+        this.setOpacity(p, (out ? (1 - k) * (1 - k) : e) * p.vis)
+        if (k >= 1) {
+          if (out) {
+            p.holder.destroy()
+            this.patches.splice(i, 1)
+          } else {
+            p.slide = 0
+            p.settled = true
+            p.appliedVis = -1 // re-apply the distance fade next frame
+          }
+        }
+        continue
+      }
       if (p.removing) {
         const k = Math.min(1, (now - p.removeT0) / REMOVE_S)
         s = 1 - 0.15 * k * k // keep (almost) real size; the fade does the work
