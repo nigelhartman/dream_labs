@@ -8,9 +8,9 @@ import {HandInputData} from "InteractionKit.lspkg/Providers/HandInputData/HandIn
 import {makeRadialTexture, Sprite} from "./WPSpriteKit"
 import {CapturePose, Patch} from "./WPSplatPatches"
 
-export const PORTAL_R = 109 // cm (~2.2 m diameter; 12-11 Nigel: 15 % smaller again)
-const REACT_R = 94 // the dream starts fading once the viewer is this far from the centre (just inside the rim)
-const FADE_CM = 40 // ... and is fully gone this much further out (~0.3 m outside the rim)
+export const PORTAL_R = 98 // cm (~2.0 m diameter; 12-11 Nigel: another 10 % smaller)
+const REACT_R = 85 // the dream starts fading once the viewer is this far from the centre (just inside the rim)
+const FADE_CM = 36 // ... and is fully gone this much further out (~0.3 m outside the rim)
 const FLOOR_DROP = 150 // floor ~1.5 m below the eyes
 const MAX_DESIGNS = 5 // decoded splats kept per portal (memory)
 
