@@ -218,7 +218,11 @@ export class DreamFx {
     const fresh = !this.cap.enabled
     this.cap.enabled = true
     this.capHiding = false
-    if (fresh) this.capA = 0
+    if (fresh) {
+      this.capA = 0
+      this.capCol.w = 0
+      this.capText.textFill.color = this.capCol // no one-frame flash before the fade starts
+    }
     this.capUntil = secs > 0 ? getTime() + secs : -1
     this.placeCaption(fresh)
   }
