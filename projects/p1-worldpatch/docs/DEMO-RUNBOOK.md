@@ -9,8 +9,9 @@
 
 ## Per visitor (~2 min)
 1. Put the glasses on them. Intro plays (40 s). Short on time → they **pinch and hold 2 s** to skip.
-2. Tell them: "Look at a spot and say: *I dream of …*". Good indoor prompts: "a cozy forest cabin", "an aquarium with
-   colourful fish", "a flower garden with a fountain", "this room as a Japanese tea house".
+2. Tell them: "Look at a spot and say: *I dream of …*". Tested indoor prompts (venue photo, `docs/pitch/prompt_test_indoor.jpg`):
+   best **"an aquarium with colourful fish"** (tank appears on the real table) and **"this room as a Japanese tea house"**
+   (whole room transforms); "a flower garden with a fountain" works; "a cozy forest cabin" replaces the room with an outdoor scene.
 3. While it forms (~20 s): "touch the photo, it's like water".
 4. After the reveal: "step out of the circle … and back in". Then "pinch and swipe" (if 2+ dreams in the circle).
 5. "Now walk over to that circle: that's someone else's dream."
